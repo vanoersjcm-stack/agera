@@ -221,15 +221,18 @@ export class SalesRoomsService {
     return room;
   }
 
-  anomalies(type: AnomalyType | null): Promise<Anomaly[]> {
+  anomalies(type: AnomalyType | null, clientId: string | null = null): Promise<Anomaly[]> {
     return this.tx.run(async (manager) => {
       const params: unknown[] = [this.context.tenantId, MAX_ANOMALIES];
       const typeFilter = type === null ? '' : `AND anomaly_type = $${params.push(type)}`;
+      const clientFilter = clientId === null ? '' : `AND (details->>'clientId' = $${params.push(clientId)}
+            OR EXISTS (SELECT 1 FROM stores s WHERE s.tenant_id = $1 AND s.id::text = details->>'storeId' AND s.client_id::text = $${params.length})
+            OR EXISTS (SELECT 1 FROM financial_models m WHERE m.tenant_id = $1 AND m.id::text = details->>'modelId' AND m.metadata->>'clientId' = $${params.length}))`;
       return manager.query(
         `SELECT anomaly_type AS "anomalyType", source_id AS "sourceId", description,
                 observed_at AS "observedAt", details, created_at AS "createdAt"
            FROM nexus_operational_anomalies
-          WHERE tenant_id = $1 ${typeFilter}
+          WHERE tenant_id = $1 ${typeFilter} ${clientFilter}
           ORDER BY observed_at DESC, source_id
           LIMIT $2`,
         params,

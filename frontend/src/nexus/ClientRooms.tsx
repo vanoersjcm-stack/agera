@@ -20,8 +20,17 @@ function crumbs(external: boolean) {
     : { suite: { label: tr("Nexus"), href: '#/nexus' }, list: { label: tr("Client rooms"), href: '#/nexus/client-rooms' } };
 }
 
-export function EngagementSummary({ status }: { status: EngagementStatus }) {
-  const { summary } = status;
+/** The engagement summary over the given rooms only (e.g. those of the filtered client). */
+export function scopedSummary(status: EngagementStatus, roomIds: Set<string> | null): EngagementStatus['summary'] {
+  if (!roomIds) return status.summary;
+  const rooms = status.dsrs.filter((d) => roomIds.has(d.dsrId));
+  const people = rooms.flatMap((d) => d.stakeholders);
+  const count = (s: string) => people.filter((p) => p.status === s).length;
+  return { activeDsrs: rooms.length, stakeholders: people.length, accepted: count('accepted'), rejected: count('rejected'), pending: count('engaged') };
+}
+
+export function EngagementSummary({ status, roomIds = null }: { status: EngagementStatus; roomIds?: Set<string> | null }) {
+  const summary = scopedSummary(status, roomIds);
   return (
     <div className="kpis">
       <div><strong>{summary.stakeholders}</strong>  {tr("client contacts active (last")} {status.windowDays}  {tr("days)")}</div>
@@ -68,16 +77,17 @@ export function ClientRoomsView({ route, external }: { route: Route; external: b
   const base = external ? '/portal/rooms' : '/nexus/client-rooms';
   const items = rooms.data ?? [];
   const lastActivity = (id: string) => engagement.data?.dsrs.find((d) => d.dsrId === id);
-  const count = (s: RoomStatus) => items.filter((r) => r.status === s).length;
   const clientFilter = useClientFilter();
-  const filtered = items.filter((x) => matchesClient(clientFilter, x.clientId)).filter((r) => (status === 'all' || r.status === status) && includesText([r.roomName, external ? '' : clientName(clients, r.clientId)], q));
+  const scoped = items.filter((x) => matchesClient(clientFilter, x.clientId));
+  const count = (s: RoomStatus) => scoped.filter((r) => r.status === s).length;
+  const filtered = scoped.filter((r) => (status === 'all' || r.status === status) && includesText([r.roomName, external ? '' : clientName(clients, r.clientId)], q));
   return (
     <ViewFrame
       title={external ? tr("My client rooms") : tr("Client rooms")}
       crumbs={[c.suite, { label: c.list.label }]}
       actions={!external && <button className="primary" onClick={() => openNew('client_room')}>{tr("+ New client room")}</button>}
     >
-      {!external && engagement.data && <EngagementSummary status={engagement.data} />}
+      {!external && engagement.data && <EngagementSummary status={engagement.data} roomIds={clientFilter ? new Set(scoped.map((r) => r.id)) : null} />}
       <div className="list-toolbar">
         {!external && (
           <FilterChips
@@ -86,7 +96,7 @@ export function ClientRoomsView({ route, external }: { route: Route; external: b
             chips={[
               { value: 'active', label: tr("Active"), count: count('active') },
               { value: 'archived', label: tr("Archived"), count: count('archived') },
-              { value: 'all', label: tr("All"), count: items.length },
+              { value: 'all', label: tr("All"), count: scoped.length },
             ]}
           />
         )}

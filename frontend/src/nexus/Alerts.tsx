@@ -5,6 +5,7 @@ import { ALERT_TYPE, CATEGORY, COMPLIANCE, formatDateTime } from '../labels';
 import { EmptyState, ViewFrame } from '../Layout';
 import { navigate, type Route, withParams } from '../router';
 import { FilterChips, Loading, useLoad } from '../ui';
+import { useClientFilter } from '../clientFilter';
 import { periodLabel } from './FinancialPlans';
 import { t as tr, tf, locale } from '../i18n';
 
@@ -36,7 +37,8 @@ function openLink(a: Alert): { href: string; label: string } {
 /** Alerts are evaluated live by the database on every request and polled here. */
 export function AlertsView({ route }: { route: Route }) {
   const type = route.params.get('type') ?? 'all';
-  const { data, error, reload } = useLoad(() => api.alerts());
+  const clientFilter = useClientFilter();
+  const { data, error, reload } = useLoad(() => api.alerts(clientFilter?.id), [clientFilter?.id]);
   useEffect(() => {
     const timer = window.setInterval(reload, POLL_MS);
     return () => window.clearInterval(timer);

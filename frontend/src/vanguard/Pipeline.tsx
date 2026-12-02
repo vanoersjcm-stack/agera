@@ -112,7 +112,7 @@ export function DealsView({ route }: { route: Route }) {
         <FilterChips
           value={stage}
           onChange={(v) => navigate(withParams(route, { stage: v === 'all' ? null : v }))}
-          chips={[{ value: 'all', label: t("All"), count: items.length }, ...STAGES.map((s) => ({ value: s, label: DEAL_STAGE[s], count: items.filter((d) => d.stage === s).length }))]}
+          chips={[{ value: 'all', label: t("All"), count: items.filter((d) => matchesClient(clientFilter, d.clientId)).length }, ...STAGES.map((s) => ({ value: s, label: DEAL_STAGE[s], count: items.filter((d) => matchesClient(clientFilter, d.clientId) && d.stage === s).length }))]}
         />
         <SearchInput value={q} onChange={(v) => navigate(withParams(route, { q: v }))} placeholder={t("Filter by deal, client or owner")} />
       </div>

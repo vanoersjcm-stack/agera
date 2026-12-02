@@ -38,6 +38,8 @@ export interface UpdateLineItemInput {
 
 export interface PnlQuery {
   modelId: string | null;
+  /** Only plans linked to this client (metadata.clientId). */
+  clientId?: string | null;
   fiscalYear: number | null;
   period: PeriodFilter | null;
 }
@@ -285,6 +287,10 @@ export class FinancialsService {
       if (query.fiscalYear !== null) {
         params.push(query.fiscalYear);
         where.push(`m.fiscal_year = $${params.length}`);
+      }
+      if (query.clientId) {
+        params.push(query.clientId);
+        where.push(`m.metadata->>'clientId' = $${params.length}`);
       }
       if (query.period?.kind === 'year') {
         params.push(`${query.period.year}-%`);

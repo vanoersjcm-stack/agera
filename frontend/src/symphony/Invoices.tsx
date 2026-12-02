@@ -237,7 +237,8 @@ export function InvoicesView({ route }: { route: Route }) {
   const overdue = items.filter((i) => i.overdue);
   const clientFilter = useClientFilter();
   const matches = (i: Invoice, v: string) => (v === 'overdue' ? i.overdue : v === 'credit_note' ? isCredit(i) : v === 'partly_paid' ? !isCredit(i) && i.status === 'issued' && Number(i.paidAmount) > 0 : !isCredit(i) && i.status === v);
-  const filtered = items.filter((x) => matchesClient(clientFilter, x.clientId)).filter((i) => (!from || i.issueDate >= from) && (!to || i.issueDate <= to)).filter((i) => (status === 'all' || matches(i, status)) && includesText([i.invoiceNumber, i.clientName, i.description, i.creditedInvoiceNumber], q));
+  const inClient = items.filter((x) => matchesClient(clientFilter, x.clientId));
+  const filtered = inClient.filter((i) => (!from || i.issueDate >= from) && (!to || i.issueDate <= to)).filter((i) => (status === 'all' || matches(i, status)) && includesText([i.invoiceNumber, i.clientName, i.description, i.creditedInvoiceNumber], q));
   const year = new Date().getFullYear();
   const booked = (i: Invoice) => ['issued', 'paid', 'credited'].includes(i.status) && i.issueDate.startsWith(String(year));
   const netThisYear = items.filter(booked).reduce((s, i) => s + signed(i, i.amountExclVat), 0);
@@ -259,14 +260,14 @@ export function InvoicesView({ route }: { route: Route }) {
           value={status}
           onChange={(v) => navigate(withParams(route, { status: v === 'all' ? null : v }))}
           chips={[
-            { value: 'all', label: t("All"), count: items.length },
-            { value: 'draft', label: t("Draft"), count: items.filter((i) => i.status === 'draft').length },
-            { value: 'issued', label: t("Sent"), count: items.filter((i) => matches(i, 'issued')).length },
-            { value: 'partly_paid', label: t("Partly paid"), count: items.filter((i) => matches(i, 'partly_paid')).length },
+            { value: 'all', label: t("All"), count: inClient.length },
+            { value: 'draft', label: t("Draft"), count: inClient.filter((i) => i.status === 'draft').length },
+            { value: 'issued', label: t("Sent"), count: inClient.filter((i) => matches(i, 'issued')).length },
+            { value: 'partly_paid', label: t("Partly paid"), count: inClient.filter((i) => matches(i, 'partly_paid')).length },
             { value: 'overdue', label: t("Overdue"), count: overdue.length },
-            { value: 'paid', label: t("Paid"), count: items.filter((i) => matches(i, 'paid')).length },
-            { value: 'credited', label: t("Credited"), count: items.filter((i) => matches(i, 'credited')).length },
-            { value: 'credit_note', label: t("Credit notes"), count: items.filter(isCredit).length },
+            { value: 'paid', label: t("Paid"), count: inClient.filter((i) => matches(i, 'paid')).length },
+            { value: 'credited', label: t("Credited"), count: inClient.filter((i) => matches(i, 'credited')).length },
+            { value: 'credit_note', label: t("Credit notes"), count: inClient.filter(isCredit).length },
           ]}
         />
         <SearchInput value={q} onChange={(v) => navigate(withParams(route, { q: v }))} placeholder={t("Filter by number, client or description")} />

@@ -45,9 +45,9 @@ export function StoresView({ route }: { route: Route }) {
           value={compliance}
           onChange={(v) => navigate(withParams(route, { compliance: v === 'all' ? null : v }))}
           chips={[
-            { value: 'all', label: t("All stores"), count: items.length },
-            { value: 'not_compliant', label: t("Not compliant"), count: items.filter((s) => flagged.has(s.id)).length },
-            { value: 'ok', label: t("No open issues"), count: items.filter((s) => !flagged.has(s.id)).length },
+            { value: 'all', label: t("All stores"), count: items.filter((s) => matchesClient(clientFilter, s.clientId)).length },
+            { value: 'not_compliant', label: t("Not compliant"), count: items.filter((s) => matchesClient(clientFilter, s.clientId) && flagged.has(s.id)).length },
+            { value: 'ok', label: t("No open issues"), count: items.filter((s) => matchesClient(clientFilter, s.clientId) && !flagged.has(s.id)).length },
           ]}
         />
         <SearchInput value={q} onChange={(v) => navigate(withParams(route, { q: v }))} placeholder={t("Filter by name, code or city")} />

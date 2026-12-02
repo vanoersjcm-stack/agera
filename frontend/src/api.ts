@@ -1098,13 +1098,13 @@ export const api = {
   ) => request<LineItem>('POST', `/v1/financials/models/${modelId}/line-items`, body),
   updateLineItem: (id: string, body: { projectedAmount?: string; actualAmount?: string | null; lineCategory?: LineCategory }) =>
     request<LineItem>('PATCH', `/v1/financials/line-items/${id}`, body),
-  pnl: (params: { modelId?: string; period?: string }) => request<Pnl>('GET', `/v1/financials/pnl${query(params)}`),
+  pnl: (params: { modelId?: string; period?: string; clientId?: string }) => request<Pnl>('GET', `/v1/financials/pnl${query(params)}`),
   ledger: (year: number) => request<Ledger>('GET', `/v1/financials/ledger?year=${year}`),
   engagement: (roomId?: string) => request<EngagementStatus>('GET', `/v1/nexus/dsr-status${query({ dsrId: roomId })}`),
   activities: (roomId: string) => request<RoomActivity[]>('GET', `/v1/nexus/dsr-activities${query({ dsrId: roomId })}`),
   recordActivity: (body: { dsrId: string; stakeholderEmail: string; activityType: string; details?: Record<string, unknown> }) =>
     request<RoomActivity>('POST', '/v1/nexus/dsr-activities', body),
-  alerts: () => request<Alerts>('GET', '/v1/nexus/anomalies'),
+  alerts: (clientId?: string) => request<Alerts>('GET', `/v1/nexus/anomalies${query({ clientId })}`),
   deals: (params: { stage?: DealStage; clientId?: string } = {}) => {
     const q = new URLSearchParams(Object.entries(params).filter(([, v]) => v) as [string, string][]).toString();
     return request<Deal[]>('GET', `/v1/deals${q ? `?${q}` : ''}`);

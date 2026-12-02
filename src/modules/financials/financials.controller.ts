@@ -169,6 +169,7 @@ export class FinancialsController {
       'monthly lines of that quarter (2026-01..03).',
   })
   @ApiQuery({ name: 'modelId', required: false, format: 'uuid' })
+  @ApiQuery({ name: 'clientId', required: false, format: 'uuid', description: 'Only plans linked to this client' })
   @ApiQuery({ name: 'fiscalYear', required: false, type: Number, example: 2026 })
   @ApiQuery({ name: 'period', required: false, description: 'YYYY, YYYY-Qn or YYYY-MM', example: '2026-Q1' })
   @ApiOkResponse({ type: PnlDto })
@@ -177,6 +178,7 @@ export class FinancialsController {
     @Query('modelId') modelId?: string,
     @Query('fiscalYear') fiscalYear?: string,
     @Query('period') period?: string,
+    @Query('clientId') clientId?: string,
   ): Promise<PnlDto> {
     const filters = {
       modelId: optionalUuid('modelId', modelId),
@@ -185,6 +187,7 @@ export class FinancialsController {
     };
     const result = await this.financials.pnl({
       modelId: filters.modelId,
+      clientId: optionalUuid('clientId', clientId),
       fiscalYear: filters.fiscalYear,
       period: parsePeriodFilter(period),
     });

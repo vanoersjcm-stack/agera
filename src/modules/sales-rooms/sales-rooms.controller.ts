@@ -272,13 +272,14 @@ export class AnomaliesController {
       'Pull-based; nothing is pushed.',
   })
   @ApiQuery({ name: 'type', required: false, enum: ANOMALY_TYPES })
+  @ApiQuery({ name: 'clientId', required: false, format: 'uuid', description: 'Only alerts about this client (its rooms, its stores and its plans)' })
   @ApiOkResponse({ type: AnomaliesDto })
   @ApiErrors(400)
-  async anomalies(@Query('type') type?: string): Promise<AnomaliesDto> {
+  async anomalies(@Query('type') type?: string, @Query('clientId') clientId?: string): Promise<AnomaliesDto> {
     if (type !== undefined && !ANOMALY_TYPES.includes(type as AnomalyType)) {
       throw new BadRequestException(`type must be one of ${ANOMALY_TYPES.join(', ')}`);
     }
-    const anomalies = await this.service.anomalies((type as AnomalyType | undefined) ?? null);
+    const anomalies = await this.service.anomalies((type as AnomalyType | undefined) ?? null, optionalUuid('clientId', clientId));
     return { generatedAt: new Date(), anomalies };
   }
 }

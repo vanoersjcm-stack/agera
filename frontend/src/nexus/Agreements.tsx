@@ -39,7 +39,7 @@ export function AgreementsView({ route, external }: { route: Route; external: bo
   const items = data ?? [];
   const c = crumbs(external);
   const base = external ? '/portal/agreements' : '/nexus/agreements';
-  const count = (s: AgreementStatus) => items.filter((a) => a.status === s).length;
+  const count = (s: AgreementStatus) => items.filter((a) => matchesClient(clientFilter, a.clientId) && a.status === s).length;
   const clientFilter = useClientFilter();
   const filtered = items.filter((x) => matchesClient(clientFilter, x.clientId)).filter((a) => (status === 'all' || a.status === status) && includesText([a.title, external ? '' : clientName(clients, a.clientId)], q));
   return (
@@ -53,7 +53,7 @@ export function AgreementsView({ route, external }: { route: Route; external: bo
           value={status}
           onChange={(v) => navigate(withParams(route, { status: v === 'all' ? null : v }))}
           chips={[
-            { value: 'all', label: t("All"), count: items.length },
+            { value: 'all', label: t("All"), count: items.filter((a) => matchesClient(clientFilter, a.clientId)).length },
             { value: 'pending_approval', label: t("Awaiting approval"), count: count('pending_approval') },
             { value: 'active', label: t("Active"), count: count('active') },
             { value: 'expired', label: t("Expired"), count: count('expired') },

@@ -5,6 +5,7 @@ import { CATEGORY } from '../labels';
 import { EmptyState, ViewFrame } from '../Layout';
 import { navigate, type Route, withParams } from '../router';
 import { Loading, useLoad } from '../ui';
+import { useClientFilter } from '../clientFilter';
 import { periodLabel } from './FinancialPlans';
 import { numberLocale, t, tf } from '../i18n';
 
@@ -159,7 +160,8 @@ export function ProfitLossView({ route }: { route: Route }) {
   const period = route.params.get('period') ?? '';
   const ledgerYear = Number(route.params.get('year') ?? new Date().getFullYear());
   const models = useLoad(() => api.models());
-  const pnl = useLoad(() => api.pnl({ modelId, period }), [modelId, period]);
+  const clientFilter = useClientFilter();
+  const pnl = useLoad(() => api.pnl({ modelId, period, clientId: modelId ? undefined : clientFilter?.id }), [modelId, period, clientFilter?.id]);
   const approved = (models.data ?? []).filter((m) => m.status === 'approved');
   const options = periodOptions();
   if (period && !options.some((o) => o.value === period)) options.unshift({ value: period, label: periodLabel(period) });
