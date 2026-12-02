@@ -7,6 +7,8 @@
 #                                       create the first tenant and its platform-admin user
 #   ./deploy.sh seed-demo-extend            add extra EU/UK demo associates, clients, stores and third parties to
 #                                       Agera Demo (additive only: never deletes or changes existing data)
+#   ./deploy.sh seed-demo-financials [--tenant-domain <domain>] [--remove]
+#                                       demo financial plans ("[DEMO] ...") in an organisation; --remove deletes them
 #   ./deploy.sh seed-demo [--reset]         (re)create the demo organisations Agera Demo and Agera Demo Vanguard
 #                                       with demo data and logins (written to demo-logins.txt); --reset removes them
 #   ./deploy.sh seed-agera --tenant-domain <d> [--keycloak-users]
@@ -370,6 +372,14 @@ cmd_seed_demo_extend() {
   compose exec -T -e SEED_DB_USER="${ENV[POSTGRES_USER]}" -e SEED_DB_PASSWORD="${ENV[POSTGRES_PASSWORD]}" backend node dist/seed/demo-extend.js
 }
 
+cmd_seed_demo_financials() {
+  check_tools
+  validate_env
+  [[ $(container_state backend) == running* ]] || die "the stack is not running; run ./deploy.sh first"
+  info "Adding demo financial plans (marked [DEMO]; --remove deletes them again)"
+  compose exec -T -e SEED_DB_USER="${ENV[POSTGRES_USER]}" -e SEED_DB_PASSWORD="${ENV[POSTGRES_PASSWORD]}" backend node dist/seed/demo-financials.js "$@"
+}
+
 cmd_seed_demo() {
   local reset=false
   while (($# > 0)); do
@@ -473,10 +483,11 @@ case ${1:-up} in
   seed-agera) shift; cmd_seed_agera "$@" ;;
   seed-demo) shift; cmd_seed_demo "$@" ;;
   seed-demo-extend) shift; cmd_seed_demo_extend ;;
+  seed-demo-financials) shift; cmd_seed_demo_financials "$@" ;;
   letsencrypt) cmd_letsencrypt ;;
   status) cmd_status ;;
   audit-compliance) shift; source scripts/audit-compliance.sh; cmd_audit_compliance "$@" ;;
   compose) shift; check_tools; load_env; compose "$@" ;;
-  -h | --help | help) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//' ;;
+  -h | --help | help) sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//' ;;
   *) die "unknown command '$1' (try ./deploy.sh help)" ;;
 esac
