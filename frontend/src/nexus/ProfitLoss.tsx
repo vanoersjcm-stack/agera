@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { api, type Category, type PnlAggregate } from '../api';
 import { formatAmount, formatPercent, varianceTone } from '../format';
 import { CATEGORY } from '../labels';
@@ -22,22 +23,31 @@ function Row({ row, label }: { row: PnlAggregate; label: string }) {
   );
 }
 
-/** Plan and actual side by side per period and category; plain SVG, no chart library. */
+/** Plan and actual side by side per period for one category at a time; plain SVG, no chart library. */
 function PnlChart({ rows }: { rows: PnlAggregate[] }) {
   const currency = rows[0].currency;
-  const data = rows.filter((r) => r.currency === currency);
+  const categories = [...new Set(rows.filter((r) => r.currency === currency).map((r) => r.category))];
+  const [picked, setPicked] = useState<Category | null>(null);
+  const category = picked && categories.includes(picked) ? picked : categories[0];
+  const data = rows.filter((r) => r.currency === currency && r.category === category);
   const value = (v: string | null) => Math.abs(Number(v ?? 0));
   const max = Math.max(1, ...data.flatMap((r) => [value(r.projected), value(r.actual)]));
-  const [W, H, top, bottom, left] = [900, 240, 12, 44, 72];
+  const [W, H, top, bottom, left] = [900, 220, 12, 30, 72];
   const plotH = H - top - bottom;
   const slot = (W - left) / data.length;
   const bar = Math.min(40, slot / 3);
+  const every = Math.ceil(64 / slot);
   const y = (v: number) => top + plotH - (v / max) * plotH;
   const compact = new Intl.NumberFormat(numberLocale(), { style: 'currency', currency, notation: 'compact', maximumFractionDigits: 1 });
   return (
     <figure className="pnl-chart">
       <figcaption>
-        <span>{t("Plan versus actual per period")}</span>
+        <span className="pnl-tabs" role="tablist">
+          {t("Plan versus actual per period")}:
+          {categories.map((c) => (
+            <button key={c} type="button" role="tab" aria-selected={c === category} className={c === category ? 'active' : undefined} onClick={() => setPicked(c)}>{CATEGORY[c as Category]}</button>
+          ))}
+        </span>
         <span className="pnl-legend"><i className="plan" /> {t("Plan")} <i className="actual" /> {t("Actual")}</span>
       </figcaption>
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={t("Plan versus actual per period")}>
@@ -60,8 +70,7 @@ function PnlChart({ rows }: { rows: PnlAggregate[] }) {
                   <title>{`${label} · ${CATEGORY[r.category as Category]} · ${t("Actual")}: ${formatAmount(r.actual, r.currency)}`}</title>
                 </rect>
               )}
-              <text className="axis" x={x} y={H - bottom + 18} textAnchor="middle">{label}</text>
-              <text className="axis faint" x={x} y={H - bottom + 34} textAnchor="middle">{CATEGORY[r.category as Category]}</text>
+              {i % every === 0 && <text className="axis" x={x} y={H - bottom + 20} textAnchor="middle">{label}</text>}
             </g>
           );
         })}

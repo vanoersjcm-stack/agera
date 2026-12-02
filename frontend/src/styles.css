@@ -1041,7 +1041,9 @@ tr.row-error td { background: color-mix(in srgb, var(--danger, #c0392b) 12%, tra
 .pnl-chart .actual { fill: #16a34a; }
 .pnl-chart .grid-line { stroke: var(--border); }
 .pnl-chart .axis { fill: var(--muted); font-size: 13px; }
-.pnl-chart .axis.faint { font-size: 11px; opacity: 0.8; }
+.pnl-tabs { display: inline-flex; align-items: center; gap: 0.35rem; flex-wrap: wrap; }
+.pnl-tabs button { padding: 0.15rem 0.6rem; border-radius: 999px; border: 1px solid var(--border); background: transparent; color: inherit; font-size: 0.8rem; cursor: pointer; }
+.pnl-tabs button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
 .pnl-legend { display: inline-flex; align-items: center; gap: 0.35rem; }
 .pnl-legend i { display: inline-block; width: 0.75rem; height: 0.75rem; border-radius: 2px; margin-inline-start: 0.5rem; }
 .pnl-legend i.plan { background: var(--accent); }
