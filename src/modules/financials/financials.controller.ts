@@ -21,6 +21,7 @@ import {
   CreateFinancialModelDto,
   FinancialLineItemDto,
   FinancialModelDto,
+  LedgerDto,
   PnlDto,
   UpdateFinancialLineItemDto,
   UpdateFinancialModelStatusDto,
@@ -188,6 +189,19 @@ export class FinancialsController {
       period: parsePeriodFilter(period),
     });
     return { filters, ...result };
+  }
+
+  @Get('ledger')
+  @AllowJobRoles('HQ_ADMIN', 'ACCOUNT_MANAGER')
+  @ApiOperation({
+    summary: 'Figures from the books per quarter: invoiced, credit notes, net revenue, cost of goods, operating costs, result, VAT; plus receivables ageing',
+    description: 'Sums of the documents themselves (sent invoices, approved credit notes, purchase invoices), excl. VAT unless stated.',
+  })
+  @ApiQuery({ name: 'year', required: false, type: Number, example: 2026 })
+  @ApiOkResponse({ type: LedgerDto })
+  @ApiErrors(400)
+  ledger(@Query('year') year?: string): Promise<LedgerDto> {
+    return this.financials.ledger(year === undefined || year === '' ? new Date().getFullYear() : parseFiscalYear(year));
   }
 
   @Post('models')

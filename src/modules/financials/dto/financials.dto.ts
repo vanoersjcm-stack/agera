@@ -141,6 +141,9 @@ export class PnlAggregateDto {
   @ApiProperty({ example: '250000.00' })
   projected!: string;
 
+  @ApiProperty({ description: 'true when the actual is calculated from invoices, credit notes and purchase invoices' })
+  fromLedger!: boolean;
+
   @ApiProperty({ type: String, nullable: true, example: '262500.00', description: 'null when no line has actuals' })
   actual!: string | null;
 
@@ -170,6 +173,39 @@ export class PnlFiltersDto {
 
   @ApiProperty({ type: String, nullable: true, example: '2026-Q1' })
   period!: string | null;
+}
+
+export class LedgerPeriodDto {
+  @ApiProperty({ example: '2026-Q1' }) period!: string;
+  @ApiProperty({ example: '2026-01-01' }) from!: string;
+  @ApiProperty({ example: '2026-03-31' }) to!: string;
+  @ApiProperty({ example: '250000.00', description: 'Sent invoices, excl. VAT' }) invoiced!: string;
+  @ApiProperty({ example: '7500.00', description: 'Approved credit notes, excl. VAT' }) creditNotes!: string;
+  @ApiProperty({ example: '242500.00', description: 'invoiced − creditNotes' }) netRevenue!: string;
+  @ApiProperty({ example: '7000.00', description: 'Licence-fee lines after credit notes (part of netRevenue)' }) licenceFees!: string;
+  @ApiProperty({ example: '90000.00' }) cogs!: string;
+  @ApiProperty({ example: '152500.00', description: 'netRevenue − cogs' }) grossMargin!: string;
+  @ApiProperty({ example: '110000.00' }) opex!: string;
+  @ApiProperty({ example: '42500.00', description: 'grossMargin − opex' }) result!: string;
+  @ApiProperty({ example: '50925.00' }) vatCharged!: string;
+  @ApiProperty({ example: '18900.00' }) vatOnPurchases!: string;
+  @ApiProperty({ example: '32025.00', description: 'vatCharged − vatOnPurchases' }) vatPayable!: string;
+  @ApiProperty({ example: 120 }) invoiceCount!: number;
+  @ApiProperty({ example: 4 }) creditNoteCount!: number;
+  @ApiProperty({ example: 60 }) purchaseCount!: number;
+}
+
+export class AgeingBucketDto {
+  @ApiProperty({ enum: ['not_due', '1_30', '31_60', '61_90', '90_plus'] }) bucket!: string;
+  @ApiProperty({ example: 12 }) count!: number;
+  @ApiProperty({ example: '48400.00', description: 'Open amount incl. VAT' }) amount!: string;
+}
+
+export class LedgerDto {
+  @ApiProperty({ example: 2026 }) year!: number;
+  @ApiProperty({ type: [LedgerPeriodDto] }) quarters!: LedgerPeriodDto[];
+  @ApiProperty({ type: LedgerPeriodDto }) total!: LedgerPeriodDto;
+  @ApiProperty({ type: [AgeingBucketDto], description: 'Open receivables today by days past the due date' }) ageing!: AgeingBucketDto[];
 }
 
 export class PnlDto {

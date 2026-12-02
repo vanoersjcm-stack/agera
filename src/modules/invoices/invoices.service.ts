@@ -97,6 +97,12 @@ export interface InvoiceView {
   updatedAt: Date;
 }
 
+/** Open balance (incl. VAT) of invoice alias `i`: total − payments − issued credit notes; 0 for drafts and credit notes. */
+export const INVOICE_OPEN_SQL = `CASE WHEN i.kind = 'invoice' AND i.status IN ('issued', 'paid', 'credited') THEN i.amount_excl_vat + i.vat_amount
+    - (SELECT COALESCE(sum(amount), 0) FROM invoice_payments WHERE tenant_id = i.tenant_id AND invoice_id = i.id)
+    - (SELECT COALESCE(sum(amount_excl_vat + vat_amount), 0) FROM invoices WHERE tenant_id = i.tenant_id AND credited_invoice_id = i.id AND kind = 'credit_note' AND status = 'issued')
+  ELSE 0 END`;
+
 const INVOICE_SQL = `
   SELECT i.id, i.client_id AS "clientId", c.name AS "clientName", i.invoice_number AS "invoiceNumber", i.description,
          to_char(i.issue_date, 'YYYY-MM-DD') AS "issueDate", to_char(i.due_date, 'YYYY-MM-DD') AS "dueDate",

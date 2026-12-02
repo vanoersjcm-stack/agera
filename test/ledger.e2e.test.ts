@@ -161,3 +161,41 @@ describe('operational events feed the ledger', () => {
     assert.equal(booked.category, 'cogs');
   });
 });
+
+describe('figures from the books', () => {
+  interface Period { period: string; invoiced: string; creditNotes: string; netRevenue: string; cogs: string; opex: string; grossMargin: string; result: string; vatCharged: string; vatOnPurchases: string; vatPayable: string }
+  interface PnlRow { periodCode: string | null; category: string; actual: string | null; fromLedger: boolean }
+
+  it('adds up per quarter: net revenue − cost of goods − operating costs = result, VAT charged − VAT on purchases', async () => {
+    const res = await api<{ quarters: Period[]; total: Period; ageing: { bucket: string; count: number; amount: string }[] }>(alice, 'GET', `/v1/financials/ledger?year=${year}`);
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.equal(res.body.quarters.length, 4);
+    assert.deepEqual(res.body.ageing.map((b) => b.bucket), ['not_due', '1_30', '31_60', '61_90', '90_plus']);
+    const c = (v: string) => Math.round(Number(v) * 100);
+    for (const p of [...res.body.quarters, res.body.total]) {
+      assert.equal(c(p.netRevenue), c(p.invoiced) - c(p.creditNotes), p.period);
+      assert.equal(c(p.result), c(p.netRevenue) - c(p.cogs) - c(p.opex), p.period);
+      assert.equal(c(p.vatPayable), c(p.vatCharged) - c(p.vatOnPurchases), p.period);
+    }
+    assert.equal(res.body.quarters.reduce((s, q) => s + c(q.invoiced), 0), c(res.body.total.invoiced));
+    assert.ok(c(res.body.quarters[0].invoiced) >= 100000, 'the January invoice counts in Q1');
+  });
+
+  it('takes plan actuals for a client-linked plan from that client\'s invoices and credit notes', async () => {
+    const model = await api<{ id: string }>(alice, 'POST', '/v1/financials/models', { modelName: `Ledger plan ${stamp}`, fiscalYear: year, metadata: { clientId } });
+    assert.equal(model.status, 201, JSON.stringify(model.body));
+    for (const [category, amount] of [['revenue', '1500.00'], ['cogs', '400.00']]) {
+      assert.equal((await api(alice, 'POST', `/v1/financials/models/${model.body.id}/line-items`, { category, periodCode: `${year}-Q1`, projectedAmount: amount, actualAmount: '1.00' })).status, 201);
+    }
+    const pnl = await api<{ rows: PnlRow[] }>(alice, 'GET', `/v1/financials/pnl?modelId=${model.body.id}`);
+    assert.equal(pnl.status, 200, JSON.stringify(pnl.body));
+    const all = (await api<Invoice[]>(alice, 'GET', `/v1/invoices?clientId=${clientId}`)).body
+      .filter((i) => ['issued', 'paid', 'credited'].includes(i.status) && i.issueDate.slice(5, 7) <= '03');
+    const expected = all.reduce((s, i) => s + (i.kind === 'credit_note' ? -1 : 1) * Math.round(Number(i.amountExclVat) * 100), 0);
+    const revenue = pnl.body.rows.find((r) => r.category === 'revenue')!;
+    assert.equal(revenue.fromLedger, true);
+    assert.equal(Math.round(Number(revenue.actual) * 100), expected, 'typed 1.00 is ignored');
+    const purchases = (await api<{ category: string; invoiceDate: string; amountExclVat: string }[]>(alice, 'GET', `/v1/purchase-invoices?clientId=${clientId}&category=cogs&from=${year}-01-01&to=${year}-03-31`)).body;
+    assert.equal(Number(pnl.body.rows.find((r) => r.category === 'cogs')!.actual), purchases.reduce((s, p) => s + Number(p.amountExclVat), 0));
+  });
+});

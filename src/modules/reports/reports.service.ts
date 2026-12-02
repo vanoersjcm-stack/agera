@@ -1,3 +1,4 @@
+import { INVOICE_OPEN_SQL } from '../invoices/invoices.service.js';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import type { EntityManager } from 'typeorm';
 import type { AuthenticatedUser } from '../auth/authenticated-user.js';
@@ -178,8 +179,8 @@ export class ReportsService {
            (SELECT COALESCE(sum(annual_value), 0)::text FROM agreements WHERE tenant_id = $1 AND status = 'active') AS "activeAgreementValue",
            (SELECT count(*)::int FROM deals WHERE tenant_id = $1 AND stage NOT IN ('ops_handoff')) AS "openDeals",
            (SELECT COALESCE(sum(value), 0)::text FROM deals WHERE tenant_id = $1 AND stage NOT IN ('ops_handoff')) AS "pipelineValue",
-           (SELECT count(*)::int FROM invoices WHERE tenant_id = $1 AND status <> 'paid' AND due_date < CURRENT_DATE) AS "overdueInvoices",
-           (SELECT COALESCE(sum(amount_excl_vat + vat_amount), 0)::text FROM invoices WHERE tenant_id = $1 AND status <> 'paid' AND due_date < CURRENT_DATE) AS "overdueAmount",
+           (SELECT count(*)::int FROM invoices i WHERE i.tenant_id = $1 AND i.kind = 'invoice' AND i.status = 'issued' AND i.due_date < CURRENT_DATE AND ${INVOICE_OPEN_SQL} > 0) AS "overdueInvoices",
+           (SELECT COALESCE(sum(${INVOICE_OPEN_SQL}), 0)::numeric(14,2)::text FROM invoices i WHERE i.tenant_id = $1 AND i.kind = 'invoice' AND i.status = 'issued' AND i.due_date < CURRENT_DATE) AS "overdueAmount",
            (SELECT count(*)::int FROM exceptions WHERE tenant_id = $1 AND status <> 'resolved') AS "openExceptions",
            (SELECT count(*)::int FROM work_orders WHERE tenant_id = $1 AND status NOT IN ('completed', 'cancelled')) AS "openWorkOrders",
            (SELECT count(*)::int FROM merchandising_visits WHERE tenant_id = $1 AND status = 'completed' AND visit_date >= date_trunc('month', NOW())) AS "visitsCompletedThisMonth",
@@ -187,7 +188,7 @@ export class ReportsService {
         [this.t],
       );
       const dealsByStage = await m.query('SELECT stage, count(*)::int AS count, COALESCE(sum(value), 0)::text AS value FROM deals WHERE tenant_id = $1 GROUP BY stage', [this.t]);
-      const invoicesByStatus = await m.query('SELECT status, count(*)::int AS count, COALESCE(sum(amount_excl_vat), 0)::text AS value FROM invoices WHERE tenant_id = $1 GROUP BY status', [this.t]);
+      const invoicesByStatus = await m.query("SELECT CASE WHEN kind = 'credit_note' THEN 'credit_note' ELSE status END AS status, count(*)::int AS count, COALESCE(sum(amount_excl_vat), 0)::text AS value FROM invoices WHERE tenant_id = $1 GROUP BY 1", [this.t]);
       return { ...row, dealsByStage, invoicesByStatus, tier: await licenseTier(m, this.context.tenant) };
     });
   }

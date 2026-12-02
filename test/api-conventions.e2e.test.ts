@@ -124,6 +124,7 @@ describe('OpenAPI document', () => {
       '/portal/sync/overview': ['get'],
       '/visits/{id}/summary': ['get'],
       '/v1/financials/pnl': ['get'],
+      '/v1/financials/ledger': ['get'],
       '/v1/financials/waterfall': ['get'],
       '/v1/invoices': ['get', 'post'],
       '/tenants/{id}/license': ['patch'],

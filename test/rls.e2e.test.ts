@@ -293,6 +293,7 @@ describe('Phase 10: financials, DSR activity and Nexus voice events (RLS)', () =
           actual: '120.00',
           variance: '20.00',
           variancePercent: 20,
+          fromLedger: false,
         },
       );
 
