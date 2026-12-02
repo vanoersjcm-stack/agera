@@ -1,5 +1,6 @@
 import { type FormEvent, useRef, useState } from 'react';
-import { api, type DocumentTemplate, type PriceList, type Product, type TemplateKind } from '../api';
+import { api, type BillingFrequency, type CommercialModel, type DocumentTemplate, type PriceLineExtra, type PriceList, type Product, type TemplateKind } from '../api';
+import { downloadXlsx } from '../xlsx';
 import { matchesClient, useClientFilter } from '../clientFilter';
 import { formatDate } from '../labels';
 import { formatNumber } from '../format';
@@ -14,7 +15,15 @@ const SUITE = live(() => ({ label: tr("Nexus"), href: '#/nexus' }));
 export const TEMPLATE_KIND: Record<TemplateKind, string> = { proposal: 'Proposal', agreement: 'Agreement', letter: 'Letter', mail: 'E-mail text' };
 
 interface FormProps { defaults: NewDefaults; onDone: (route?: string, message?: string) => void; onCancel: () => void }
-interface Line { productId: string; minQuantity: number; unitPrice: string }
+interface Line extends PriceLineExtra { productId: string; minQuantity: number; unitPrice: string }
+
+export const COMMERCIAL_MODEL: Record<CommercialModel, string> = live(() => ({
+  saas_subscription: tr("SaaS Subscription"), on_premise_perpetual: tr("On-Premise Perpetual"), sla_maintenance: tr("SLA & Maintenance"),
+  pre_install_setup: tr("Pre-Install & Setup"), consultancy_field: tr("Consultancy & Field"),
+}));
+export const BILLING_FREQUENCY: Record<BillingFrequency, string> = live(() => ({ one_off: tr("One-off"), monthly: tr("Monthly"), quarterly: tr("Quarterly"), yearly: tr("Yearly") }));
+const TARGET_SUITES = ['Symphony', 'Nexus', 'RetailPower', 'Vanguard edition', 'All suites'];
+const extraOf = (i: PriceLineExtra): PriceLineExtra => ({ commercialModel: i.commercialModel ?? null, targetSuite: i.targetSuite ?? null, unit: i.unit ?? null, billingFrequency: i.billingFrequency ?? null, vatRate: i.vatRate ?? null, validFrom: i.validFrom ?? null, description: i.description ?? null });
 
 /* ---------- Price lists ---------- */
 
@@ -25,7 +34,7 @@ function PriceListEditor({ list, clientId, onDone, onCancel }: { list?: PriceLis
   const [client, setClient] = useState(list?.clientId ?? clientId ?? '');
   const [validFrom, setValidFrom] = useState(list?.validFrom ?? '');
   const [validTo, setValidTo] = useState(list?.validTo ?? '');
-  const [lines, setLines] = useState<Line[]>(list?.items?.map((i) => ({ productId: i.productId, minQuantity: i.minQuantity, unitPrice: i.unitPrice })) ?? []);
+  const [lines, setLines] = useState<Line[]>(list?.items?.map((i) => ({ productId: i.productId, minQuantity: i.minQuantity, unitPrice: i.unitPrice, ...extraOf(i) })) ?? []);
   const [adding, setAdding] = useState('');
   const { busy, error, run } = useAction();
   const product = (id: string) => products.data?.find((p) => p.id === id);
@@ -41,7 +50,7 @@ function PriceListEditor({ list, clientId, onDone, onCancel }: { list?: PriceLis
       <Field label={tr("Client")} hint={tr("A client price list replaces catalogue prices on that client's field orders")}>
         <select value={client} onChange={(e) => setClient(e.target.value)}>
           <option value="">{tr("General (no client)")}</option>
-          {clients.data?.filter((c) => c.status === 'active').map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          {clients.data?.filter((c) => c.status === 'active' && c.entityCategory === 'client').map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
       </Field>
       <div className="form-grid two">
@@ -56,15 +65,33 @@ function PriceListEditor({ list, clientId, onDone, onCancel }: { list?: PriceLis
             <label className="inline-label">{tr("from")} <input type="number" min={1} aria-label={tr("Minimum quantity")} value={l.minQuantity} onChange={(e) => set(idx, { minQuantity: Math.max(1, Number(e.target.value) || 1) })} /></label>
             <label className="inline-label">€ <input type="number" min={0} step="0.01" aria-label={tr("Price")} value={l.unitPrice} onChange={(e) => set(idx, { unitPrice: e.target.value })} /></label>
             <button type="button" className="link-button danger" onClick={() => setLines(lines.filter((_, i) => i !== idx))}>{tr("Remove")}</button>
+            <div className="line-extra">
+              <select aria-label={tr("Commercial model")} value={l.commercialModel ?? ''} onChange={(e) => set(idx, { commercialModel: (e.target.value || null) as CommercialModel | null })}>
+                <option value="">{tr("Commercial model…")}</option>
+                {(Object.keys(COMMERCIAL_MODEL) as CommercialModel[]).map((k) => <option key={k} value={k}>{COMMERCIAL_MODEL[k]}</option>)}
+              </select>
+              <select aria-label={tr("Target suite")} value={l.targetSuite ?? ''} onChange={(e) => set(idx, { targetSuite: e.target.value || null })}>
+                <option value="">{tr("Target suite…")}</option>
+                {TARGET_SUITES.map((s) => <option key={s} value={s}>{tr(s)}</option>)}
+              </select>
+              <input aria-label={tr("Unit")} placeholder={tr("Unit (e.g. user, hour, licence)")} maxLength={40} value={l.unit ?? ''} onChange={(e) => set(idx, { unit: e.target.value || null })} />
+              <select aria-label={tr("Billing frequency")} value={l.billingFrequency ?? ''} onChange={(e) => set(idx, { billingFrequency: (e.target.value || null) as BillingFrequency | null })}>
+                <option value="">{tr("Billing frequency…")}</option>
+                {(Object.keys(BILLING_FREQUENCY) as BillingFrequency[]).map((k) => <option key={k} value={k}>{BILLING_FREQUENCY[k]}</option>)}
+              </select>
+              <label className="inline-label">{tr("VAT %")} <input type="number" min={0} max={100} step="0.01" value={l.vatRate ?? ''} onChange={(e) => set(idx, { vatRate: e.target.value || null })} /></label>
+              <label className="inline-label">{tr("Valid from")} <input type="date" value={l.validFrom ?? ''} onChange={(e) => set(idx, { validFrom: e.target.value || null })} /></label>
+              <input aria-label={tr("Description")} placeholder={tr("Description")} maxLength={1000} value={l.description ?? ''} onChange={(e) => set(idx, { description: e.target.value || null })} />
+            </div>
           </div>
         ))}
         <div className="line-row">
           <select value={adding} onChange={(e) => setAdding(e.target.value)} aria-label={tr("Add product")}>
-            <option value="">{tr("Add a product…")}</option>
+            <option value="">{tr("+ Add a product")}</option>
             {products.data?.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.sku})</option>)}
           </select>
           <button type="button" className="secondary small" disabled={!adding}
-            onClick={() => (setLines([...lines, { productId: adding, minQuantity: lines.some((l) => l.productId === adding) ? 10 : 1, unitPrice: product(adding)?.unitPrice ?? '0' }]), setAdding(''))}>{tr("Add")}</button>
+            onClick={() => (setLines([...lines, { productId: adding, minQuantity: lines.some((l) => l.productId === adding) ? 10 : 1, unitPrice: product(adding)?.unitPrice ?? '0', vatRate: '21' }]), setAdding(''))}>{tr("+ Add a product")}</button>
         </div>
         {products.data?.length === 0 && <p className="field-hint">{tr("The catalogue is empty: add products under RetailPower › Products first.")}</p>}
       </Field>
@@ -123,6 +150,7 @@ export function PriceListDossier({ id }: { id: string }) {
   return (
     <ViewFrame title={l.name} subtitle={l.clientName ? tf("Prices for {client}", { client: l.clientName }) : tr("General price list")} crumbs={[...crumbs, { label: l.name }]}
       actions={<>
+        <button className="secondary" onClick={() => downloadPriceTemplate(l)}>{tr("Export (.xlsx)")}</button>
         <button className="primary" onClick={() => setImporting(true)}>{tr("Import prices")}</button>
         <button className="secondary" onClick={() => setEditing(true)}>{tr("Edit")}</button>
         <button className="secondary" disabled={action.busy} onClick={() => void action.run(() => api.updatePriceList(id, { active: !l.active })).then((r) => r && (notify(r.active ? tr("Price list activated") : tr("Price list deactivated")), list.reload()))}>{l.active ? tr("Deactivate") : tr("Activate")}</button>
@@ -279,9 +307,66 @@ export function GenerateDocumentDrawer({ roomId, onClose, onDone }: { roomId: st
 
 export { matchesClient };
 
-type PriceField = 'sku' | 'name' | 'price' | 'tier' | 'vat';
-const PRICE_FIELDS: Record<PriceField, string> = live(() => ({ sku: tr("SKU"), name: tr("Product name"), price: tr("Unit price"), tier: tr("Tier / volume (from quantity)"), vat: tr("VAT %") }));
-const GUESS: Record<PriceField, RegExp> = { sku: /sku|art|ean|code/i, name: /name|naam|product|omschr/i, price: /price|prijs|unit/i, tier: /tier|staffel|volume|qty|aantal|from|vanaf/i, vat: /vat|btw|tax/i };
+type PriceField = 'sku' | 'name' | 'model' | 'suite' | 'unit' | 'billing' | 'price' | 'vat' | 'tier' | 'validFrom' | 'description';
+const PRICE_FIELDS: Record<PriceField, string> = live(() => ({
+  sku: tr("SKU"), name: tr("Product / Service Name"), model: tr("Commercial Model"), suite: tr("Target Suite"), unit: tr("Unit"), billing: tr("Billing Frequency"),
+  price: tr("Unit Price Excl. VAT"), vat: tr("VAT %"), tier: tr("Min Qty"), validFrom: tr("Valid From"), description: tr("Description"),
+}));
+/** Template headers, in order; also the exact names the auto-mapper looks for first. */
+const TEMPLATE_HEADERS: Record<PriceField, string> = {
+  sku: 'SKU', name: 'Product / Service Name', model: 'Commercial Model', suite: 'Target Suite', unit: 'Unit', billing: 'Billing Frequency',
+  price: 'Unit Price Excl. VAT', vat: 'VAT %', tier: 'Min Qty', validFrom: 'Valid From', description: 'Description',
+};
+/** Fuzzy fallbacks. Order matters: VAT and price are matched before Unit, and Unit only takes a column without “price”/“prijs”. */
+const GUESS: [PriceField, RegExp, RegExp?][] = [
+  ['sku', /\b(sku|art(ikel)?(nr|nummer)?|ean|code)\b/i],
+  ['vat', /\b(vat|btw|tax)\b/i],
+  ['price', /price|prijs|tarief|amount|bedrag/i, /vat|btw|tax/i],
+  ['tier', /\b(min\.?\s*qty|tier|staffel|volume|qty|aantal|vanaf)\b/i],
+  ['model', /model|licen[cs]e type/i],
+  ['suite', /suite/i],
+  ['billing', /billing|frequen|factuur|interval/i],
+  ['validFrom', /valid|geldig|from date|ingang/i],
+  ['unit', /^(unit|eenheid|uom|per)\b/i, /price|prijs/i],
+  ['description', /descr|omschr|toelichting/i],
+  ['name', /name|naam|product|service|dienst/i],
+];
+const normal = (h: string) => h.trim().toLowerCase().replace(/\s+/g, ' ');
+function guessColumns(headers: string[]): Record<PriceField, number> {
+  const map = Object.fromEntries((Object.keys(TEMPLATE_HEADERS) as PriceField[]).map((f) => [f, -1])) as Record<PriceField, number>;
+  const used = new Set<number>();
+  for (const f of Object.keys(TEMPLATE_HEADERS) as PriceField[]) {
+    const i = headers.findIndex((h, k) => !used.has(k) && [normal(TEMPLATE_HEADERS[f]), normal(PRICE_FIELDS[f])].includes(normal(h)));
+    if (i >= 0) { map[f] = i; used.add(i); }
+  }
+  for (const [f, yes, no] of GUESS) {
+    if (map[f] >= 0) continue;
+    const i = headers.findIndex((h, k) => !used.has(k) && yes.test(h) && !(no && no.test(h)));
+    if (i >= 0) { map[f] = i; used.add(i); }
+  }
+  return map;
+}
+const pickKey = <K extends string>(labels: Record<K, string>, raw: string): K | null => {
+  const v = normal(raw);
+  return (Object.keys(labels) as K[]).find((k) => k === v.replace(/[^a-z]+/g, '_') || normal(labels[k]) === v) ?? null;
+};
+const isoDate = (v: string): string | null => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(v) ?? /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/.exec(v);
+  if (!m) return /^\d{5}$/.test(v) ? new Date(Date.UTC(1899, 11, 30) + Number(v) * 86400000).toISOString().slice(0, 10) : null;
+  return m[1].length === 4 ? `${m[1]}-${m[2]}-${m[3]}` : `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+};
+export function downloadPriceTemplate(list?: PriceList): void {
+  const order = Object.keys(TEMPLATE_HEADERS) as PriceField[];
+  const rows: (string | number)[][] = [order.map((f) => TEMPLATE_HEADERS[f])];
+  for (const i of list?.items ?? []) {
+    rows.push([i.sku, i.productName, i.commercialModel ? TEMPLATE_HEADERS_MODEL[i.commercialModel] : '', i.targetSuite ?? '', i.unit ?? '', i.billingFrequency ? TEMPLATE_HEADERS_BILLING[i.billingFrequency] : '',
+      Number(i.unitPrice), i.vatRate ? Number(i.vatRate) : '', i.minQuantity, i.validFrom ?? '', i.description ?? '']);
+  }
+  if (rows.length === 1) rows.push(['SKU-001', 'Agera Symphony seat', 'SaaS Subscription', 'Symphony', 'user', 'Monthly', 49.5, 21, 1, new Date().toISOString().slice(0, 10), 'Example row: replace or delete']);
+  downloadXlsx(`${(list?.name ?? 'price-list-template').replace(/[^\w.-]+/g, '-')}.xlsx`, 'Prices', rows);
+}
+const TEMPLATE_HEADERS_MODEL: Record<CommercialModel, string> = { saas_subscription: 'SaaS Subscription', on_premise_perpetual: 'On-Premise Perpetual', sla_maintenance: 'SLA & Maintenance', pre_install_setup: 'Pre-Install & Setup', consultancy_field: 'Consultancy & Field' };
+const TEMPLATE_HEADERS_BILLING: Record<BillingFrequency, string> = { one_off: 'One-off', monthly: 'Monthly', quarterly: 'Quarterly', yearly: 'Yearly' };
 const num = (v: string) => Number(v.replace(/[€\s]/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.'));
 
 /** Price import: CSV, Excel (.xlsx) or an Agera.calc JSON export → map columns → preview → add to this price list. */
@@ -289,19 +374,13 @@ function PriceImport({ list, onClose, onDone }: { list: PriceList; onClose: () =
   const action = useAction();
   const products = useLoad(() => api.products(true), []);
   const [table, setTable] = useState<{ headers: string[]; rows: string[][] } | null>(null);
-  const [map, setMap] = useState<Record<PriceField, number>>({ sku: -1, name: -1, price: -1, tier: -1, vat: -1 });
+  const [map, setMap] = useState<Record<PriceField, number>>(() => guessColumns([]));
   const pick = (file: File | undefined) => {
     if (!file) return;
     void action.run(() => api.parsePriceFile(file)).then((r) => {
       if (!r) return;
       setTable(r);
-      const used = new Set<number>();
-      const guess = {} as Record<PriceField, number>;
-      for (const f of Object.keys(GUESS) as PriceField[]) {
-        const i = r.headers.findIndex((h, k) => !used.has(k) && GUESS[f].test(h));
-        guess[f] = i; if (i >= 0) used.add(i);
-      }
-      setMap(guess);
+      setMap(guessColumns(r.headers));
     });
   };
   const bySku = new Map((products.data ?? []).map((p: Product) => [p.sku.toLowerCase(), p]));
@@ -311,18 +390,27 @@ function PriceImport({ list, onClose, onDone }: { list: PriceList; onClose: () =
     const price = num(cell('price'));
     const tier = cell('tier') ? num(cell('tier')) : 1;
     const problem = !cell('sku') ? tr("No SKU") : !product ? tr("SKU not in the catalogue") : !(price >= 0) || cell('price') === '' ? tr("Price is not a number") : !Number.isInteger(tier) || tier < 1 ? tr("Tier must be a whole number of at least 1") : null;
-    return { sku: cell('sku'), name: product?.name ?? cell('name'), price, tier, vat: cell('vat'), product, problem };
+    const vatNum = cell('vat') ? num(cell('vat').replace('%', '')) : null;
+    const model = cell('model') ? pickKey(TEMPLATE_HEADERS_MODEL, cell('model')) ?? pickKey(COMMERCIAL_MODEL, cell('model')) : null;
+    const billing = cell('billing') ? pickKey(TEMPLATE_HEADERS_BILLING, cell('billing')) ?? pickKey(BILLING_FREQUENCY, cell('billing')) : null;
+    const validFrom = cell('validFrom') ? isoDate(cell('validFrom')) : null;
+    const extraProblem = vatNum !== null && !(vatNum >= 0 && vatNum <= 100) ? tr("VAT % must be between 0 and 100")
+      : cell('model') && !model ? tr("Unknown commercial model") : cell('billing') && !billing ? tr("Unknown billing frequency")
+      : cell('validFrom') && !validFrom ? tr("Valid from is not a date") : null;
+    const extra: PriceLineExtra = { commercialModel: model, targetSuite: cell('suite') || null, unit: cell('unit') || null, billingFrequency: billing, vatRate: vatNum === null ? null : String(vatNum), validFrom, description: cell('description') || null };
+    return { sku: cell('sku'), name: product?.name ?? cell('name'), price, tier, vat: cell('vat'), unit: cell('unit'), product, extra, problem: problem ?? extraProblem };
   });
   const ok = lines.filter((x) => !x.problem);
   const save = () => {
     const key = (p: string, q: number) => `${p}:${q}`;
-    const incoming = new Map(ok.map((x) => [key(x.product!.id, x.tier), { productId: x.product!.id, unitPrice: x.price.toFixed(2), minQuantity: x.tier }]));
-    const kept = (list.items ?? []).filter((i) => !incoming.has(key(i.productId, i.minQuantity))).map((i) => ({ productId: i.productId, unitPrice: i.unitPrice, minQuantity: i.minQuantity }));
+    const incoming = new Map(ok.map((x) => [key(x.product!.id, x.tier), { productId: x.product!.id, unitPrice: x.price.toFixed(2), minQuantity: x.tier, ...x.extra }]));
+    const kept = (list.items ?? []).filter((i) => !incoming.has(key(i.productId, i.minQuantity))).map((i) => ({ productId: i.productId, unitPrice: i.unitPrice, minQuantity: i.minQuantity, ...extraOf(i) }));
     void action.run(() => api.updatePriceList(list.id, { items: [...kept, ...incoming.values()] })).then((r) => r && onDone(incoming.size));
   };
   return (
     <Drawer title={tr("Import prices")} onClose={onClose}>
       <p className="muted">{tr("Upload a CSV, an Excel file (.xlsx) or an Agera.calc export (.json). Old .xls files: save them as .xlsx first. Imported prices are added; a price for the same product and tier is replaced.")}</p>
+      <p><button type="button" className="secondary small" onClick={() => downloadPriceTemplate()}>{tr("Download template (.xlsx)")}</button></p>
       <Field label={tr("File")}><input type="file" accept=".csv,.xlsx,.xls,.json,text/csv,application/json" onChange={(e) => pick(e.target.files?.[0])} /></Field>
       <ErrorText error={action.error ?? products.error} />
       {table && (
@@ -340,11 +428,11 @@ function PriceImport({ list, onClose, onDone }: { list: PriceList; onClose: () =
           </div>
           <h3>{tf("Preview: {ok} of {total} rows can be imported", { ok: ok.length, total: lines.length })}</h3>
           <table className="grid">
-            <thead><tr><th>{tr("SKU")}</th><th>{tr("Product")}</th><th className="num">{tr("From quantity")}</th><th className="num">{tr("Price")}</th><th className="num">{tr("VAT %")}</th><th>{tr("Check")}</th></tr></thead>
+            <thead><tr><th>{tr("SKU")}</th><th>{tr("Product")}</th><th className="num">{tr("From quantity")}</th><th>{tr("Unit")}</th><th className="num">{tr("Price")}</th><th className="num">{tr("VAT %")}</th><th>{tr("Check")}</th></tr></thead>
             <tbody>
               {lines.slice(0, 50).map((x, i) => (
                 <tr key={i} className={x.problem ? 'row-error' : undefined}>
-                  <td className="mono">{x.sku}</td><td>{x.name}</td><td className="num">{x.tier}</td><td className="num">{Number.isFinite(x.price) ? money(x.price.toFixed(2)) : '—'}</td><td className="num">{x.vat || '—'}</td>
+                  <td className="mono">{x.sku}</td><td>{x.name}</td><td className="num">{x.tier}</td><td>{x.unit || '—'}</td><td className="num">{Number.isFinite(x.price) ? money(x.price.toFixed(2)) : '—'}</td><td className="num">{x.vat || '—'}</td>
                   <td>{x.problem ?? tr("OK")}</td>
                 </tr>
               ))}

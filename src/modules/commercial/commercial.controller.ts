@@ -7,7 +7,7 @@ import type { AuthenticatedUser } from '../auth/authenticated-user.js';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { ApiErrors, BEARER_AUTH } from '../core/http/api-docs.js';
 import { amount, asObject, oneOf, optionalDate, optionalString, optionalUuid, requiredString } from '../core/http/validation.js';
-import { CommercialService, TEMPLATE_KINDS, TEMPLATE_PLACEHOLDERS, type PriceListInput, type PriceListItemInput, type TemplateInput } from './commercial.service.js';
+import { BILLING_FREQUENCIES, COMMERCIAL_MODELS, CommercialService, TEMPLATE_KINDS, TEMPLATE_PLACEHOLDERS, type PriceListInput, type PriceListItemInput, type TemplateInput } from './commercial.service.js';
 
 const OBJ = { schema: { type: 'object' } };
 
@@ -24,7 +24,16 @@ function items(value: unknown): PriceListItemInput[] {
     if (!productId) throw new BadRequestException(`items[${i}].productId must be a uuid`);
     const q = o.minQuantity ?? 1;
     if (typeof q !== 'number' || !Number.isInteger(q) || q < 1 || q > 1_000_000) throw new BadRequestException(`items[${i}].minQuantity must be a whole number of at least 1`);
-    return { productId, unitPrice: amount(`items[${i}].unitPrice`, o.unitPrice), minQuantity: q };
+    const text = (key: string, max: number) => optionalString(`items[${i}].${key}`, o[key], max) ?? null;
+    const vat = o.vatRate === undefined || o.vatRate === null || o.vatRate === '' ? null : amount(`items[${i}].vatRate`, o.vatRate);
+    if (vat !== null && Number(vat) > 100) throw new BadRequestException(`items[${i}].vatRate must be between 0 and 100`);
+    return {
+      productId, unitPrice: amount(`items[${i}].unitPrice`, o.unitPrice), minQuantity: q,
+      commercialModel: o.commercialModel ? oneOf(`items[${i}].commercialModel`, o.commercialModel, COMMERCIAL_MODELS) : null,
+      targetSuite: text('targetSuite', 40), unit: text('unit', 40),
+      billingFrequency: o.billingFrequency ? oneOf(`items[${i}].billingFrequency`, o.billingFrequency, BILLING_FREQUENCIES) : null,
+      vatRate: vat, validFrom: optionalDate(`items[${i}].validFrom`, o.validFrom ?? null), description: text('description', 1000),
+    };
   });
 }
 

@@ -11,7 +11,13 @@ import { UserService } from '../user/user.service.js';
 export const TEMPLATE_KINDS = ['proposal', 'agreement', 'letter', 'mail'] as const;
 export type TemplateKind = (typeof TEMPLATE_KINDS)[number];
 
-export interface PriceListItemInput { productId: string; unitPrice: string; minQuantity: number }
+export const COMMERCIAL_MODELS = ['saas_subscription', 'on_premise_perpetual', 'sla_maintenance', 'pre_install_setup', 'consultancy_field'] as const;
+export const BILLING_FREQUENCIES = ['one_off', 'monthly', 'quarterly', 'yearly'] as const;
+export interface PriceListItemInput {
+  productId: string; unitPrice: string; minQuantity: number;
+  commercialModel?: (typeof COMMERCIAL_MODELS)[number] | null; targetSuite?: string | null; unit?: string | null;
+  billingFrequency?: (typeof BILLING_FREQUENCIES)[number] | null; vatRate?: string | null; validFrom?: string | null; description?: string | null;
+}
 export interface PriceListInput { name: string; clientId: string | null; validFrom: string | null; validTo: string | null; active?: boolean; items?: PriceListItemInput[] }
 export interface TemplateInput { name: string; kind: TemplateKind; body: string; active?: boolean }
 
@@ -58,7 +64,9 @@ export class CommercialService {
     const [l] = await m.query(`${LIST_SQL} WHERE l.tenant_id = $1 AND l.id = $2`, [this.t, id]);
     if (!l) throw new NotFoundException('Price list not found');
     l.items = await m.query(
-      `SELECT i.id, i.product_id AS "productId", p.sku, p.name AS "productName", p.unit_price::text AS "catalogPrice", i.unit_price::text AS "unitPrice", i.min_quantity AS "minQuantity"
+      `SELECT i.id, i.product_id AS "productId", p.sku, p.name AS "productName", p.unit_price::text AS "catalogPrice", i.unit_price::text AS "unitPrice", i.min_quantity AS "minQuantity",
+              i.commercial_model AS "commercialModel", i.target_suite AS "targetSuite", i.unit, i.billing_frequency AS "billingFrequency", i.vat_rate::text AS "vatRate",
+              to_char(i.valid_from, 'YYYY-MM-DD') AS "validFrom", i.description
          FROM price_list_items i JOIN products p ON p.id = i.product_id WHERE i.price_list_id = $1 ORDER BY p.name, i.min_quantity`,
       [id],
     );
@@ -67,8 +75,8 @@ export class CommercialService {
 
   private async check(m: EntityManager, input: Partial<PriceListInput>): Promise<void> {
     if (input.clientId) {
-      const [c] = await m.query('SELECT id FROM clients WHERE tenant_id = $1 AND id = $2', [this.t, input.clientId]);
-      if (!c) throw new BadRequestException('clientId is not a client of this organisation');
+      const [c] = await m.query("SELECT id FROM clients WHERE tenant_id = $1 AND id = $2 AND entity_category = 'client'", [this.t, input.clientId]);
+      if (!c) throw new BadRequestException('clientId is not a client of this organisation (third parties have no price lists)');
     }
     if (input.items) {
       const ids = [...new Set(input.items.map((i) => i.productId))];
@@ -82,7 +90,11 @@ export class CommercialService {
   private async replaceItems(m: EntityManager, id: string, items: PriceListItemInput[]): Promise<void> {
     await m.query('DELETE FROM price_list_items WHERE price_list_id = $1', [id]);
     for (const i of items) {
-      await m.query('INSERT INTO price_list_items (tenant_id, price_list_id, product_id, unit_price, min_quantity) VALUES ($1,$2,$3,$4,$5)', [this.t, id, i.productId, i.unitPrice, i.minQuantity]);
+      await m.query(
+        `INSERT INTO price_list_items (tenant_id, price_list_id, product_id, unit_price, min_quantity, commercial_model, target_suite, unit, billing_frequency, vat_rate, valid_from, description)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+        [this.t, id, i.productId, i.unitPrice, i.minQuantity, i.commercialModel ?? null, i.targetSuite ?? null, i.unit ?? null, i.billingFrequency ?? null, i.vatRate ?? null, i.validFrom ?? null, i.description ?? null],
+      );
     }
   }
 

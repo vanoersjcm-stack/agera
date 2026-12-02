@@ -5,6 +5,7 @@ import { ACTIVITY_TYPE, formatDateTime } from '../labels';
 import { useShell } from '../shell';
 import { ErrorText, Loading, useAction, useLoad } from '../ui';
 import { t } from '../i18n';
+import { userContext } from '../context';
 
 export function myEmail(): string {
   return ((keycloak.tokenParsed?.email as string | undefined) ?? '').toLowerCase();
@@ -23,17 +24,39 @@ export function useRecordOpened(roomId: string, enabled: boolean): void {
   }, [roomId, enabled]);
 }
 
-function describe(a: RoomActivity): string {
-  const label = ACTIVITY_TYPE[a.activityType] ?? a.activityType;
-  const name = a.details.agreementTitle ?? a.details.title;
-  const title = typeof name === 'string' ? ` “${name}”` : '';
-  return `${label}${title}`;
+/** “Viewed document “Q3 plan.pdf”” with the title clickable, or the section / agreement the event was about. */
+function ActivityText({ a, roomId, titles }: { a: RoomActivity; roomId: string; titles: Map<string, string> }) {
+  const d = a.details;
+  const str = (v: unknown) => (typeof v === 'string' && v ? v : undefined);
+  const documentId = str(d.documentId);
+  const docTitle = str(d.title) ?? (documentId ? titles.get(documentId) : undefined);
+  if ((a.activityType === 'view' || a.activityType === 'download') && documentId) {
+    const label = a.activityType === 'view' ? t("Viewed document") : t("Downloaded document");
+    return <>{label} <button type="button" className="link" onClick={() => void api.viewRoomDocument(roomId, documentId)}>“{docTitle ?? t("(removed document)")}”</button></>;
+  }
+  const zone = str(d.zone);
+  if ((a.activityType === 'view' || a.activityType === 'download' || a.activityType === 'zone_viewed') && zone) {
+    const label = a.activityType === 'download' ? t("Downloaded from section") : t("Viewed section");
+    return <>{label} “{zone}”</>;
+  }
+  const agreement = str(d.agreementTitle);
+  const agreementId = str(d.agreementId);
+  if (agreement) {
+    const label = ACTIVITY_TYPE[a.activityType] ?? a.activityType;
+    return <>{label} {agreementId && !external() ? <a href={`#/nexus/agreements/${agreementId}`}>“{agreement}”</a> : `“${agreement}”`}</>;
+  }
+  const name = str(d.title) ?? str(d.milestone);
+  return <>{ACTIVITY_TYPE[a.activityType] ?? a.activityType}{name ? ` “${name}”` : ''}</>;
 }
+
+const external = () => userContext().scope === 'external';
 
 /** Activity stream with comment box (§8.8 timeline / §8.9 client portal). */
 export function RoomActivityPanel({ roomId, canComment }: { roomId: string; canComment: boolean }) {
   const { notify } = useShell();
   const { data, error, reload } = useLoad(() => api.activities(roomId), [roomId]);
+  const docs = useLoad(() => api.roomDocuments(roomId).catch(() => []), [roomId]);
+  const titles = new Map((docs.data ?? []).map((x) => [x.id, x.title]));
   const [text, setText] = useState('');
   const { busy, error: sendError, run } = useAction();
   useEffect(() => {
@@ -69,7 +92,7 @@ export function RoomActivityPanel({ roomId, canComment }: { roomId: string; canC
             <li key={a.id}>
               <time>{formatDateTime(a.createdAt)}</time>
               <span>
-                {describe(a)}
+                <ActivityText a={a} roomId={roomId} titles={titles} />
                 {typeof a.details.text === 'string' && <span className="comment-text">{a.details.text}</span>}
                 {typeof a.details.reason === 'string' && a.details.reason && <span className="comment-text">{a.details.reason}</span>}
               </span>

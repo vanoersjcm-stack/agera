@@ -213,14 +213,17 @@ export interface VisitContext { auditRound: { id: string; name: string; checklis
 
 /* ---------- Commercial ---------- */
 
-export interface PriceListItem { id: string; productId: string; sku: string; productName: string; catalogPrice: string; unitPrice: string; minQuantity: number }
+export type CommercialModel = 'saas_subscription' | 'on_premise_perpetual' | 'sla_maintenance' | 'pre_install_setup' | 'consultancy_field';
+export type BillingFrequency = 'one_off' | 'monthly' | 'quarterly' | 'yearly';
+export interface PriceLineExtra { commercialModel?: CommercialModel | null; targetSuite?: string | null; unit?: string | null; billingFrequency?: BillingFrequency | null; vatRate?: string | null; validFrom?: string | null; description?: string | null }
+export interface PriceListItem extends PriceLineExtra { id: string; productId: string; sku: string; productName: string; catalogPrice: string; unitPrice: string; minQuantity: number }
 export interface PriceList {
   id: string; name: string; clientId: string | null; clientName: string | null; validFrom: string | null; validTo: string | null; active: boolean; itemCount: number;
   createdAt: string; updatedAt: string; items?: PriceListItem[];
 }
 export type TemplateKind = 'proposal' | 'agreement' | 'letter' | 'mail';
 export interface DocumentTemplate { id: string; name: string; kind: TemplateKind; body: string; active: boolean; createdAt: string; updatedAt: string }
-export interface PriceListBody { name: string; clientId: string | null; validFrom: string | null; validTo: string | null; active?: boolean; items: { productId: string; unitPrice: string | number; minQuantity: number }[] }
+export interface PriceListBody { name: string; clientId: string | null; validFrom: string | null; validTo: string | null; active?: boolean; items: ({ productId: string; unitPrice: string | number; minQuantity: number } & PriceLineExtra)[] }
 
 /* ---------- Workflow ---------- */
 

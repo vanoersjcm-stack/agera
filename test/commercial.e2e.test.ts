@@ -45,6 +45,21 @@ describe('/v1/price-lists', () => {
   });
 });
 
+describe('/v1/price-lists commercial columns (HUR-11)', () => {
+  it('stores the commercial columns per line and refuses third parties as the client', async () => {
+    const line = { productId, unitPrice: 49.5, minQuantity: 1, commercialModel: 'saas_subscription', targetSuite: 'Symphony', unit: 'user', billingFrequency: 'monthly', vatRate: 21, validFrom: '2027-01-01', description: 'Seat' };
+    const list = await api<{ id: string; items: Record<string, unknown>[] }>(alice, 'POST', '/v1/price-lists', { name: `HUR-11 ${Date.now()}`, clientId, items: [line] });
+    assert.equal(list.status, 201);
+    const item = list.body.items[0];
+    assert.deepEqual([item.commercialModel, item.targetSuite, item.unit, item.billingFrequency, Number(item.vatRate), item.validFrom, item.description], ['saas_subscription', 'Symphony', 'user', 'monthly', 21, '2027-01-01', 'Seat']);
+    assert.equal((await api(alice, 'POST', '/v1/price-lists', { name: 'Bad model', items: [{ ...line, commercialModel: 'lease' }] })).status, 400);
+    assert.equal((await api(alice, 'POST', '/v1/price-lists', { name: 'Bad VAT', items: [{ ...line, vatRate: 120 }] })).status, 400);
+    const bank = await api<{ id: string }>(alice, 'POST', '/v1/clients', { name: `HUR-11 bank ${Date.now()}`, entityCategory: 'bank' });
+    assert.equal(bank.status, 201);
+    assert.equal((await api(alice, 'POST', '/v1/price-lists', { name: 'Third party', clientId: bank.body.id, items: [] })).status, 400);
+  });
+});
+
 describe('/v1/document-templates', () => {
   it('renders placeholders and stores the result as a room document', async () => {
     const tpl = await api<{ id: string }>(alice, 'POST', '/v1/document-templates', { name: `Proposal ${stamp}`, kind: 'proposal', body: 'Dear {{client.name}},\nRoom: {{room.name}}\nVAT: {{client.vat}}' });
