@@ -9,7 +9,10 @@ import { UserService } from '../user/user.service.js';
 
 export interface MailMergeInput {
   audience: Audience;
-  templateId: string;
+  templateId: string | null;
+  /** Free-text subject and message (HUR-12.5); the message goes above the template text, or replaces it when no template is chosen. */
+  subject: string | null;
+  message: string | null;
   recipients: 'primary' | 'all';
 }
 
@@ -25,7 +28,7 @@ export interface MergedMail {
 }
 
 export interface MailMergePreview {
-  template: { id: string; name: string };
+  template: { id: string | null; name: string };
   mails: MergedMail[];
   clientsWithoutEmail: { id: string; name: string }[];
   mail: MailStatus;
@@ -51,9 +54,14 @@ export class MailMergeService {
     const clientIds = await this.surveys.cohortClientIds(input.audience);
     const t = this.context.tenantId;
     const merged = await this.tx.run(async (m) => {
-      const [tpl] = await m.query('SELECT id, name, kind, body, active FROM document_templates WHERE tenant_id = $1 AND id = $2', [t, input.templateId]);
-      if (!tpl) throw new BadRequestException('templateId must be a template of this organisation');
-      if (tpl.kind !== 'mail' || !tpl.active) throw new BadRequestException('Choose an active e-mail template');
+      let tpl: { id: string; name: string; kind: string; body: string; active: boolean } | undefined;
+      if (input.templateId) {
+        [tpl] = await m.query('SELECT id, name, kind, body, active FROM document_templates WHERE tenant_id = $1 AND id = $2', [t, input.templateId]);
+        if (!tpl) throw new BadRequestException('templateId must be a template of this organisation');
+        if (tpl.kind !== 'mail' || !tpl.active) throw new BadRequestException('Choose an active e-mail template');
+      }
+      const subjectSource = input.subject ?? tpl?.name ?? '';
+      const bodySource = [input.message, tpl?.body].filter(Boolean).join('\n\n');
       const clients: { id: string; name: string; legal_name: string | null; kvk_number: string | null; vat_number: string | null; address: string | null; city: string | null; payment_terms: string }[] =
         clientIds.length ? await m.query('SELECT id, name, legal_name, kvk_number, vat_number, address, city, payment_terms FROM clients WHERE tenant_id = $1 AND id = ANY($2::uuid[]) ORDER BY name', [t, clientIds]) : [];
       const contacts: { id: string; client_id: string; first_name: string; last_name: string | null; email: string; is_primary: boolean }[] = clientIds.length
@@ -92,11 +100,11 @@ export class MailMergeService {
               }
               return v;
             });
-          mails.push({ clientId: c.id, clientName: c.name, contactId: contact.id, contactName: name, email: contact.email, subject: fill(tpl.name).replace(/[\r\n]+/g, ' '), text: fill(tpl.body), missing: [...missing] });
+          mails.push({ clientId: c.id, clientName: c.name, contactId: contact.id, contactName: name, email: contact.email, subject: fill(subjectSource).replace(/[\r\n]+/g, ' '), text: fill(bodySource), missing: [...missing] });
         }
       }
       if (mails.length > MAX_MAILS) throw new BadRequestException(`At most ${MAX_MAILS} e-mails per batch; narrow the selection`);
-      return { template: { id: tpl.id as string, name: tpl.name as string }, mails, clientsWithoutEmail };
+      return { template: { id: tpl?.id ?? null, name: tpl?.name ?? subjectSource }, mails, clientsWithoutEmail };
     });
     return { ...merged, mail: await this.mail.status() };
   }

@@ -85,9 +85,9 @@ export interface ClientImportResult {
   summary: { total: number; valid: number; skipped: number; errors: number; clientsCreated: number; contactsAdded: number };
   rows: { row: number; action: ImportAction; name: string | null; kvkNumber: string | null; erpId: string | null; contactEmail: string | null; messages: string[] }[];
 }
-export interface MailMergeBody extends SurveyAudience { templateId: string; recipients: 'primary' | 'all' }
+export interface MailMergeBody extends SurveyAudience { templateId: string | null; subject?: string | null; message?: string | null; recipients: 'primary' | 'all' }
 export interface MailMergePreview {
-  template: { id: string; name: string };
+  template: { id: string | null; name: string };
   mails: { clientId: string; clientName: string; contactId: string; contactName: string; email: string; subject: string; text: string; missing: string[] }[];
   clientsWithoutEmail: { id: string; name: string }[];
   mail: MailStatus;

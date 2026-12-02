@@ -4,7 +4,7 @@ import type { AuthenticatedUser } from '../auth/authenticated-user.js';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { AllowJobRoles } from '../auth/job-roles.js';
 import { ApiErrors, BEARER_AUTH } from '../core/http/api-docs.js';
-import { asObject, oneOf, optionalUuid } from '../core/http/validation.js';
+import { asObject, oneOf, optionalString, optionalUuid } from '../core/http/validation.js';
 import { audience } from '../surveys/surveys.controller.js';
 import type { MailMergeInput, MailMergePreview } from './mail-merge.service.js';
 import { MailMergeService } from './mail-merge.service.js';
@@ -14,9 +14,11 @@ const OBJ = { schema: { type: 'object' } };
 
 function input(body: unknown): MailMergeInput {
   const o = asObject(body);
-  const templateId = optionalUuid('templateId', o.templateId);
-  if (!templateId) throw new BadRequestException('templateId is required');
-  return { audience: audience(o), templateId, recipients: o.recipients === undefined ? 'primary' : oneOf('recipients', o.recipients, ['primary', 'all'] as const) };
+  const templateId = optionalUuid('templateId', o.templateId) ?? null;
+  const subject = optionalString('subject', o.subject, 200)?.trim() || null;
+  const message = optionalString('message', o.message, 5000)?.trim() || null;
+  if (!templateId && !(subject && message)) throw new BadRequestException('Choose an e-mail template, or write a subject and a message');
+  return { audience: audience(o), templateId, subject, message, recipients: o.recipients === undefined ? 'primary' : oneOf('recipients', o.recipients, ['primary', 'all'] as const) };
 }
 
 @ApiTags('mail-merge')

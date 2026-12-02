@@ -104,4 +104,19 @@ describe('CRM bulk import and ManyMail', () => {
     const letter = await api<{ id: string }>(alice, 'POST', '/v1/document-templates', { name: `Letter ${stamp}`, kind: 'letter', body: 'x' });
     assert.equal((await api(alice, 'POST', '/v1/mail-merge/preview', { ...body, templateId: letter.body.id })).status, 400);
   });
+
+  it('sends free text without a template to clients and third parties together (HUR-12.5)', async () => {
+    const client = await api<{ id: string }>(alice, 'POST', '/v1/clients', { name: `Free ${stamp}` });
+    const bank = await api<{ id: string }>(alice, 'POST', '/v1/clients', { name: `Bank ${stamp}`, entityCategory: 'bank' });
+    assert.equal(bank.status, 201, JSON.stringify(bank.body));
+    await api(alice, 'POST', `/v1/clients/${client.body.id}/contacts`, { firstName: 'Fleur', email: `fleur.${stamp}@example.com`, isPrimary: true });
+    await api(alice, 'POST', `/v1/clients/${bank.body.id}/contacts`, { firstName: 'Bram', email: `bram.${stamp}@example.com`, isPrimary: true });
+    const body = { targetType: 'client_list', clientIds: [client.body.id, bank.body.id], subject: 'Hello {{client.name}}', message: 'Hi {{contact.firstName}}, see you soon.', recipients: 'primary' };
+    const preview = await api<{ template: { id: string | null }; mails: { email: string; subject: string; text: string }[] }>(alice, 'POST', '/v1/mail-merge/preview', body);
+    assert.equal(preview.status, 200, JSON.stringify(preview.body));
+    assert.equal(preview.body.template.id, null);
+    assert.deepEqual(preview.body.mails.map((m) => m.text).sort(), ['Hi Bram, see you soon.', 'Hi Fleur, see you soon.']);
+    assert.ok(preview.body.mails.some((m) => m.subject === `Hello Bank ${stamp}`));
+    assert.equal((await api(alice, 'POST', '/v1/mail-merge/preview', { ...body, message: '' })).status, 400, 'without template a message is required');
+  });
 });

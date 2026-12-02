@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { ENTITY_CATEGORY, isClientCategory } from './ThirdParties';
 import { api, type DocumentTemplate, type MailMergeBody, type MailMergePreview } from '../api';
 import { ClientSelect } from '../DocumentCreate';
 import { useUsers } from '../directory';
@@ -25,6 +26,8 @@ export function MailMergeView() {
   const [sectors, setSectors] = useState<string[]>([]);
   const [templates, setTemplates] = useState<DocumentTemplate[]>([]);
   const [templateId, setTemplateId] = useState('');
+  const [subject, setSubject] = useState('');
+  const [message, setMessage] = useState('');
   const [recipients, setRecipients] = useState<'primary' | 'all'>('primary');
   const [preview, setPreview] = useState<MailMergePreview | null>(null);
   const [index, setIndex] = useState(0);
@@ -39,10 +42,10 @@ export function MailMergeView() {
   const filtered = !!(sector || manager || minArr || maxHealth);
   const body = (): MailMergeBody =>
     mode === 'single_client'
-      ? { targetType: 'single_client', clientId, templateId, recipients }
-      : mode === 'client_list' ? { targetType: 'client_list', clientIds: picked, templateId, recipients }
-      : { targetType: 'client_cohort', all: !filtered, sector: sector || null, accountManagerId: manager || null, minArr: minArr ? Number(minArr) : null, maxHealthScore: maxHealth ? Number(maxHealth) : null, templateId, recipients };
-  const ready = !!templateId && (mode === 'client_cohort' || (mode === 'client_list' ? picked.length > 0 : !!clientId));
+      ? { targetType: 'single_client', clientId, templateId: templateId || null, subject: subject.trim() || null, message: message.trim() || null, recipients }
+      : mode === 'client_list' ? { targetType: 'client_list', clientIds: picked, templateId: templateId || null, subject: subject.trim() || null, message: message.trim() || null, recipients }
+      : { targetType: 'client_cohort', all: !filtered, sector: sector || null, accountManagerId: manager || null, minArr: minArr ? Number(minArr) : null, maxHealthScore: maxHealth ? Number(maxHealth) : null, templateId: templateId || null, subject: subject.trim() || null, message: message.trim() || null, recipients };
+  const ready = (!!templateId || (!!subject.trim() && !!message.trim())) && (mode === 'client_cohort' || (mode === 'client_list' ? picked.length > 0 : !!clientId));
   const load = () => {
     setDone(null);
     void run(() => api.mailMergePreview(body())).then((r) => { if (r) { setPreview(r); setIndex(0); } });
@@ -59,7 +62,7 @@ export function MailMergeView() {
     a.click();
   };
   const current = preview?.mails[index];
-  const step = preview ? 2 : templateId ? 1 : 0;
+  const step = preview ? 2 : templateId || message.trim() ? 1 : 0;
 
   return (
     <ViewFrame title={tr("ManyMail")} crumbs={[SUITE, { label: tr("ManyMail") }]}>
@@ -96,9 +99,15 @@ export function MailMergeView() {
         )}
         <Field label={tr("E-mail template")} hint={templates.length === 0 ? tr("No e-mail templates yet. Create one under Nexus › Document templates (type: e-mail).") : undefined}>
           <select value={templateId} onChange={(e) => { setTemplateId(e.target.value); setPreview(null); }}>
-            <option value="">{tr("Choose a template…")}</option>
+            <option value="">{tr("No template (free text)")}</option>
             {templates.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
           </select>
+        </Field>
+        <Field label={tr("Subject")} hint={templateId ? tr("Optional: replaces the template name as subject") : tr("Required when you send without a template")}>
+          <input maxLength={200} value={subject} onChange={(e) => { setSubject(e.target.value); setPreview(null); }} />
+        </Field>
+        <Field label={tr("Message")} hint={templateId ? tr("Optional: shown above the template text. Merge fields such as {{contact.firstName}} work here too.") : tr("Your own text. Merge fields such as {{contact.firstName}} work here too.")}>
+          <textarea rows={5} maxLength={5000} value={message} onChange={(e) => { setMessage(e.target.value); setPreview(null); }} />
         </Field>
         <Field label={tr("Recipients per client")}>
           <select value={recipients} onChange={(e) => { setRecipients(e.target.value as typeof recipients); setPreview(null); }}>
@@ -148,21 +157,27 @@ export function MailMergeView() {
   );
 }
 
-/** Searchable multi-select of clients by name, sector and account manager. */
+/** Searchable multi-select of clients and third parties by name, address, sector and account manager. */
 function ClientPicker({ users, value, onChange }: { users: { id: string; name: string }[]; value: string[]; onChange: (v: string[]) => void }) {
   const clients = useLoad(() => api.clients(), []);
   const [q, setQ] = useState('');
   const [sector, setSector] = useState('');
   const [manager, setManager] = useState('');
-  const all = (clients.data ?? []).filter((c) => c.status === 'active');
+  const [kind, setKind] = useState<'' | 'client' | 'third'>('');
+  const all = (clients.data ?? []).filter((c) => c.status === 'active' && (!kind || (kind === 'client') === isClientCategory(c.entityCategory)));
   const sectors = [...new Set(all.map((c) => c.sector).filter((s): s is string => !!s))].sort();
-  const shown = all.filter((c) => (!sector || c.sector === sector) && (!manager || c.accountManagerId === manager) && includesText([c.name, c.sector ?? ''], q));
+  const shown = all.filter((c) => (!sector || c.sector === sector) && (!manager || c.accountManagerId === manager) && includesText([c.name, c.sector ?? '', c.address ?? '', c.city ?? ''], q));
   const toggle = (id: string) => onChange(value.includes(id) ? value.filter((x) => x !== id) : [...value, id]);
   return (
-    <Field label={tf("Clients ({count} chosen)", { count: value.length })}>
+    <Field label={tf("Recipients ({count} chosen)", { count: value.length })}>
       <div className="client-picker">
         <div className="deal-form">
-          <SearchInput value={q} onChange={setQ} placeholder={tr("Search client name or sector")} />
+          <SearchInput value={q} onChange={setQ} placeholder={tr("Search name, address or sector")} />
+          <select aria-label={tr("Relation type")} value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}>
+            <option value="">{tr("Clients and third parties")}</option>
+            <option value="client">{tr("Clients")}</option>
+            <option value="third">{tr("Third parties")}</option>
+          </select>
           <select aria-label={tr("Sector")} value={sector} onChange={(e) => setSector(e.target.value)}>
             <option value="">{tr("All sectors")}</option>
             {sectors.map((s) => <option key={s} value={s}>{s}</option>)}
@@ -177,7 +192,7 @@ function ClientPicker({ users, value, onChange }: { users: { id: string; name: s
         {!clients.data ? <Loading error={clients.error} /> : (
           <ul className="client-picker-list">
             {shown.map((c) => (
-              <li key={c.id}><label className="inline-label"><input type="checkbox" checked={value.includes(c.id)} onChange={() => toggle(c.id)} /> {c.name}<span className="muted small"> · {c.sector ?? '—'}</span></label></li>
+              <li key={c.id}><label className="inline-label"><input type="checkbox" checked={value.includes(c.id)} onChange={() => toggle(c.id)} /> <strong>{c.legalName || c.name}</strong><span className="muted small"> · {isClientCategory(c.entityCategory) ? tr("Client") : ENTITY_CATEGORY[c.entityCategory] ?? tr("Third party")} · {[c.address, c.city].filter(Boolean).join(', ') || tr("no address")}</span></label></li>
             ))}
           </ul>
         )}
