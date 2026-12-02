@@ -18,7 +18,7 @@ export const CLIENT_CATEGORIES: readonly EntityCategory[] = ['client', 'vendor_c
 /** Emergency and day-to-day suppliers: visible to all internal staff. Other relations are for HQ and platform admins only. */
 export const OPERATIONAL_CATEGORIES: readonly EntityCategory[] = [
   'doctor', 'hospital', 'fire_department', 'emergency_112_191', 'police', 'cleaning_supplier', 'office_supplier',
-  'packaging_supplier', 'car_rental', 'apparel_merchandiser', 'catering', 'landlord',
+  'packaging_supplier', 'car_rental', 'apparel_merchandiser', 'catering', 'landlord', 'partner'
 ];
 export const ORGANIZATION_TYPES = ['commercial_enterprise', 'sole_proprietor', 'foundation_nonprofit', 'government', 'semi_government'] as const;
 export type OrganizationType = (typeof ORGANIZATION_TYPES)[number];
