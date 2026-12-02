@@ -84,14 +84,14 @@ async function main(): Promise<void> {
       ];
       for (const c of clients) {
         const annual = Math.round((120_000 + unit(`annual:${c.id}`) * 480_000) / 1000) * 1000;
-        for (const fy of [year - 1, year]) {
+        for (const fy of [year - 3, year - 2, year - 1, year]) {
           const mid = id(`plan:${tenant.id}:${c.id}:${fy}`);
           await insert('financial_models', {
             id: mid, tenant_id: tenant.id, model_name: `[DEMO] ${c.name} – Joint Business Plan ${fy}`.slice(0, 100), fiscal_year: fy, status: 'approved',
             metadata: JSON.stringify({ source: SOURCE, clientId: c.id, companyName: c.name }),
           });
           for (let q = 1; q <= 4; q++) {
-            const revenue = (annual * (fy === year ? 1.08 : 1) * season[q - 1]) / 4;
+            const revenue = (annual * 1.08 ** (fy - (year - 1)) * season[q - 1]) / 4;
             const past = fy < year || q < currentQ;
             for (const [category, subcategory, share] of mix) {
               const projected = revenue * share;
@@ -128,6 +128,8 @@ async function main(): Promise<void> {
 }
 
 const DAY = 86_400_000;
+/** Four years of history: 1 January three years ago until today. */
+const HISTORY_START = Date.UTC(new Date().getUTCFullYear() - 3, 0, 1);
 const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + Math.round(n) * DAY).toISOString().slice(0, 10);
 const round2 = (v: number) => Math.round(v * 100) / 100;
 const monthName = (ym: string) => new Date(`${ym}-15T00:00:00Z`).toLocaleString('nl-NL', { month: 'long', year: 'numeric', timeZone: 'UTC' });
@@ -190,7 +192,7 @@ async function simulateLedger(db: pg.Client, insert: Insert, t: { id: string; na
     for (const p of plan) target.set(`${p.client_id}|${p.period_code}|${p.category}`, Number(p.projected));
     const clients = [...new Map(plan.map((p) => [p.client_id, p.client_name])).entries()];
     for (const [clientId, clientName] of clients) {
-      for (let d = new Date(Date.UTC(2025, 0, 1)); ; d = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1))) {
+      for (let d = new Date(HISTORY_START); ; d = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1))) {
         const ym = d.toISOString().slice(0, 7);
         const issue = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).toISOString().slice(0, 10);
         if (issue > today) break;
@@ -271,13 +273,8 @@ async function simulateLedger(db: pg.Client, insert: Insert, t: { id: string; na
     }
   }
 
-  const booked = (await q<Booked>(
-    `SELECT id, client_id, invoice_number, to_char(issue_date, 'YYYY-MM-DD') AS issue_date, to_char(due_date, 'YYYY-MM-DD') AS due_date, amount_excl_vat::float AS amount, status
-       FROM invoices WHERE tenant_id = $1 AND kind = 'invoice' AND status IN ('issued', 'paid') AND amount_excl_vat > 0 ${opts.enrich ? '' : 'AND id = ANY($2)'}
-      ORDER BY issue_date`, opts.enrich ? [t.id] : [t.id, scope]));
-
-  // Credit notes: price corrections on ~4% of invoices, credited RMAs (returned quantity × price) and paid stock claims.
-  const creditNote = async (orig: Booked, key: string, date: string, reason: string, l: Parameters<typeof line>[2]) => {
+  const users = (await q<{ id: string }>('SELECT id FROM users WHERE tenant_id = $1 AND is_active ORDER BY created_at, id LIMIT 5', [t.id])).map((x) => x.id);
+  const creditNote = async (orig: Pick<Booked, 'id' | 'client_id' | 'invoice_number' | 'status'>, key: string, date: string, reason: string, l: Parameters<typeof line>[2]) => {
     const cnId = id(`cn:${orig.id}:${key}`);
     if (await exists('invoices', cnId)) return;
     const net = round2((l.quantity ?? 1) * l.unit_price);
@@ -290,6 +287,100 @@ async function simulateLedger(db: pg.Client, insert: Insert, t: { id: string; na
     await line(cnId, key, l);
     if (orig.status === 'paid') await pay(orig.id, `refund:${key}`, minDate(addDays(date, 7), today), -round2(net * 1.21), 'bank_transfer', `Terugbetaling ${number}`);
   };
+
+  if (opts.enrich) {
+    // Four-year history: monthly invoices per client before its first existing invoice, growing ~7% a year towards it.
+    const prefix = (await q<{ p: string | null }>("SELECT substring(min(invoice_number) from '^([A-Z]+)-') AS p FROM invoices WHERE tenant_id = $1 AND kind = 'invoice'", [t.id]))[0]?.p ?? 'INV';
+    const first = await q<{ client_id: string; name: string; ym: string; amount: string }>(
+      `SELECT DISTINCT ON (i.client_id) i.client_id, c.name, to_char(i.issue_date, 'YYYY-MM') AS ym, sum(i.amount_excl_vat) OVER (PARTITION BY i.client_id, date_trunc('month', i.issue_date)) AS amount
+         FROM invoices i JOIN clients c ON c.tenant_id = i.tenant_id AND c.id = i.client_id
+        WHERE i.tenant_id = $1 AND i.kind = 'invoice' AND i.status <> 'draft' AND i.id NOT IN (SELECT id FROM invoices WHERE tenant_id = $1 AND invoice_number LIKE $2)
+        ORDER BY i.client_id, i.issue_date`, [t.id, `${prefix}-____-1____`]);
+    let k = 0;
+    for (const c of first) {
+      for (let d = new Date(HISTORY_START); d.toISOString().slice(0, 7) < c.ym; d = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1))) {
+        k++;
+        const ym = d.toISOString().slice(0, 7);
+        const yearsBack = (Date.parse(`${c.ym}-01`) - d.getTime()) / (365 * DAY);
+        const revenue = round2((Number(c.amount) / 1.07 ** yearsBack) * between(`hrev:${c.client_id}:${ym}`, 0.95, 1.05));
+        const invId = id(`hist:${t.id}:${c.client_id}:${ym}`);
+        if (await exists('invoices', invId)) continue;
+        const issue = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).toISOString().slice(0, 10);
+        const licence = round2(revenue * 0.03);
+        const visits = Math.round(between(`hv:${c.client_id}:${ym}`, 6, 16));
+        const visitPrice = round2((revenue * 0.22) / visits);
+        const fee = round2(revenue - licence - visits * visitPrice);
+        const paidOn = addDays(issue, between(`hpo:${c.client_id}:${ym}`, 14, 55));
+        const paid = u(`hpaid:${c.client_id}:${ym}`) < 0.985;
+        const total = round2(revenue * 1.21);
+        await insert('invoices', {
+          id: invId, tenant_id: t.id, client_id: c.client_id, invoice_number: `${prefix}-${ym.slice(0, 4)}-${10000 + k}`,
+          description: `Fee ${monthName(ym)} – ${c.name}`.slice(0, 255), issue_date: issue, due_date: addDays(issue, 30),
+          amount_excl_vat: money(revenue), vat_amount: money(round2(revenue * 0.21)), vat_rate: '21.00', status: paid ? 'paid' : 'issued',
+          paid_at: paid ? new Date(`${paidOn}T10:00:00Z`) : null, idms_status: 'FINAL_LOCKED', kind: 'invoice',
+        });
+        const a = agreements.get(c.client_id);
+        await line(invId, 'fee', { source_type: a ? 'agreement' : 'manual', source_id: a?.id ?? null, description: `Maandvergoeding ${a?.title ?? 'merchandising'} – ${monthName(ym)}`, unit_price: fee, revenue_type: 'service' });
+        await line(invId, 'visits', { source_type: 'manual', description: `Winkelbezoeken ${monthName(ym)}`, quantity: visits, unit_price: visitPrice, revenue_type: 'service' });
+        await line(invId, 'licence', { source_type: 'manual', description: `Licentievergoeding Agera ${monthName(ym)}`, unit_price: licence, revenue_type: 'licence' });
+        if (paid) await pay(invId, '1', paidOn, total, u(`dd:${c.client_id}`) < 0.4 ? 'direct_debit' : 'bank_transfer', 'Betaling');
+      }
+    }
+
+    // Returns and stock claims in the earlier years (the demo only had recent ones); they become credit notes below.
+    const stores = await q<{ id: string; client_id: string }>('SELECT id, client_id FROM stores WHERE tenant_id = $1 AND client_id IS NOT NULL ORDER BY id LIMIT 60', [t.id]);
+    const products = await q<{ id: string; name: string; unit_price: string }>('SELECT id, name, unit_price FROM products WHERE tenant_id = $1 AND unit_price > 0 ORDER BY id LIMIT 60', [t.id]);
+    if (stores.length && products.length && users.length) {
+      const pick = <T,>(arr: T[], key: string) => arr[Math.floor(u(key) * arr.length) % arr.length];
+      const lastYear = new Date().getUTCFullYear() - 1;
+      for (let y = lastYear - 2; y <= lastYear; y++) {
+        let n = 0;
+        for (let qn = 1; qn <= 4; qn++) {
+          for (let j = 0; j < 3; j++) {
+            const key = `${y}:${qn}:${j}`;
+            const store = pick(stores, `hst:${key}`);
+            const product = pick(products, `hpr:${key}`);
+            const opened = `${y}-${String((qn - 1) * 3 + 1 + (j % 3)).padStart(2, '0')}-${String(3 + Math.floor(u(`hday:${key}`) * 20)).padStart(2, '0')}`;
+            const closed = addDays(opened, between(`hcl:${key}`, 10, 35));
+            if (j < 2) {
+              n++;
+              await insert('rma_cases', {
+                id: id(`hist-rma:${t.id}:${key}`), tenant_id: t.id, case_number: `RMA-${y}-${String(n).padStart(4, '0')}`, store_id: store.id, product_id: product.id,
+                client_id: store.client_id, quantity: Math.round(between(`hq:${key}`, 2, 24)), reason: pick(['damaged', 'defective', 'expired', 'recall', 'wrong_delivery'], `hr:${key}`),
+                status: 'credited', description: 'Retour via merchandiser, gecrediteerd na ontvangst', opened_by: pick(users, `hu:${key}`), closed_at: new Date(`${closed}T12:00:00Z`),
+                created_at: new Date(`${opened}T09:00:00Z`), updated_at: new Date(`${closed}T12:00:00Z`), return_channel: 'merchandiser',
+              });
+            } else {
+              const qty = Math.round(between(`hcq:${key}`, 6, 48));
+              await insert('stock_protection_claims', {
+                id: id(`hist-claim:${t.id}:${key}`), tenant_id: t.id, store_id: store.id, product_id: product.id, client_id: store.client_id,
+                claim_type: pick(['price_protection', 'damaged', 'expired', 'shrinkage'], `hct:${key}`), quantity: qty,
+                amount: money(round2(qty * Number(product.unit_price) * between(`hca:${key}`, 0.3, 1))), status: 'paid', description: 'Claim afgehandeld en uitbetaald',
+                submitted_by: pick(users, `hsu:${key}`), decided_by: users[0], decided_at: new Date(`${closed}T12:00:00Z`),
+                created_at: new Date(`${opened}T09:00:00Z`), updated_at: new Date(`${closed}T12:00:00Z`), return_channel: 'merchandiser',
+              });
+            }
+          }
+        }
+      }
+    }
+
+    // A sent invoice is never cancelled: the old "cancelled" demo invoices become sent invoices with a full credit note.
+    const cancelled = await q<{ id: string; client_id: string; invoice_number: string; issue_date: string; amount: string }>(
+      "SELECT id, client_id, invoice_number, to_char(issue_date, 'YYYY-MM-DD') AS issue_date, amount_excl_vat AS amount FROM invoices WHERE tenant_id = $1 AND kind = 'invoice' AND status = 'cancelled'", [t.id]);
+    for (const c of cancelled) {
+      await creditNote({ id: c.id, client_id: c.client_id, invoice_number: c.invoice_number, status: 'issued' }, 'full', minDate(addDays(c.issue_date, 7), today), 'Factuur ingetrokken – volledig gecrediteerd',
+        { source_type: 'credit', source_id: c.id, description: `Volledige creditering ${c.invoice_number}`, unit_price: Number(c.amount), revenue_type: 'service' });
+      await db.query("UPDATE invoices SET status = 'credited', paid_at = NULL WHERE tenant_id = $1 AND id = $2", [t.id, c.id]);
+    }
+  }
+
+  const booked = (await q<Booked>(
+    `SELECT id, client_id, invoice_number, to_char(issue_date, 'YYYY-MM-DD') AS issue_date, to_char(due_date, 'YYYY-MM-DD') AS due_date, amount_excl_vat::float AS amount, status
+       FROM invoices WHERE tenant_id = $1 AND kind = 'invoice' AND status IN ('issued', 'paid') AND amount_excl_vat > 0 ${opts.enrich ? '' : 'AND id = ANY($2)'}
+      ORDER BY issue_date`, opts.enrich ? [t.id] : [t.id, scope]));
+
+  // Credit notes: price corrections on ~4% of invoices, credited RMAs (returned quantity × price) and paid stock claims.
   for (const inv of booked) {
     if (u(`cn:${inv.id}`) >= 0.04 || addDays(inv.issue_date, 10) > today) continue;
     const pct = Math.round(between(`pct:${inv.id}`, 5, 15));
@@ -374,6 +465,64 @@ async function simulateLedger(db: pg.Client, insert: Insert, t: { id: string; na
         AND NOT EXISTS (SELECT 1 FROM purchase_invoices pi WHERE pi.tenant_id = p.tenant_id AND pi.purchase_order_id = p.id)`, [t.id]);
   for (const p of pos) {
     await purchase(`po:${p.id}`, { supplier: p.supplier_name, date: p.date, category: 'cogs', cost_type: p.category ?? 'other', description: `Inkooporder ${p.po_number}`, client_id: p.client_id, purchase_order_id: p.id, amount: Number(p.amount) / 1.21, vat: 21, number: p.number ?? undefined });
+  }
+  // Plans that fit the books: per client a plan for each of the four years; targets close to what was booked, the
+  // remaining quarters of this year from last year's figures plus growth.
+  if (opts.enrich) {
+    const books = new Map<string, number>();
+    const add = (key: string, v: number) => books.set(key, (books.get(key) ?? 0) + v);
+    for (const r of await q<{ client_id: string; ym: string; cat: string; v: string }>(
+      `SELECT i.client_id, to_char(i.issue_date, 'YYYY-MM') AS ym, CASE WHEN l.revenue_type = 'licence' THEN 'license_fee' ELSE 'revenue' END AS cat,
+              sum(CASE WHEN i.kind = 'credit_note' THEN -l.line_total ELSE l.line_total END) AS v
+         FROM invoices i JOIN invoice_lines l ON l.tenant_id = i.tenant_id AND l.invoice_id = i.id
+        WHERE i.tenant_id = $1 AND i.status IN ('issued', 'paid', 'credited') GROUP BY 1, 2, 3
+       UNION ALL
+       SELECT client_id, to_char(invoice_date, 'YYYY-MM'), category, sum(amount_excl_vat) FROM purchase_invoices WHERE tenant_id = $1 AND client_id IS NOT NULL GROUP BY 1, 2, 3`, [t.id])) add(`${r.client_id}|${r.ym}|${r.cat}`, Number(r.v));
+    const months = (period: string): string[] => {
+      const y = period.slice(0, 4);
+      const m = /Q([1-4])$/.exec(period);
+      if (m) return [0, 1, 2].map((i) => `${y}-${String((Number(m[1]) - 1) * 3 + 1 + i).padStart(2, '0')}`);
+      if (/^\d{4}-\d{2}$/.test(period)) return [period];
+      return Array.from({ length: 12 }, (_, i) => `${y}-${String(i + 1).padStart(2, '0')}`);
+    };
+    const thisMonth = today.slice(0, 7);
+    const booked4 = (clientId: string, period: string, cat: string) => months(period).reduce((sum, ym) => sum + (books.get(`${clientId}|${ym}|${cat}`) ?? 0), 0);
+    const targetFor = (clientId: string, period: string, cat: string, key: string): number => {
+      const ms = months(period);
+      const done = ms.filter((ym) => ym < thisMonth).length;
+      if (done === ms.length) return round2(booked4(clientId, period, cat) * between(`tg:${key}`, 0.94, 1.08));
+      const lastYear = `${Number(period.slice(0, 4)) - 1}${period.slice(4)}`;
+      return round2(booked4(clientId, lastYear, cat) * 1.06 * between(`tg:${key}`, 0.97, 1.05));
+    };
+    const plans = await q<{ id: string; client_id: string; name: string; fiscal_year: number }>(
+      `SELECT m.id, c.id AS client_id, c.name, m.fiscal_year FROM financial_models m JOIN clients c ON c.tenant_id = m.tenant_id AND c.id::text = m.metadata->>'clientId'
+        WHERE m.tenant_id = $1 AND m.status = 'approved' AND m.metadata->>'source' IN ('agera-demo', $2)`, [t.id, SOURCE]);
+    for (const pl of plans) {
+      for (const l of await q<{ id: string; period_code: string; category: string }>('SELECT id, period_code, category FROM financial_line_items WHERE tenant_id = $1 AND model_id = $2', [t.id, pl.id])) {
+        if (!['revenue', 'license_fee', 'cogs', 'opex'].includes(l.category)) continue;
+        await db.query('UPDATE financial_line_items SET projected_amount = $3 WHERE tenant_id = $1 AND id = $2', [t.id, l.id, money(targetFor(pl.client_id, l.period_code, l.category, l.id))]);
+      }
+    }
+    const firstYear = new Date(HISTORY_START).getUTCFullYear();
+    for (const c of [...new Map(plans.map((pl) => [pl.client_id, pl.name])).entries()]) {
+      for (let fy = firstYear; fy <= new Date().getUTCFullYear(); fy++) {
+        if (plans.some((pl) => pl.client_id === c[0] && pl.fiscal_year === fy)) continue;
+        const mid = id(`hist-plan:${t.id}:${c[0]}:${fy}`);
+        await insert('financial_models', {
+          id: mid, tenant_id: t.id, model_name: `${c[1]} – Joint Business Plan ${fy}`.slice(0, 100), fiscal_year: fy, status: 'approved',
+          metadata: JSON.stringify({ source: SOURCE, clientId: c[0], companyName: c[1] }),
+        });
+        for (let qn = 1; qn <= 4; qn++) {
+          for (const [category, subcategory] of [['revenue', 'Contractomzet'], ['cogs', 'Inkoop en uitvoering'], ['opex', 'Personeel en promotie'], ['license_fee', 'Licentievergoeding']]) {
+            const lid = id(`hist-line:${mid}:${qn}:${category}`);
+            await insert('financial_line_items', {
+              id: lid, tenant_id: t.id, model_id: mid, category, subcategory, period_code: `${fy}-Q${qn}`,
+              projected_amount: money(targetFor(c[0], `${fy}-Q${qn}`, category, lid)), actual_amount: null, currency: 'EUR',
+            });
+          }
+        }
+      }
+    }
   }
 }
 
