@@ -31,6 +31,16 @@ describe('Third parties, private records, personal documents and templates', () 
     assert.equal(badCategory.status, 400);
   });
 
+  it('adds an own third-party category by name (HUR-13 + Add a category)', async () => {
+    const r = await api<ClientRow & { customCategory: string | null }>(alice, 'POST', '/v1/clients', { name: `Venue ${stamp}`, entityCategory: 'custom', customCategory: '  Event venue ' });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    assert.deepEqual([r.body.entityCategory, r.body.customCategory], ['custom', 'Event venue']);
+    assert.equal((await api(alice, 'POST', '/v1/clients', { name: `Venue2 ${stamp}`, entityCategory: 'custom' })).status, 400, 'a custom category needs a name');
+    const moved = await api<ClientRow & { customCategory: string | null }>(alice, 'PATCH', `/v1/clients/${r.body.id}`, { entityCategory: 'catering' });
+    assert.equal(moved.status, 200, JSON.stringify(moved.body));
+    assert.equal(moved.body.customCategory, null, 'leaving the custom category clears its name');
+  });
+
   it('shows a private entity only to its creator (RLS), administrators included', async () => {
     const r = await api<ClientRow>(bob, 'POST', '/v1/clients', { name: `Privé ${stamp}`, entityCategory: 'private' });
     assert.equal(r.status, 201, JSON.stringify(r.body));

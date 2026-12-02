@@ -138,6 +138,10 @@ function clientFields(raw: Record<string, unknown>, partial: boolean): ClientUpd
   }
   if (raw.accountManagerId !== undefined) out.accountManagerId = optionalUuid('accountManagerId', raw.accountManagerId);
   if (!partial || raw.entityCategory !== undefined) out.entityCategory = oneOf('entityCategory', raw.entityCategory ?? 'client', ENTITY_CATEGORIES);
+  if (out.entityCategory !== undefined) {
+    out.customCategory = out.entityCategory === 'custom' ? requiredString('customCategory', raw.customCategory, 60).trim() || null : null;
+    if (out.entityCategory === 'custom' && !out.customCategory) throw new BadRequestException('customCategory is required for a custom category');
+  }
   if (!partial || raw.organizationType !== undefined) out.organizationType = raw.organizationType == null || raw.organizationType === '' ? null : oneOf('organizationType', raw.organizationType, ORGANIZATION_TYPES);
   if (!partial || raw.companySize !== undefined) out.companySize = raw.companySize == null || raw.companySize === '' ? null : oneOf('companySize', raw.companySize, COMPANY_SIZES);
   if (out.companySize && out.organizationType !== undefined && out.organizationType !== 'commercial_enterprise') throw new BadRequestException('companySize only applies to commercial_enterprise');

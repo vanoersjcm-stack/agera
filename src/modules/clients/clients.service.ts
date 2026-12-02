@@ -30,6 +30,7 @@ export interface ClientInput {
   erpId: string | null;
   accountManagerId: string | null;
   entityCategory: EntityCategory;
+  customCategory?: string | null;
   organizationType: OrganizationType | null;
   companySize: CompanySize | null;
   phone: string | null;

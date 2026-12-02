@@ -11,7 +11,7 @@ import { navigate, type Route, withParams } from '../router';
 import { useShell } from '../shell';
 import { DetailList, Drawer, ErrorText, Field, FilterChips, FormActions, includesText, Loading, SearchInput, StatusBadge, Tabs, useAction, useLoad } from '../ui';
 import { ClientImportDrawer } from './ClientImport';
-import { COMPANY_SIZES, ENTITY_CATEGORY, isClientCategory, ORGANIZATION_TYPE, organizationLabel, PhoneLink } from './ThirdParties';
+import { categoryLabel, COMPANY_SIZES, ENTITY_CATEGORY, isClientCategory, ORGANIZATION_TYPE, organizationLabel, PhoneLink } from './ThirdParties';
 import { userContext } from '../context';
 import { t as tr, tf, numberLocale, live } from '../i18n';
 
@@ -398,7 +398,7 @@ export function ClientDossier({ id, route }: { id: string; route: Route }) {
               ['Legal name', client.legalName ?? '—'],
               ['Chamber of Commerce (KvK)', <span className="mono">{client.kvkNumber ?? '—'}</span>],
               ['VAT number', <span className="mono">{client.vatNumber ?? '—'}</span>],
-              ['Category', ENTITY_CATEGORY[client.entityCategory] ?? client.entityCategory],
+              ['Category', categoryLabel(client)],
               ['Organisation type', organizationLabel(client)],
               ['Phone', <PhoneLink phone={client.phone} />],
               ['Email', client.email ? <a href={`mailto:${client.email}`}>{client.email}</a> : '—'],

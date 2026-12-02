@@ -10,7 +10,7 @@ export const ENTITY_CATEGORIES = [
   'shareholder', 'bank', 'insurer', 'agent', 'distributor', 'landlord', 'tenant', 'office_outfitter', 'sister_company',
   'subsidiary', 'office_supplier', 'apparel_supplier', 'apparel_printer', 'taxi_company', 'telecom_domain_provider', 'private',
   'doctor', 'hospital', 'fire_department', 'emergency_112_191', 'police', 'cleaning_supplier', 'packaging_supplier',
-  'car_rental', 'apparel_merchandiser', 'catering',
+  'car_rental', 'apparel_merchandiser', 'catering', 'custom',
 ] as const;
 export type EntityCategory = (typeof ENTITY_CATEGORIES)[number];
 /** Clients and their contacts: visible to every internal role. */
@@ -78,6 +78,10 @@ export class Client {
 
   @Column({ name: 'entity_category', type: 'varchar', length: 30, default: 'client' })
   entityCategory!: EntityCategory;
+
+  /** Name of a user-added third-party category; set only when entityCategory is 'custom'. */
+  @Column({ name: 'custom_category', type: 'varchar', length: 60, nullable: true })
+  customCategory!: string | null;
 
   @Column({ name: 'organization_type', type: 'varchar', length: 30, nullable: true })
   organizationType!: OrganizationType | null;

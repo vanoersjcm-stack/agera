@@ -503,6 +503,7 @@ export type ClientStatus = 'active' | 'archived';
 export type CreditStatus = 'approved' | 'review_required' | 'locked';
 
 export type EntityCategory =
+  | 'custom'
   | 'client' | 'vendor_client' | 'vendor_non_client' | 'vendor_prospect' | 'accountant' | 'notary' | 'lawyer' | 'consultant'
   | 'shareholder' | 'bank' | 'insurer' | 'agent' | 'distributor' | 'landlord' | 'tenant' | 'office_outfitter' | 'sister_company'
   | 'subsidiary' | 'office_supplier' | 'apparel_supplier' | 'apparel_printer' | 'taxi_company' | 'telecom_domain_provider' | 'private'
@@ -529,6 +530,7 @@ export interface Client {
   accountManagerId: string | null;
   accountManagerName: string | null;
   entityCategory: EntityCategory;
+  customCategory?: string | null;
   organizationType: OrganizationType | null;
   companySize: CompanySize | null;
   phone: string | null;
@@ -560,7 +562,7 @@ export interface Contact {
 }
 
 export type ClientInput = Pick<Client, 'name' | 'legalName' | 'vatNumber' | 'city' | 'country'> &
-  Partial<Pick<Client, 'kvkNumber' | 'sector' | 'address' | 'paymentTerms' | 'creditLimit' | 'creditStatus' | 'erpId' | 'accountManagerId' | 'entityCategory' | 'organizationType' | 'companySize' | 'phone' | 'email'>>;
+  Partial<Pick<Client, 'kvkNumber' | 'sector' | 'address' | 'paymentTerms' | 'creditLimit' | 'creditStatus' | 'erpId' | 'accountManagerId' | 'entityCategory' | 'customCategory' | 'organizationType' | 'companySize' | 'phone' | 'email'>>;
 export type ContactInput = Omit<Contact, 'id' | 'clientId'>;
 
 export interface ClientRecord {

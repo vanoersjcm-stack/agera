@@ -1,3 +1,4 @@
+import { userContext } from '../context';
 import { type MouseEvent, useState } from 'react';
 import { api, type Client, type CompanySize, type EntityCategory, type OrganizationType } from '../api';
 import { EmptyState, ViewFrame } from '../Layout';
@@ -18,6 +19,7 @@ export const ENTITY_CATEGORY: Record<EntityCategory, string> = live(() => ({
   shareholder: tr("Shareholder"),
   bank: tr("Bank"),
   insurer: tr("Insurer"),
+  custom: tr("Own category"),
   agent: tr("Agent"),
   distributor: tr("Distributor"),
   landlord: tr("Landlord"),
@@ -59,9 +61,16 @@ export function isClientCategory(category: EntityCategory | undefined): boolean 
 }
 
 /** Category keys sorted by their label in the current language; `thirdOnly` leaves out the client categories. */
+/** Display name of a relation's category; user-added categories show their own name. */
+export const categoryLabel = (c: Pick<Client, 'entityCategory' | 'customCategory'>) =>
+  (c.entityCategory === 'custom' && c.customCategory) || ENTITY_CATEGORY[c.entityCategory] || c.entityCategory;
+
+/** Only HQ and platform admins see and manage every relation kind, so only they add categories. */
+export const canAddCategory = () => { const r = userContext().jobRole; return r === null || r === 'PLATFORM_ADMIN' || r === 'HQ_ADMIN'; };
+
 export function sortedCategories(thirdOnly = false): EntityCategory[] {
   return (Object.keys(ENTITY_CATEGORY) as EntityCategory[])
-    .filter((k) => !thirdOnly || !isClientCategory(k))
+    .filter((k) => k !== 'custom' && (!thirdOnly || !isClientCategory(k)))
     .sort((a, b) => ENTITY_CATEGORY[a].localeCompare(ENTITY_CATEGORY[b], getLanguage()));
 }
 
@@ -119,10 +128,12 @@ export function ThirdPartiesView({ route }: { route: Route }) {
   const { data, error } = useLoad(() => api.clients(), []);
   const items = data ?? [];
   const inCategory = (c: Client) =>
-    !isClientCategory(c.entityCategory) && (category === 'third' || category === 'all' || c.entityCategory === category);
+    !isClientCategory(c.entityCategory) && (category === 'third' || category === 'all'
+      || (category.startsWith('custom:') ? c.entityCategory === 'custom' && c.customCategory === category.slice(7) : c.entityCategory === category));
+  const customCategories = [...new Set(items.filter((c) => c.entityCategory === 'custom' && c.customCategory).map((c) => c.customCategory!))].sort((a, b) => a.localeCompare(b, getLanguage()));
   const filtered = items
     .filter((c) => inCategory(c) && (!type || c.organizationType === type) && (!letter || initial(c.name) === letter)
-      && includesText([c.name, c.legalName, c.city, c.phone, c.email, ENTITY_CATEGORY[c.entityCategory]], q))
+      && includesText([c.name, c.legalName, c.city, c.phone, c.email, categoryLabel(c)], q))
     .sort((a, b) => a.name.localeCompare(b.name));
   const present = new Set(items.filter(inCategory).map((c) => initial(c.name)));
   const set = (patch: Record<string, string | null>) => navigate(withParams(route, patch));
@@ -131,12 +142,16 @@ export function ThirdPartiesView({ route }: { route: Route }) {
       title={tr("Third parties")}
       subtitle={tr("Relations other than clients: vendors, advisers, banks, landlords and more. Private entries are visible only to you.")}
       crumbs={[{ label: tr("Third parties") }]}
-      actions={<button className="primary" onClick={() => openNew('client', { thirdParty: '1' })}>{tr("+ New third party")}</button>}
+      actions={<>
+        {canAddCategory() && <button className="secondary" onClick={() => openNew('client', { thirdParty: '1', entityCategory: 'custom' })}>{tr("+ Add a category")}</button>}
+        <button className="primary" onClick={() => openNew('client', { thirdParty: '1' })}>{tr("+ New third party")}</button>
+      </>}
     >
       <div className="list-toolbar">
         <select aria-label={tr("Category")} value={category} onChange={(e) => set({ category: e.target.value === 'third' ? null : e.target.value })}>
           <option value="third">{tr("Third parties")}</option>
           {sortedCategories(true).map((k) => <option key={k} value={k}>{ENTITY_CATEGORY[k]}</option>)}
+          {customCategories.map((n) => <option key={n} value={`custom:${n}`}>{n}</option>)}
         </select>
         <SearchInput value={q} onChange={(v) => set({ q: v || null })} placeholder={tr("Filter by name, city, phone or e-mail")} />
       </div>
@@ -163,7 +178,7 @@ export function ThirdPartiesView({ route }: { route: Route }) {
             {filtered.map((c) => (
               <tr key={c.id} onClick={() => navigate(`/${suite}/clients/${c.id}`)}>
                 <td><a href={`#/${suite}/clients/${c.id}`}>{c.name}</a>{c.legalName && c.legalName !== c.name && <div className="muted small">{c.legalName}</div>}</td>
-                <td>{ENTITY_CATEGORY[c.entityCategory] ?? c.entityCategory}</td>
+                <td>{categoryLabel(c)}</td>
                 <td>{c.city ?? '—'}</td>
                 <td><PhoneLink phone={c.phone} /></td>
                 <td><EmailLink email={c.email} name={c.name} /></td>

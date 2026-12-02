@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ENTITY_CATEGORY, isClientCategory } from './ThirdParties';
+import { categoryLabel, isClientCategory } from './ThirdParties';
 import { api, type DocumentTemplate, type MailMergeBody, type MailMergePreview } from '../api';
 import { ClientSelect } from '../DocumentCreate';
 import { useUsers } from '../directory';
@@ -192,7 +192,7 @@ function ClientPicker({ users, value, onChange }: { users: { id: string; name: s
         {!clients.data ? <Loading error={clients.error} /> : (
           <ul className="client-picker-list">
             {shown.map((c) => (
-              <li key={c.id}><label className="inline-label"><input type="checkbox" checked={value.includes(c.id)} onChange={() => toggle(c.id)} /> <strong>{c.legalName || c.name}</strong><span className="muted small"> · {isClientCategory(c.entityCategory) ? tr("Client") : ENTITY_CATEGORY[c.entityCategory] ?? tr("Third party")} · {[c.address, c.city].filter(Boolean).join(', ') || tr("no address")}</span></label></li>
+              <li key={c.id}><label className="inline-label"><input type="checkbox" checked={value.includes(c.id)} onChange={() => toggle(c.id)} /> <strong>{c.legalName || c.name}</strong><span className="muted small"> · {isClientCategory(c.entityCategory) ? tr("Client") : categoryLabel(c)} · {[c.address, c.city].filter(Boolean).join(', ') || tr("no address")}</span></label></li>
             ))}
           </ul>
         )}

@@ -5,7 +5,7 @@ import { NewSurveyForm } from './nexus/Surveys';
 import { type DocIconKind, NewMailForm, NewSpreadsheetForm, NewTextDocumentForm } from './DocumentCreate';
 import { NewMemoForm, OfficeOrSimple } from './office';
 import { ContactNameFields, contactNameBody, contactNameForm } from './nexus/ContactName';
-import { COMPANY_SIZES, ENTITY_CATEGORY, isClientCategory, ORGANIZATION_TYPE, sortedCategories } from './nexus/ThirdParties';
+import { canAddCategory, COMPANY_SIZES, ENTITY_CATEGORY, isClientCategory, ORGANIZATION_TYPE, sortedCategories } from './nexus/ThirdParties';
 import { NewExceptionForm } from './symphony/Workflow';
 import { NewAuditRoundForm, NewCampaignRoundForm, NewFieldOrderForm, NewPlanogramForm, NewProductForm } from './retailpower/Field';
 import { type FormEvent, useEffect, useState } from 'react';
@@ -414,6 +414,7 @@ function FinancialPlanForm({ defaults, onDone, onCancel }: FormProps) {
 function ClientForm({ defaults, onDone, onCancel }: FormProps) {
   const [name, setName] = useState('');
   const thirdParty = defaults.thirdParty === '1';
+  const [customCategory, setCustomCategory] = useState('');
   const [entityCategory, setEntityCategory] = useState<EntityCategory | ''>((defaults.entityCategory as EntityCategory) || (thirdParty ? '' : 'client'));
   const [organizationType, setOrganizationType] = useState<OrganizationType | ''>('');
   const [companySize, setCompanySize] = useState<CompanySize | ''>('');
@@ -431,7 +432,7 @@ function ClientForm({ defaults, onDone, onCancel }: FormProps) {
         submit(e, async () => {
           const c = await api.createClient({
             name: name.trim(), legalName: opt(legalName), vatNumber: opt(vatNumber), city: opt(city), country: opt(country), phone: opt(phone), email: opt(email),
-            entityCategory: entityCategory || undefined, organizationType: organizationType || null, companySize: organizationType === 'commercial_enterprise' ? companySize || null : null,
+            entityCategory: entityCategory || undefined, ...(entityCategory === 'custom' ? { customCategory: customCategory.trim() } : {}), organizationType: organizationType || null, companySize: organizationType === 'commercial_enterprise' ? companySize || null : null,
           });
           return { route: `/nexus/clients/${c.id}`, message: tf("“{name}” created", { name: c.name }) };
         })
@@ -444,8 +445,14 @@ function ClientForm({ defaults, onDone, onCancel }: FormProps) {
         <select required value={entityCategory} onChange={(e) => setEntityCategory(e.target.value as EntityCategory)}>
           {thirdParty && <option value="" disabled>{tr("Choose a category…")}</option>}
           {sortedCategories(thirdParty).map((k) => <option key={k} value={k}>{ENTITY_CATEGORY[k]}</option>)}
+          {thirdParty && canAddCategory() && <option value="custom">{tr("+ Add a category…")}</option>}
         </select>
       </Field>
+      {entityCategory === 'custom' && (
+        <Field label={tr("New category name")} hint={tr("The category appears in the Third parties filter as soon as this relation is saved.")}>
+          <input required maxLength={60} value={customCategory} onChange={(e) => setCustomCategory(e.target.value)} placeholder={tr("e.g. Event venue")} />
+        </Field>
+      )}
       <Field label={tr("Organisation type")} hint={tr("Optional")}>
         <select value={organizationType} onChange={(e) => setOrganizationType(e.target.value as OrganizationType | '')}>
           <option value="">{tr("Not specified")}</option>
