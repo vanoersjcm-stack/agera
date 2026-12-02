@@ -392,9 +392,9 @@ export function ClientDossier({ id, route }: { id: string; route: Route }) {
       {tab === 'overview' && (
         <div className="info-grid">
           <InfoCard
-            title={tr("Company details")}
+            title={isClientCategory(client.entityCategory) ? tr("Company details") : tr("Details")}
             items={[
-              ['Company name', client.name],
+              [isClientCategory(client.entityCategory) ? 'Company name' : 'Name', client.name],
               ['Legal name', client.legalName ?? '—'],
               ['Chamber of Commerce (KvK)', <span className="mono">{client.kvkNumber ?? '—'}</span>],
               ['VAT number', <span className="mono">{client.vatNumber ?? '—'}</span>],
@@ -404,10 +404,10 @@ export function ClientDossier({ id, route }: { id: string; route: Route }) {
               ['Email', client.email ? <a href={`mailto:${client.email}`}>{client.email}</a> : '—'],
               ['Sector', client.sector ?? '—'],
               ['Address', [client.address, client.city, client.country].filter(Boolean).join(', ') || '—'],
-              ['Client since', formatDate(client.createdAt)],
+              [isClientCategory(client.entityCategory) ? 'Client since' : 'Added on', formatDate(client.createdAt)],
             ]}
           />
-          <InfoCard
+          {isClientCategory(client.entityCategory) && <InfoCard
             title={tr("Credit & payment terms")}
             items={[
               ['Payment terms', client.paymentTerms],
@@ -416,7 +416,7 @@ export function ClientDossier({ id, route }: { id: string; route: Route }) {
               ['ERP client number', <span className="mono">{client.erpId ?? '—'}</span>],
               ['Account manager', client.accountManagerName ?? 'Not assigned'],
             ]}
-          />
+          />}
           <InfoCard
             title={tr("Contacts")}
             items={

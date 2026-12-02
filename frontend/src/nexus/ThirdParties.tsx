@@ -119,7 +119,7 @@ export function ThirdPartiesView({ route }: { route: Route }) {
   const { data, error } = useLoad(() => api.clients(), []);
   const items = data ?? [];
   const inCategory = (c: Client) =>
-    category === 'all' ? true : category === 'third' ? !isClientCategory(c.entityCategory) : c.entityCategory === category;
+    !isClientCategory(c.entityCategory) && (category === 'third' || category === 'all' || c.entityCategory === category);
   const filtered = items
     .filter((c) => inCategory(c) && (!type || c.organizationType === type) && (!letter || initial(c.name) === letter)
       && includesText([c.name, c.legalName, c.city, c.phone, c.email, ENTITY_CATEGORY[c.entityCategory]], q))
@@ -135,12 +135,8 @@ export function ThirdPartiesView({ route }: { route: Route }) {
     >
       <div className="list-toolbar">
         <select aria-label={tr("Category")} value={category} onChange={(e) => set({ category: e.target.value === 'third' ? null : e.target.value })}>
-          <option value="third">{tr("All categories")}</option>
+          <option value="third">{tr("Third parties")}</option>
           {sortedCategories(true).map((k) => <option key={k} value={k}>{ENTITY_CATEGORY[k]}</option>)}
-        </select>
-        <select aria-label={tr("Organisation type")} value={type} onChange={(e) => set({ type: e.target.value || null })}>
-          <option value="">{tr("All organisation types")}</option>
-          {(Object.keys(ORGANIZATION_TYPE) as OrganizationType[]).map((k) => <option key={k} value={k}>{ORGANIZATION_TYPE[k]}</option>)}
         </select>
         <SearchInput value={q} onChange={(v) => set({ q: v || null })} placeholder={tr("Filter by name, city, phone or e-mail")} />
       </div>
@@ -158,7 +154,6 @@ export function ThirdPartiesView({ route }: { route: Route }) {
             <tr>
               <th>{tr("Name")}</th>
               <th>{tr("Category")}</th>
-              <th>{tr("Organisation type")}</th>
               <th>{tr("City")}</th>
               <th>{tr("Phone")}</th>
               <th>{tr("Email")}</th>
@@ -169,7 +164,6 @@ export function ThirdPartiesView({ route }: { route: Route }) {
               <tr key={c.id} onClick={() => navigate(`/${suite}/clients/${c.id}`)}>
                 <td><a href={`#/${suite}/clients/${c.id}`}>{c.name}</a>{c.legalName && c.legalName !== c.name && <div className="muted small">{c.legalName}</div>}</td>
                 <td>{ENTITY_CATEGORY[c.entityCategory] ?? c.entityCategory}</td>
-                <td>{organizationLabel(c)}</td>
                 <td>{c.city ?? '—'}</td>
                 <td><PhoneLink phone={c.phone} /></td>
                 <td><EmailLink email={c.email} name={c.name} /></td>

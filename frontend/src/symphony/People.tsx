@@ -63,6 +63,13 @@ function InviteDrawer({ canGrantPlatformAdmin, onClose, onInvited }: { canGrantP
   );
 }
 
+/** HUR-13: job title / function is descriptive only and separate from the five security roles. */
+const JOB_TITLES = [
+  'CEO', 'CFO', 'CIO', 'COO', 'CLE', 'Management Assistant', 'Administration (Controller)', 'Administration (Client Credit)',
+  'Field Marketing Lead', ...['North', 'East', 'South', 'West', 'Midden', 'Special Accounts'].map((r) => `Field Marketing Lead (${r})`),
+  'Senior IT Consultant', 'IT Consultant', 'Senior Marketing Consultant', 'Marketing Consultant',
+];
+
 function ProfileDrawer({ account, onClose, onSaved }: { account: UserAccount; onClose: () => void; onSaved: () => void }) {
   const [title, setTitle] = useState(account.title ?? '');
   const [zone, setZone] = useState(account.zone ?? '');
@@ -74,7 +81,10 @@ function ProfileDrawer({ account, onClose, onSaved }: { account: UserAccount; on
   return (
     <Drawer title={tf("Job title and region · {name}", { name: account.name })} onClose={onClose}>
       <form onSubmit={submit}>
-        <Field label={t("Job title")} hint={t("Shown in the profile menu, e.g. Key account manager")}><input maxLength={150} value={title} onChange={(e) => setTitle(e.target.value)} autoFocus /></Field>
+        <Field label={t("Job title / function")} hint={t("Pick from the list or type your own. This does not change the security role or what the person can open.")}>
+          <input list="job-title-options" maxLength={150} value={title} onChange={(e) => setTitle(e.target.value)} autoFocus />
+          <datalist id="job-title-options">{JOB_TITLES.map((j) => <option key={j} value={j} />)}</datalist>
+        </Field>
         <Field label={t("Region / zone")} hint={t("e.g. Noord-Holland or Benelux")}><input maxLength={100} value={zone} onChange={(e) => setZone(e.target.value)} /></Field>
         <ErrorText error={error} />
         <FormActions busy={busy} submitLabel={t("Save")} onCancel={onClose} />
@@ -172,7 +182,7 @@ export function PeopleView({ route, user }: { route: Route; user: UserContext })
       {data && data.items.length === 0 && <EmptyState title={t("Nobody matches this filter")} />}
       {data && data.items.length > 0 && (
         <table className="grid">
-          <thead><tr><th>{t("Person")}</th><th>{t("Role")}</th><th>{t("Job title · region")}</th><th>{t("Status")}</th><th>{t("Added")}</th><th /></tr></thead>
+          <thead><tr><th>{t("Person")}</th><th>{t("Security role")}</th><th>{t("Job title / function · region")}</th><th>{t("Status")}</th><th>{t("Added")}</th><th /></tr></thead>
           <tbody>
             {data.items.map((a) => (
               <AccountRow key={`${a.id}-${a.role}-${a.isActive}-${a.title}-${a.zone}`} account={a} self={a.id === me.data?.id} canGrantPlatformAdmin={canGrant} onChanged={(m) => (setMessage(m), reload())} />
