@@ -142,7 +142,7 @@ export class UserAdminService {
     this.assertMayGrant(identity, role);
     this.assertMayGrant(identity, previous);
     if (previous === role) return user;
-    await this.keycloak.setRealmRoles(user.keycloakId, ROLE_SETS[role], MANAGED_ROLES);
+    if (!user.keycloakId.startsWith('nologin:')) await this.keycloak.setRealmRoles(user.keycloakId, ROLE_SETS[role], MANAGED_ROLES);
     user.realmRoles = [...user.realmRoles.filter((r) => !MANAGED_ROLES.includes(r)), ...ROLE_SETS[role]].sort();
     const saved = await this.users.save(user);
     this.audit.logAction(this.context.tenantId, actor.id, 'user.role_changed', { userId: id, previousRole: previous, newRole: role });
@@ -178,7 +178,7 @@ export class UserAdminService {
     const user = await this.target(id, actor);
     this.assertMayGrant(identity, accountRole(user.realmRoles));
     if (user.isActive === active) return user;
-    await this.keycloak.setEnabled(user.keycloakId, active);
+    if (!user.keycloakId.startsWith('nologin:')) await this.keycloak.setEnabled(user.keycloakId, active);
     user.isActive = active;
     const saved = await this.users.save(user);
     this.audit.logAction(this.context.tenantId, actor.id, active ? 'user.activated' : 'user.deactivated', { userId: id, email: user.email });

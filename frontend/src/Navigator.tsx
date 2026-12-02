@@ -1,4 +1,5 @@
 import type { UserContext } from './context';
+import { GuidedToggle } from './guided';
 import { t, useLanguage } from './i18n';
 import { navigate } from './router';
 import { navFor, type SuiteId, suitesFor } from './suites';
@@ -41,6 +42,7 @@ export function TopbarTools({ user }: { user: UserContext }) {
       {tools.map((tool) => (
         <button type="button" key={tool.href} className="topbar-tool has-tip" data-tip={tool.label} aria-label={tool.label} onClick={() => navigate(tool.href)}><Icon d={tool.icon} /></button>
       ))}
+      {internal && <GuidedToggle />}
     </nav>
   );
 }

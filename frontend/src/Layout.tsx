@@ -1,3 +1,5 @@
+import { GuidedCallout } from './guided';
+import { userContext } from './context';
 import { brandLabel } from './suites';
 import { createPortal } from 'react-dom';
 import { type ReactNode, useEffect, useState } from 'react';
@@ -58,6 +60,7 @@ export function ViewFrame({
         {actions && <div className="view-actions">{actions}</div>}
       </header>
       <ClientFilterNote />
+      {userContext().scope !== 'external' && <GuidedCallout user={userContext()} />}
       {children}
     </section>
   );

@@ -5,6 +5,8 @@
 #   ./deploy.sh [up]                    validate, build and (re)start the stack, apply migrations
 #   ./deploy.sh create-admin --email <e> --tenant-name <n> --tenant-domain <d> [--first-name <f>] [--last-name <l>]
 #                                       create the first tenant and its platform-admin user
+#   ./deploy.sh seed-demo-extend            add extra EU/UK demo associates, clients, stores and third parties to
+#                                       Agera Demo (additive only: never deletes or changes existing data)
 #   ./deploy.sh seed-demo [--reset]         (re)create the demo organisations Agera Demo and Agera Demo Vanguard
 #                                       with demo data and logins (written to demo-logins.txt); --reset removes them
 #   ./deploy.sh seed-agera --tenant-domain <d> [--keycloak-users]
@@ -360,6 +362,14 @@ KCADM
   info "Done. Set a password for each user in the Keycloak admin console (Users -> Credentials)."
 }
 
+cmd_seed_demo_extend() {
+  check_tools
+  validate_env
+  [[ $(container_state backend) == running* ]] || die "the stack is not running; run ./deploy.sh first"
+  info "Adding extra demo data to Agera Demo (additive; other organisations are not touched)"
+  compose exec -T -e SEED_DB_USER="${ENV[POSTGRES_USER]}" -e SEED_DB_PASSWORD="${ENV[POSTGRES_PASSWORD]}" backend node dist/seed/demo-extend.js
+}
+
 cmd_seed_demo() {
   local reset=false
   while (($# > 0)); do
@@ -462,6 +472,7 @@ case ${1:-up} in
   create-admin) shift; cmd_create_admin "$@" ;;
   seed-agera) shift; cmd_seed_agera "$@" ;;
   seed-demo) shift; cmd_seed_demo "$@" ;;
+  seed-demo-extend) shift; cmd_seed_demo_extend ;;
   letsencrypt) cmd_letsencrypt ;;
   status) cmd_status ;;
   audit-compliance) shift; source scripts/audit-compliance.sh; cmd_audit_compliance "$@" ;;
