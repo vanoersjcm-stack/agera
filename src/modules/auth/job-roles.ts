@@ -42,7 +42,7 @@ export function mayAccess(role: JobRole, controller: string, write: boolean, coo
       return area === 'symphony' || area === 'workflow' || !write || controller === 'OperationsController';
     case 'ACCOUNT_MANAGER':
       if (area === 'nexus' || area === 'workflow') return true;
-      if (controller === 'AuditController' || controller === 'CreditHoldsController') return false;
+      if (['AuditController', 'CreditHoldsController', 'AutomationController', 'RetentionController'].includes(controller)) return false;
       return !write;
     case 'FIELD_REPRESENTATIVE':
       return area === 'retailpower' || (controller === 'ClientsController' && !write);

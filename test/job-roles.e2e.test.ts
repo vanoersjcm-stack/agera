@@ -34,7 +34,7 @@ describe('job roles (sec-2)', () => {
     for (const path of ['/v1/clients', '/v1/deals', '/v1/agreements', '/v1/surveys', '/stores', '/v1/invoices']) {
       assert.equal((await api(manager, 'GET', path)).status, 200, path);
     }
-    for (const path of ['/audit-logs', '/audit-logs/verify', '/v1/governance/credit-holds', '/users/accounts']) {
+    for (const path of ['/audit-logs', '/audit-logs/verify', '/v1/governance/credit-holds', '/users/accounts', '/v1/automations', '/v1/idms/retention-policies']) {
       assert.equal((await api(manager, 'GET', path)).status, 403, path);
     }
     assert.equal((await api(manager, 'POST', '/v1/governance/credit-holds', { scope: 'tenant', reason: 'x' })).status, 403);

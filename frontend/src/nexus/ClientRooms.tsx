@@ -7,6 +7,8 @@ import { ACTIVITY_TYPE, AGREEMENT_STATUS, ENGAGEMENT_STATUS, formatDate, formatD
 import { EmptyState, ViewFrame } from '../Layout';
 import { navigate, type Route, withParams } from '../router';
 import { useShell } from '../shell';
+import { userContext } from '../context';
+import { readOnlySuite } from '../suites';
 import { RoomActivityPanel, useRecordOpened } from './RoomActivity';
 import { RoomDocumentsPanel } from './Documents';
 import { DetailList, ErrorText, FilterChips, includesText, Loading, SearchInput, StatusBadge, Tabs, useAction, useLoad } from '../ui';
@@ -138,7 +140,8 @@ function ActionPlanPanel({ roomId, external, active }: { roomId: string; externa
   const action = useAction();
   const steps = data ?? [];
   const done = steps.filter((m) => m.completed).length;
-  const canTick = (m: Milestone) => active && (!external || m.ownerSide === 'client');
+  const viewOnly = !external && readOnlySuite('nexus', userContext());
+  const canTick = (m: Milestone) => active && !viewOnly && (!external || m.ownerSide === 'client');
   const toggle = (m: Milestone) =>
     void action.run(() => api.updateMilestone(roomId, m.id, { completed: !m.completed })).then((r) => r && (notify(r.completed ? tr("Step completed") : tr("Step reopened")), reload()));
   const add = (e: FormEvent) => {
@@ -176,14 +179,14 @@ function ActionPlanPanel({ roomId, external, active }: { roomId: string; externa
                   </div>
                 </span>
                 <span className={`plan-side ${m.ownerSide}`}>{m.ownerSide === 'client' ? (external ? tr("Your team") : tr("Client")) : tr("Agera team")}</span>
-                {!external && <button className="link-button danger" disabled={action.busy} onClick={() => remove(m)}>{tr("Remove")}</button>}
+                {!external && !viewOnly && <button className="link-button danger" disabled={action.busy} onClick={() => remove(m)}>{tr("Remove")}</button>}
               </li>
             ))}
           </ul>
         </>
       )}
       <ErrorText error={action.error} />
-      {!external && active && (
+      {!external && active && !viewOnly && (
         <form className="inline-form" onSubmit={add}>
           <input required maxLength={200} placeholder={tr("New step, e.g. Legal review of the agreement")} aria-label={tr("New step")} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
           <select aria-label={tr("Who does this step")} value={form.ownerSide} onChange={(e) => setForm({ ...form, ownerSide: e.target.value as MilestoneOwnerSide })}>
@@ -207,6 +210,7 @@ export function ClientRoomDossier({ id, route, external }: { id: string; route: 
   const agreement = useLoad(() => (room.data?.agreementId ? api.agreement(room.data.agreementId) : Promise.resolve(null)), [room.data?.agreementId]);
   const action = useAction();
   useRecordOpened(id, external);
+  const viewOnly = !external && readOnlySuite('nexus', userContext());
   const c = crumbs(external);
   const r = room.data;
   if (!r) {
@@ -227,7 +231,7 @@ export function ClientRoomDossier({ id, route, external }: { id: string; route: 
     <ViewFrame
       title={r.roomName}
       subtitle={<>
-        {external ? <StatusBadge status={r.status} label={ROOM_STATUS[r.status]} /> : (
+        {external || viewOnly ? <StatusBadge status={r.status} label={ROOM_STATUS[r.status]} /> : (
           <button type="button" className="pill-button" title={r.status === 'active' ? tr("Archive room") : tr("Reactivate room")} disabled={action.busy} onClick={toggle}>
             <StatusBadge status={r.status} label={ROOM_STATUS[r.status]} />
           </button>
@@ -240,7 +244,7 @@ export function ClientRoomDossier({ id, route, external }: { id: string; route: 
       </>}
       crumbs={[c.suite, c.list, { label: r.roomName }]}
       actions={
-        !external && (
+        !external && !viewOnly && (
           <button className={r.status === 'active' ? 'secondary' : 'primary'} disabled={action.busy} onClick={toggle}>
             {r.status === 'active' ? tr("Archive room") : tr("Reactivate room")}
           </button>

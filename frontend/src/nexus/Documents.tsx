@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { api, type AgreementSignature, type RoomDocument } from '../api';
 import { formatDateTime } from '../labels';
 import { useShell } from '../shell';
+import { userContext } from '../context';
+import { readOnlySuite } from '../suites';
 import { ErrorText, Loading, useAction, useLoad } from '../ui';
 import { GenerateDocumentDrawer } from './Commercial';
 import { t, tf } from '../i18n';
@@ -43,7 +45,7 @@ export function RoomDocumentsPanel({ roomId, external, active, compact = false }
   const fileInput = useRef<HTMLInputElement>(null);
   const [versionOf, setVersionOf] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
-  const canEdit = !external && active;
+  const canEdit = !external && active && !readOnlySuite('nexus', userContext());
   const [generating, setGenerating] = useState(false);
   const upload = (files: FileList | null) => {
     const file = files?.[0];

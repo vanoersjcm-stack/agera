@@ -21,8 +21,16 @@ export type ErasureMode = (typeof ERASURE_MODES)[number];
 const LIFECYCLE_TABLE: Partial<Record<DocumentClass, IdmsTable>> = {
   invoice: 'invoices', agreement: 'agreements', financial_plan: 'financial_models', office_doc: 'room_documents',
 };
-/** Dutch fiscal retention period (AWR art. 52). */
-const DEFAULT_RETENTION_YEARS = 7;
+/** Defaults signed off by Hans (2 Dec 2026): fiscal records 10 years and anonymised, the rest 7 years and deleted. */
+const SEVEN_YEARS_DAYS = 2557;
+const DEFAULT_POLICIES: Record<DocumentClass, { years: number; purgeDays: number | null; mode: ErasureMode }> = {
+  invoice: { years: 10, purgeDays: null, mode: 'pseudonymize' },
+  financial_plan: { years: 10, purgeDays: null, mode: 'pseudonymize' },
+  agreement: { years: 7, purgeDays: null, mode: 'hard_delete' },
+  office_doc: { years: 7, purgeDays: null, mode: 'hard_delete' },
+  visit_report: { years: 7, purgeDays: SEVEN_YEARS_DAYS, mode: 'hard_delete' },
+  survey_response: { years: 7, purgeDays: SEVEN_YEARS_DAYS, mode: 'hard_delete' },
+};
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export interface IdmsTransitionView {
@@ -137,9 +145,16 @@ export class IdmsService implements OnModuleInit, OnModuleDestroy {
 
   private async ensurePolicies(manager: EntityManager): Promise<void> {
     await manager.query(
-      `INSERT INTO retention_policies (tenant_id, document_class, worm_retention_years)
-       SELECT $1, c, $3 FROM unnest($2::text[]) c ON CONFLICT (tenant_id, document_class) DO NOTHING`,
-      [this.context.tenantId, DOCUMENT_CLASSES, DEFAULT_RETENTION_YEARS],
+      `INSERT INTO retention_policies (tenant_id, document_class, worm_retention_years, auto_purge_days, erasure_mode)
+       SELECT $1, d.c, d.y, d.p, d.m FROM unnest($2::text[], $3::int[], $4::int[], $5::text[]) AS d(c, y, p, m)
+       ON CONFLICT (tenant_id, document_class) DO NOTHING`,
+      [
+        this.context.tenantId,
+        DOCUMENT_CLASSES,
+        DOCUMENT_CLASSES.map((c) => DEFAULT_POLICIES[c].years),
+        DOCUMENT_CLASSES.map((c) => DEFAULT_POLICIES[c].purgeDays),
+        DOCUMENT_CLASSES.map((c) => DEFAULT_POLICIES[c].mode),
+      ],
     );
   }
 

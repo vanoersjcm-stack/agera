@@ -38,6 +38,11 @@ export function readOnlySuite(suite: SuiteId, user: UserContext): boolean {
 
 const MANAGER_HIDDEN = new Set(['/symphony/credit-control', '/symphony/automations', '/symphony/activity', '/symphony/retention']);
 
+/** Pages a job role may not open, even by typing the address. */
+export function hiddenForRole(user: UserContext, path: string): boolean {
+  return user.jobRole === 'ACCOUNT_MANAGER' && MANAGER_HIDDEN.has(path);
+}
+
 export function navFor(suite: SuiteId, user: UserContext): NavItem[] {
   const items = navItems(suite, user);
   return user.jobRole === 'ACCOUNT_MANAGER' ? items.filter((i) => !MANAGER_HIDDEN.has(i.path)) : items;

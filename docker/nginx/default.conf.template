@@ -43,6 +43,7 @@ server {
     add_header X-Frame-Options SAMEORIGIN always;
     add_header Content-Security-Policy "frame-ancestors 'self'" always;
     add_header Referrer-Policy strict-origin-when-cross-origin always;
+    add_header Permissions-Policy "clipboard-read=(self), clipboard-write=(self)" always;
     proxy_hide_header X-Powered-By;
 
     # Photos are limited to 10 MB (voice clips to 5 MB) by the API; allow for multipart overhead.
@@ -79,6 +80,20 @@ server {
     location ~ ^/hosting/(discovery|capabilities)$ {
         set $collabora http://collabora:9980;
         proxy_pass $collabora;
+    }
+
+    # Copy and paste inside Agera Office: Collabora serves the copied content from /cool/clipboard
+    # (the editor fetches it when pasting). Not logged: the URL carries the document token.
+    location ^~ /cool/clipboard {
+        access_log off;
+        set $collabora http://collabora:9980;
+        proxy_pass $collabora;
+        proxy_set_header Host              $http_host;
+        proxy_set_header X-Real-IP         $remote_addr;
+        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Host  $http_host;
+        client_max_body_size 100m;
     }
 
     # proxy_set_header in a location replaces (does not add to) the server-level headers, so Host and
@@ -130,6 +145,7 @@ server {
         add_header X-Frame-Options SAMEORIGIN always;
         add_header Content-Security-Policy "frame-ancestors 'self'" always;
         add_header Referrer-Policy strict-origin-when-cross-origin always;
+        add_header Permissions-Policy "clipboard-read=(self), clipboard-write=(self)" always;
     }
 
     location = /index.html {
@@ -140,5 +156,6 @@ server {
         add_header X-Frame-Options SAMEORIGIN always;
         add_header Content-Security-Policy "frame-ancestors 'self'" always;
         add_header Referrer-Policy strict-origin-when-cross-origin always;
+        add_header Permissions-Policy "clipboard-read=(self), clipboard-write=(self)" always;
     }
 }

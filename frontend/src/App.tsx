@@ -29,7 +29,7 @@ import { AuditRoundDossier, AuditRoundsView, FieldCalendarView, FieldOrderDossie
 import { DealDossier, DealsView, PipelineBoard } from './vanguard/Pipeline';
 import { navigate, type Route, useRoute } from './router';
 import { type NewDefaults, type NewKind, ShellContext } from './shell';
-import { editionName, LEGACY_ROUTES, lastSuite, navFor, topicsFor, readOnlySuite, suitesFor, PORTAL_NAV, previewTier, rememberSuite, setActiveTier, setPreviewTier, SUITES, type Suite, type SuiteId, suiteName } from './suites';
+import { editionName, hiddenForRole, LEGACY_ROUTES, lastSuite, navFor, topicsFor, readOnlySuite, suitesFor, PORTAL_NAV, previewTier, rememberSuite, setActiveTier, setPreviewTier, SUITES, type Suite, type SuiteId, suiteName } from './suites';
 import { CREDIT_HOLDS_CHANGED, CreditControlView } from './symphony/CreditControl';
 import { InvoicesView } from './symphony/Invoices';
 import { RetentionView } from './Idms';
@@ -64,6 +64,7 @@ function NotAvailable({ path }: { path: string }) {
 function InternalView({ route, user }: { route: Route; user: UserContext }) {
   const [suite, section, id] = route.segments;
   const key = `${suite}/${section ?? ''}`;
+  if (hiddenForRole(user, `/${key}`)) return <NotAvailable path={route.path} />;
   switch (key) {
     case 'symphony/':
       return (
