@@ -478,7 +478,7 @@ function ClientPill() {
       {open && (
         <div className="menu" role="menu">
           <button role="menuitem" className={!filter ? 'selected' : undefined} onMouseDown={() => setClientFilter(null)}>{tr("All clients")}</button>
-          {clients.filter((c) => c.status === 'active').map((c) => (
+          {clients.filter((c) => c.status === 'active' && (c.entityCategory === 'client' || c.entityCategory === 'vendor_client')).map((c) => (
             <div key={c.id} className={`client-pill-row${c.id === filter?.id ? ' selected' : ''}`}>
               <button role="menuitem" onMouseDown={() => setClientFilter({ id: c.id, name: c.name })} title={tr("Filter all lists on this client")}>
                 <code>{shortCode(c.name)}</code> {c.name}
