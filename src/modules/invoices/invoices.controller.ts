@@ -5,7 +5,7 @@ import { CurrentUser } from '../auth/current-user.decorator.js';
 import { ApiErrors, BEARER_AUTH } from '../core/http/api-docs.js';
 import { amount, asObject, isUuid, oneOf, optionalDate, optionalString, requiredString } from '../core/http/validation.js';
 import { INVOICE_STATUSES, type InvoiceStatus } from './invoice.entity.js';
-import { type BillableSources, type GenerateInvoiceInput, type InvoiceInput, type InvoiceLineInput, type InvoiceLineView, InvoicesService, type InvoiceUpdate, type InvoiceView, LINE_SOURCES } from './invoices.service.js';
+import { type CreditNoteInput, PAYMENT_METHODS, type PaymentInput, type PaymentView, type BillableSources, type GenerateInvoiceInput, type InvoiceInput, type InvoiceLineInput, type InvoiceLineView, InvoicesService, type InvoiceUpdate, type InvoiceView, LINE_SOURCES } from './invoices.service.js';
 
 export class InvoiceInputDto {
   @ApiProperty({ format: 'uuid' }) clientId!: string;
@@ -86,6 +86,51 @@ function generateFields(raw: Record<string, unknown>): GenerateInvoiceInput {
     };
   });
   return { clientId: raw.clientId, description: optionalString('description', raw.description, 255)?.trim() || null, issueDate, dueDate, vatRate, lines, thirdPartyOneOff: raw.thirdPartyOneOff === true };
+}
+
+export class PaymentInputDto {
+  @ApiProperty({ format: 'date' }) paidOn!: string;
+  @ApiProperty({ example: '1210.00', description: 'Negative for a refund to the client' }) amount!: string;
+  @ApiProperty({ required: false, enum: PAYMENT_METHODS }) method?: string;
+  @ApiProperty({ required: false, nullable: true, type: String }) reference?: string | null;
+}
+
+export class CreditNoteInputDto {
+  @ApiProperty({ example: 'Price correction' }) reason!: string;
+  @ApiProperty({ required: false, format: 'date', description: 'Defaults to today' }) issueDate?: string;
+  @ApiProperty({ required: false, description: 'Lines to credit; leave out to credit the whole invoice', type: 'array', items: { type: 'object', properties: { lineId: { type: 'string', format: 'uuid' }, quantity: { type: 'string', nullable: true } } } })
+  lines?: { lineId: string; quantity: string | null }[];
+  @ApiProperty({ required: false, nullable: true, type: String, description: 'Free credit amount excl. VAT instead of lines' }) amountExclVat?: string | null;
+}
+
+function paymentFields(raw: Record<string, unknown>): PaymentInput {
+  const paidOn = optionalDate('paidOn', raw.paidOn);
+  if (!paidOn) throw new BadRequestException('paidOn is required (YYYY-MM-DD)');
+  if (typeof raw.amount !== 'string' && typeof raw.amount !== 'number') throw new BadRequestException('amount is required');
+  const text = String(raw.amount).trim();
+  if (!/^-?\d{1,12}(\.\d{1,2})?$/.test(text) || Number(text) === 0) throw new BadRequestException('amount must be a non-zero amount with at most 2 decimals');
+  return {
+    paidOn, amount: Number(text).toFixed(2), method: raw.method === undefined ? 'bank_transfer' : oneOf('method', raw.method, PAYMENT_METHODS),
+    reference: optionalString('reference', raw.reference, 100)?.trim() || null,
+  };
+}
+
+function creditNoteFields(raw: Record<string, unknown>): CreditNoteInput {
+  const reason = requiredString('reason', raw.reason, 255).trim();
+  const issueDate = optionalDate('issueDate', raw.issueDate) ?? new Date().toISOString().slice(0, 10);
+  const lines = raw.lines === undefined || raw.lines === null ? [] : raw.lines;
+  if (!Array.isArray(lines) || lines.length > 200) throw new BadRequestException('lines must be a list of at most 200 lines');
+  const parsed = lines.map((item) => {
+    const l = asObject(item);
+    if (!isUuid(l.lineId)) throw new BadRequestException('lineId must be an invoice line id (UUID)');
+    const quantity = l.quantity === undefined || l.quantity === null || l.quantity === '' ? null : amount('quantity', l.quantity);
+    if (quantity !== null && Number(quantity) <= 0) throw new BadRequestException('quantity must be more than 0');
+    return { lineId: l.lineId, quantity };
+  });
+  const free = raw.amountExclVat === undefined || raw.amountExclVat === null || raw.amountExclVat === '' ? null : amount('amountExclVat', raw.amountExclVat);
+  if (free !== null && Number(free) <= 0) throw new BadRequestException('amountExclVat must be more than 0');
+  if (free !== null && parsed.length) throw new BadRequestException('Give either lines or amountExclVat, not both');
+  return { reason, issueDate, lines: parsed, amountExclVat: free };
 }
 
 function invoiceFields(raw: Record<string, unknown>, partial: boolean): InvoiceInput | InvoiceUpdate {
@@ -190,13 +235,41 @@ export class InvoicesController {
   }
 
   @Patch('invoices/:id/status')
-  @ApiOperation({ summary: 'Issue, mark paid or cancel an invoice (audit: invoice.status_changed)', description: 'draft → issued | cancelled, issued → paid | cancelled.' })
+  @ApiOperation({ summary: 'Issue, mark paid or cancel an invoice (audit: invoice.status_changed)', description: 'draft → issued | cancelled, issued → paid (records a payment of the open amount). A sent invoice cannot be cancelled: create a credit note.' })
   @ApiParam({ name: 'id', format: 'uuid' })
   @ApiBody({ type: InvoiceStatusDto })
   @ApiOkResponse({ type: InvoiceDto })
   @ApiErrors(400, 404, 409)
   status(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @CurrentUser() identity: AuthenticatedUser): Promise<InvoiceView> {
     return this.invoices.changeStatus(id, oneOf('status', asObject(body).status, INVOICE_STATUSES), identity);
+  }
+
+  @Get('invoices/:id/payments')
+  @ApiOperation({ summary: 'Payments and refunds recorded on an invoice' })
+  @ApiParam({ name: 'id', format: 'uuid' })
+  @ApiErrors(400, 404)
+  payments(@Param('id', ParseUUIDPipe) id: string): Promise<PaymentView[]> {
+    return this.invoices.payments(id);
+  }
+
+  @Post('invoices/:id/payments')
+  @ApiOperation({ summary: 'Record a (partial) payment or a refund (audit: invoice.payment_recorded)', description: 'The invoice becomes paid when nothing is left open.' })
+  @ApiParam({ name: 'id', format: 'uuid' })
+  @ApiBody({ type: PaymentInputDto })
+  @ApiCreatedResponse({ type: InvoiceDto })
+  @ApiErrors(400, 404, 409)
+  addPayment(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @CurrentUser() identity: AuthenticatedUser): Promise<InvoiceView> {
+    return this.invoices.addPayment(id, paymentFields(asObject(body)), identity);
+  }
+
+  @Post('invoices/:id/credit-note')
+  @ApiOperation({ summary: 'Create a draft credit note (CN-YYYY-NNNN) for a sent invoice (audit: invoice.credit_note_created)', description: 'A sent invoice is never cancelled; it is credited in full or in part. The credit note goes through Approvals.' })
+  @ApiParam({ name: 'id', format: 'uuid' })
+  @ApiBody({ type: CreditNoteInputDto })
+  @ApiCreatedResponse({ type: InvoiceDto })
+  @ApiErrors(400, 404, 409)
+  creditNote(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @CurrentUser() identity: AuthenticatedUser): Promise<InvoiceView> {
+    return this.invoices.createCreditNote(id, creditNoteFields(asObject(body)), identity);
   }
 
   @Get('clients/:id/invoices')

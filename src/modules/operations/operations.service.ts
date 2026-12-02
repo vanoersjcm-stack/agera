@@ -1,3 +1,4 @@
+import { InvoicesService } from '../invoices/invoices.service.js';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'node:crypto';
@@ -177,6 +178,7 @@ export class OperationsService {
     private readonly users: UserService,
     private readonly audit: AuditService,
     private readonly storage: StorageService,
+    private readonly invoices: InvoicesService,
     config: ConfigService,
   ) {
     this.apiPrefix = config.get<string>('apiPrefix') ?? '';
@@ -631,10 +633,42 @@ export class OperationsService {
         `UPDATE rma_cases SET status = $3::varchar, closed_at = CASE WHEN $3::varchar IN ('credited','rejected') THEN now() ELSE NULL END WHERE tenant_id = $1 AND id = $2`,
         [this.t, id, status],
       );
+      if (status === 'credited') await this.creditRma(m, id);
       return r.status as string;
     });
     this.log(actor, 'rma.status_changed', { rmaId: id, from, to: status });
     return this.rma(id);
+  }
+
+  /** A credited RMA becomes a draft credit note on the client's latest invoice (returned quantity × product price). */
+  private async creditRma(m: EntityManager, id: string): Promise<void> {
+    const [r] = await m.query(
+      `SELECT r.case_number, COALESCE(r.client_id, s.client_id) AS client_id, r.product_id, r.quantity, p.name, p.unit_price::text AS price
+         FROM rma_cases r LEFT JOIN products p ON p.tenant_id = r.tenant_id AND p.id = r.product_id
+         LEFT JOIN stores s ON s.tenant_id = r.tenant_id AND s.id = r.store_id WHERE r.tenant_id = $1 AND r.id = $2`,
+      [this.t, id],
+    );
+    if (!r?.client_id || !r.price) return;
+    const invoiceId = await this.invoices.creditableInvoice(m, r.client_id, r.product_id);
+    if (!invoiceId) return;
+    const amount = (Math.round(Number(r.price) * 100) * r.quantity / 100).toFixed(2);
+    await this.invoices.creditNoteIn(m, invoiceId, { reason: `Return ${r.case_number}`, issueDate: new Date().toISOString().slice(0, 10), lines: [] },
+      { type: 'rma_case', id, description: `Return ${r.case_number}: ${r.quantity} × ${r.name}`, amount });
+  }
+
+  /** A paid stock-protection claim becomes a draft credit note on the client's latest invoice. */
+  private async creditClaim(m: EntityManager, id: string): Promise<void> {
+    const [k] = await m.query(
+      `SELECT COALESCE(k.client_id, s.client_id) AS client_id, k.product_id, k.claim_type, k.amount::text AS amount
+         FROM stock_protection_claims k LEFT JOIN stores s ON s.tenant_id = k.tenant_id AND s.id = k.store_id WHERE k.tenant_id = $1 AND k.id = $2`,
+      [this.t, id],
+    );
+    if (!k?.client_id || Number(k.amount) <= 0) return;
+    const invoiceId = await this.invoices.creditableInvoice(m, k.client_id, k.product_id);
+    if (!invoiceId) return;
+    const label = String(k.claim_type).replace('_', ' ');
+    await this.invoices.creditNoteIn(m, invoiceId, { reason: `Stock claim (${label})`, issueDate: new Date().toISOString().slice(0, 10), lines: [] },
+      { type: 'stock_claim', id, description: `Stock claim: ${label}`, amount: k.amount });
   }
 
   private async rma(id: string): Promise<unknown> {
@@ -677,6 +711,7 @@ export class OperationsService {
         `UPDATE stock_protection_claims SET status = $3, decided_by = COALESCE(decided_by, $4), decided_at = COALESCE(decided_at, now()) WHERE tenant_id = $1 AND id = $2`,
         [this.t, id, status, actor],
       );
+      if (status === 'paid') await this.creditClaim(m, id);
       return r.status as string;
     });
     this.log(actor, 'stock_claim.status_changed', { claimId: id, from, to: status });
@@ -786,6 +821,17 @@ export class OperationsService {
         `UPDATE purchase_orders SET status = $3, supplier_invoice_number = $4, supplier_invoice_date = $5::date, supplier_invoice_amount = $6, matched_by = $7, matched_at = now()
           WHERE tenant_id = $1 AND id = $2`,
         [this.t, id, next, input.invoiceNumber, input.invoiceDate, input.amount, actor],
+      );
+      // The matched supplier invoice is booked in the cost ledger (Symphony › Purchase invoices).
+      await m.query(
+        `INSERT INTO purchase_invoices (tenant_id, supplier_name, invoice_number, invoice_date, category, cost_type, description, client_id, purchase_order_id, amount_excl_vat, vat_amount, vat_rate, created_by)
+         SELECT o.tenant_id, o.supplier_name, $3, COALESCE($4::date, CURRENT_DATE), CASE WHEN o.client_id IS NULL THEN 'opex' ELSE 'cogs' END,
+                COALESCE((SELECT l.category FROM purchase_order_lines l WHERE l.purchase_order_id = o.id ORDER BY l.position LIMIT 1), 'other'),
+                'Purchase order ' || o.po_number, o.client_id, o.id, $5::numeric, round($5::numeric * 0.21, 2), 21, $6
+           FROM purchase_orders o WHERE o.tenant_id = $1 AND o.id = $2
+         ON CONFLICT (tenant_id, purchase_order_id) DO UPDATE SET invoice_number = EXCLUDED.invoice_number, invoice_date = EXCLUDED.invoice_date,
+                amount_excl_vat = EXCLUDED.amount_excl_vat, vat_amount = EXCLUDED.vat_amount`,
+        [this.t, id, input.invoiceNumber, input.invoiceDate, input.amount, actor],
       );
       return next;
     });

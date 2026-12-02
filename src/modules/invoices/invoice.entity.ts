@@ -1,14 +1,17 @@
 import { Column, CreateDateColumn, Entity, PrimaryGeneratedColumn, UpdateDateColumn } from 'typeorm';
 
-export const INVOICE_STATUSES = ['draft', 'issued', 'paid', 'cancelled'] as const;
+export const INVOICE_STATUSES = ['draft', 'issued', 'paid', 'cancelled', 'credited'] as const;
+export const INVOICE_KINDS = ['invoice', 'credit_note'] as const;
+export type InvoiceKind = (typeof INVOICE_KINDS)[number];
 export type InvoiceStatus = (typeof INVOICE_STATUSES)[number];
 
-/** Allowed status changes; paid and cancelled are final. */
+/** Allowed manual status changes. A sent invoice is never cancelled: it is corrected with a credit note. Paid and credited follow from payments and credit notes. */
 export const INVOICE_TRANSITIONS: Record<InvoiceStatus, InvoiceStatus[]> = {
   draft: ['issued', 'cancelled'],
-  issued: ['paid', 'cancelled'],
+  issued: ['paid'],
   paid: [],
   cancelled: [],
+  credited: [],
 };
 
 /** RLS-protected (internal only): access only through TenantTransaction. */
@@ -28,6 +31,15 @@ export class Invoice {
 
   @Column({ type: 'varchar', length: 255, nullable: true })
   description!: string | null;
+
+  @Column({ type: 'varchar', length: 12, default: 'invoice' })
+  kind!: InvoiceKind;
+
+  @Column({ name: 'credited_invoice_id', type: 'uuid', nullable: true })
+  creditedInvoiceId!: string | null;
+
+  @Column({ name: 'credit_reason', type: 'varchar', length: 255, nullable: true })
+  creditReason!: string | null;
 
   @Column({ name: 'issue_date', type: 'date' })
   issueDate!: string;
