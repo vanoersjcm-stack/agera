@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { api, downloadFile, viewFile, type ApiKey, type AuditChainCheck, type AuditLog, type AuditSubject, type LicenseTier, type Tenant } from '../api';
 import { useUsers, userName } from '../directory';
 import { auditActionLabel, formatDate, formatDateTime } from '../labels';
@@ -156,6 +156,7 @@ export function ActivityLogView({ route }: { route: Route }) {
 
 const ID_KEY = /(Id|KeycloakId)$/;
 const humanKey = (k: string) => k.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase()).toLowerCase().replace(/^./, (c) => c.toUpperCase());
+const hash = (v: string) => <code style={{ wordBreak: 'break-all', fontSize: '0.8rem' }}>{v}</code>;
 const show = (v: unknown): string => (Array.isArray(v) ? v.map(show).join(', ') : v !== null && typeof v === 'object' ? JSON.stringify(v) : String(v));
 
 /** What the entry records, in plain words: status moves, changed fields and the other logged values. */
@@ -213,7 +214,7 @@ function SubjectCard({ s, onClose }: { s: AuditSubject; onClose: () => void }) {
     <section className="card" style={{ marginBottom: 12 }}>
       <h3 style={{ margin: '0 0 6px' }}>{tr(s.type)}{s.title ? `: ${s.title}` : ''}</h3>
       {!s.exists && <p className="callout bad">{tr("This item has since been deleted. What was logged is shown above.")}</p>}
-      {s.facts.length > 0 && <DetailList items={s.facts.map(([k, v]) => [tr(k), v] as [string, string])} />}
+      {s.facts.length > 0 && <DetailList items={s.facts.map(([k, v]) => [tr(k), /SHA-256/.test(k) ? hash(v) : v] as [string, ReactNode])} />}
       {s.image && <SubjectPhoto path={s.image} />}
       <ErrorText error={file.error} />
       <div className="actions" style={{ display: 'flex', gap: 8, marginTop: 8 }}>
@@ -246,7 +247,7 @@ function AuditEntryDrawer({ log, who, onClose }: { log: AuditLog; who: string; o
           {data.sealed && data.linked
             ? <p className="callout good">{tr("Sealed and unchanged: this entry still matches its SHA-256 fingerprint and its link to the previous entry.")}</p>
             : <p className="callout bad">{tr("This entry no longer matches its fingerprint. It was changed outside Agera.")}</p>}
-          <DetailList items={[[tr("Entry number"), `#${data.seq}`], [tr("Fingerprint (SHA-256)"), data.rowHash], [tr("Previous entry's fingerprint"), data.prevHash ?? '—']]} />
+          <DetailList items={[[tr("Entry number"), `#${data.seq}`], [tr("Fingerprint (SHA-256)"), hash(data.rowHash)], [tr("Previous entry's fingerprint"), data.prevHash ? hash(data.prevHash) : '—']]} />
         </>
       )}
     </Drawer>
