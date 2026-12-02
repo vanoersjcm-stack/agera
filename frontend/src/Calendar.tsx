@@ -67,7 +67,7 @@ export function CalendarView({ route }: { route: Route }) {
   const tab = (['leave', 'rooms'].includes(route.params.get('tab') ?? '') ? route.params.get('tab') : 'agenda') as 'agenda' | 'leave' | 'rooms';
   const open = (i: CalendarItem) => (i.kind === 'appointment' ? go({ event: i.id }) : i.kind === 'leave' ? go({ tab: 'leave' }) : i.link && navigate(i.link));
   const chip = (i: CalendarItem) => (
-    <button key={`${i.kind}-${i.id}`} type="button" className={`cal-item cal-${i.kind}`} onClick={() => open(i)} title={[KIND[i.kind], i.ownerName, i.detail].filter(Boolean).join(' · ')}>
+    <button key={`${i.kind}-${i.id}`} type="button" className={`cal-item cal-${i.kind}${i.provisional ? ' cal-provisional' : ''}`} onClick={() => open(i)} title={[KIND[i.kind], i.provisional ? t("Provisional") : null, i.ownerName, i.detail].filter(Boolean).join(' · ')}>
       {!i.allDay && <span className="cal-time">{time(i.start)}</span>} {i.title}
     </button>
   );
@@ -144,6 +144,8 @@ export function CalendarView({ route }: { route: Route }) {
 const todayKey = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
 function AppointmentForm({ start, event, asset, onClose, onSaved }: { start: Date; event?: CalendarEvent; asset?: BookableAsset; onClose: () => void; onSaved: (e: CalendarEvent) => void }) {
+  const [provisional, setProvisional] = useState(false);
+  const [travelDay, setTravelDay] = useState(false);
   const users = useUsers();
   const clients = activeClients(useClients());
   const s0 = event ? new Date(event.startsAt) : (() => { const d = new Date(start); if (d.getMinutes() || d.getSeconds()) { d.setHours(d.getHours() + 1, 0, 0, 0); } return d; })();
@@ -187,7 +189,7 @@ function AppointmentForm({ start, event, asset, onClose, onSaved }: { start: Dat
     const s = allDay ? new Date(`${startsAt.slice(0, 10)}T00:00:00`) : new Date(startsAt);
     const e = allDay ? new Date(`${endsAt.slice(0, 10)}T23:59:00`) : new Date(endsAt);
     if (e < s) { setError(t("The end must be after the start")); return; }
-    const body = { title, startsAt: s.toISOString(), endsAt: e.toISOString(), allDay, location: location || null, description: description || null, visibility, clientId: clientId || null, storeId: storeId || null, attendeeIds, ...(event ? {} : { planningMode: planning, optionalIds: optionalIds.filter((id) => attendeeIds.includes(id)), ...(planning === 'mandatory' ? { visitConflicts, roomConflicts } : {}), assets: booked.map((assetId) => ({ assetId, bufferMinutes: Number(buffer) })) }) };
+    const body = { title, startsAt: s.toISOString(), endsAt: e.toISOString(), allDay, location: location || null, description: description || null, visibility, clientId: clientId || null, storeId: storeId || null, attendeeIds, ...(event ? {} : { planningMode: planning, optionalIds: optionalIds.filter((id) => attendeeIds.includes(id)), ...(planning === 'mandatory' ? { visitConflicts, roomConflicts } : {}), assets: booked.map((assetId) => ({ assetId, bufferMinutes: Number(buffer) })), provisional, travelDay: provisional && travelDay }) };
     const saved = await run(() => (event ? api.updateCalendarEvent(event.id, body) : api.createCalendarEvent(body)));
     if (saved) onSaved(saved);
   };
@@ -253,6 +255,13 @@ function AppointmentForm({ start, event, asset, onClose, onSaved }: { start: Dat
         {!event && planning === 'mandatory' && <MandatoryOptions visits={visitConflicts} rooms={roomConflicts} onVisits={setVisitConflicts} onRooms={setRoomConflicts} />}
         {!event && planning !== 'find' && !allDay && <AttendanceCheck userIds={attendeeIds} optionalIds={optionalIds} assetIds={booked} start={new Date(startsAt)} end={new Date(endsAt)} buffer={Number(buffer)} />}
         {!event && planning === 'find' && <FindTime userIds={attendeeIds} optionalIds={optionalIds} assetIds={booked} buffer={Number(buffer)} onPick={(st, en) => { setAllDay(false); setStartsAt(toLocalInput(st)); setEndsAt(toLocalInput(en)); setPlanning('fixed'); }} />}
+        {!event && (
+          <fieldset className="toggle-group">
+            <label className="inline-label"><input type="checkbox" checked={provisional} onChange={(e) => setProvisional(e.target.checked)} /> {t("Create provisional agenda hold")}</label>
+            <p className="hint">{t("Holds the time in the Agenda (shown hatched) until you confirm or cancel it.")}</p>
+            {provisional && <label className="inline-label"><input type="checkbox" checked={travelDay} onChange={(e) => setTravelDay(e.target.checked)} /> {t("+1 travel day (the day before)")}</label>}
+          </fieldset>
+        )}
         <Field label={t("Visibility")}>
           <select value={visibility} onChange={(e) => setVisibility(e.target.value as 'team' | 'private')}>
             <option value="team">{t("Team: colleagues see it in the team agenda")}</option>
@@ -285,6 +294,7 @@ function AppointmentDrawer({ id, onClose, onChanged }: { id: string; onClose: ()
       {e && (
         <>
           {e.status === 'cancelled' && <p className="notice">{t("This agenda item is cancelled.")}</p>}
+          {e.status === 'provisional' && <p className="notice">{t("Provisional hold: not confirmed yet. The organiser can confirm or cancel it.")}</p>}
           {e.planningMode === 'mandatory' && <p className="notice">{t("Mandatory meeting: it overrides the invitees' planning.")}{e.overrides && e.overrides.length > 0 && ` ${tf("{n} items overridden.", { n: e.overrides.length })}`}</p>}
           {e.overriddenBy?.map((o) => <p key={o.eventId} className="notice">{tf("Overridden by the mandatory meeting {title} ({when}). Please reschedule.", { title: o.title, when: formatDateTime(o.startsAt) })} <a href={`#/calendar?event=${o.eventId}`}>{t("Open")}</a></p>)}
           <DetailList items={[
@@ -304,12 +314,13 @@ function AppointmentDrawer({ id, onClose, onChanged }: { id: string; onClose: ()
           <AppointmentAssets event={e} myId={myId} onChanged={() => { setReload((n) => n + 1); onChanged(); }} />
           <AppointmentDocuments event={e} myId={myId} onChanged={() => setReload((n) => n + 1)} />
           <ErrorText error={error} />
-          {e.status === 'scheduled' && (
+          {e.status !== 'cancelled' && (
             <div className="form-actions">
               {mine && mine.response !== 'accepted' && <button className="primary" disabled={busy} onClick={() => act(() => api.respondCalendarEvent(id, 'accepted'))}>{t("Accept")}</button>}
               {mine && e.planningMode !== 'mandatory' && mine.response !== 'declined' && <button className="secondary" disabled={busy} onClick={() => act(() => api.respondCalendarEvent(id, 'declined'))}>{t("Decline")}</button>}
               {mine && e.planningMode === 'mandatory' && mine.response !== 'unable' && <button className="secondary" disabled={busy} onClick={() => { const reason = window.prompt(t("Why can't you attend? The organiser gets your reason.")); if (reason?.trim()) act(() => api.respondCalendarEvent(id, 'unable', reason.trim())); }}>{t("Can't attend")}</button>}
               {organiser && <button className="secondary" disabled={busy} onClick={() => setEditing(true)}>{t("Change or move")}</button>}
+              {organiser && e.status === 'provisional' && <button className="primary" disabled={busy} onClick={() => act(() => api.confirmCalendarEvent(id))}>{t("Confirm agenda item")}</button>}
               {organiser && <button className="secondary danger" disabled={busy} onClick={() => window.confirm(t("Cancel this agenda item? Invitees get a notification.")) && act(() => api.cancelCalendarEvent(id))}>{t("Cancel agenda item")}</button>}
             </div>
           )}

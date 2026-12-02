@@ -38,6 +38,7 @@ export interface InvoiceLineInput {
 
 export interface GenerateInvoiceInput {
   clientId: string;
+  thirdPartyOneOff?: boolean;
   description: string | null;
   issueDate: string;
   dueDate: string | null;
@@ -134,8 +135,7 @@ export class InvoicesService {
   async create(input: InvoiceInput, identity: AuthenticatedUser): Promise<InvoiceView> {
     const actor = await this.userService.resolveActor(identity);
     const view = await this.tx.run(async (manager) => {
-      const [client] = await manager.query('SELECT id FROM clients WHERE tenant_id = $1 AND id = $2', [this.context.tenantId, input.clientId]);
-      if (!client) throw new BadRequestException('clientId must be a client of the active tenant');
+      await this.assertInvoiceable(manager, input.clientId, false);
       const repository = this.invoices.withManager(manager);
       const invoiceNumber = input.invoiceNumber || (await this.nextNumber(manager, input.issueDate));
       const saved = await this.unique(() => repository.save(repository.create({ ...input, invoiceNumber, status: input.status ?? 'draft' })));
@@ -208,12 +208,20 @@ export class InvoicesService {
   }
 
   /** A draft invoice with an automatic number and lines from approved agreements, completed store visits or free text. */
+  /** HUR-13: third parties are never invoiced like clients; only an explicit special one-off invoice (which goes through Approvals) is allowed. */
+  private async assertInvoiceable(m: EntityManager, clientId: string, thirdPartyOneOff: boolean): Promise<void> {
+    const [row]: { entity_category: string }[] = await m.query('SELECT entity_category FROM clients WHERE tenant_id = $1 AND id = $2', [this.context.tenantId, clientId]);
+    if (!row) throw new BadRequestException('clientId must be a client of the active tenant');
+    if (row.entity_category !== 'client' && !thirdPartyOneOff) {
+      throw new BadRequestException('Third parties are not invoiced like clients; create a special one-off invoice for a third party instead');
+    }
+  }
+
   async generate(input: GenerateInvoiceInput, identity: AuthenticatedUser): Promise<InvoiceView> {
     const actor = await this.userService.resolveActor(identity);
     const t = this.context.tenantId;
     const view = await this.tx.run(async (m) => {
-      const [client] = await m.query('SELECT id FROM clients WHERE tenant_id = $1 AND id = $2', [t, input.clientId]);
-      if (!client) throw new BadRequestException('clientId must be a client of the active tenant');
+      await this.assertInvoiceable(m, input.clientId, !!input.thirdPartyOneOff);
       const lines: (InvoiceLineInput & { description: string; total: number })[] = [];
       const seen = new Set<string>();
       for (const line of input.lines) {

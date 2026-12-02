@@ -198,8 +198,12 @@ function TemplateEditor({ template, placeholders, onDone, onCancel }: { template
     const el = area.current;
     const at = el?.selectionStart ?? body.length;
     const token = `{{${p}}}`;
-    setBody(body.slice(0, at) + token + body.slice(el?.selectionEnd ?? at));
-    setTimeout(() => el?.focus(), 0);
+    const end = el?.selectionEnd ?? at;
+    const before = body.slice(0, at);
+    const pad = before && !/\s$/.test(before) ? ' ' : '';
+    setBody(before + pad + token + body.slice(end));
+    const caret = at + pad.length + token.length;
+    setTimeout(() => { el?.focus(); el?.setSelectionRange(caret, caret); }, 0);
   };
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -226,13 +230,29 @@ export function NewTemplateForm({ onDone, onCancel }: FormProps) {
   return <TemplateEditor placeholders={data.data.placeholders} onCancel={onCancel} onDone={() => onDone('/nexus/templates', 'Template created')} />;
 }
 
+/** HUR-14.1: editable standard letters; {{contact.salutation}} gives the formal salutation in the contact's letter language. */
+const STANDARD_LETTERS: { name: string; body: string }[] = [
+  { name: 'Brief (NL)', body: '{{client.name}}\nT.a.v. {{contact.name}}\n{{client.address}}\n{{client.city}}\n\n{{today}}\n\nBetreft: \n\n{{contact.salutation}}\n\n\n\nMet vriendelijke groet,\n\n{{user.name}}' },
+  { name: 'Letter (EN)', body: '{{client.name}}\nAttn. {{contact.name}}\n{{client.address}}\n{{client.city}}\n\n{{today}}\n\nSubject: \n\n{{contact.salutation}}\n\n\n\nYours sincerely,\n\n{{user.name}}' },
+  { name: 'Brief (DE)', body: '{{client.name}}\nz. Hd. {{contact.name}}\n{{client.address}}\n{{client.city}}\n\n{{today}}\n\nBetreff: \n\n{{contact.salutation}}\n\n\n\nMit freundlichen Grüßen\n\n{{user.name}}' },
+  { name: 'Lettre (FR)', body: '{{client.name}}\nÀ l’attention de {{contact.name}}\n{{client.address}}\n{{client.city}}\n\n{{today}}\n\nObjet : \n\n{{contact.salutation}}\n\n\n\nVeuillez agréer l’expression de nos salutations distinguées.\n\n{{user.name}}' },
+];
+
 export function TemplatesView() {
   const { openNew, notify } = useShell();
   const data = useLoad(() => api.documentTemplates(true), []);
   const [editing, setEditing] = useState<DocumentTemplate | null>(null);
   const action = useAction();
   return (
-    <ViewFrame title={tr("Document templates")} subtitle={tr("Proposals, agreements and letters filled with client data, generated into a client room")} crumbs={[SUITE, { label: tr("Document templates") }]} actions={<button className="primary" onClick={() => openNew('document_template')}>{tr("+ New template")}</button>}>
+    <ViewFrame title={tr("Document templates")} subtitle={tr("Proposals, agreements and letters filled with client data, generated into a client room")} crumbs={[SUITE, { label: tr("Document templates") }]} actions={<>
+      {data.data && STANDARD_LETTERS.some((l) => !data.data!.items.some((t) => t.name === l.name)) && (
+        <button className="secondary" disabled={action.busy} onClick={() => void action.run(async () => {
+          for (const l of STANDARD_LETTERS.filter((x) => !data.data!.items.some((t) => t.name === x.name))) await api.createDocumentTemplate({ name: l.name, kind: 'letter', body: l.body });
+          return true;
+        }).then((r) => r && (notify(tr("Standard letters added: NL, EN, DE and FR. Edit them like any template.")), data.reload()))}>{tr("+ Standard letters (NL/EN/DE/FR)")}</button>
+      )}
+      <button className="primary" onClick={() => openNew('document_template')}>{tr("+ New template")}</button>
+    </>}>
       <ErrorText error={action.error} />
       {!data.data && <Loading error={data.error} />}
       {data.data?.items.length === 0 && <EmptyState title={tr("No templates")}>{tr("Create one with “+ New template”, then use “Generate from template” in a client room's Documents tab.")}</EmptyState>}

@@ -20,6 +20,23 @@ before(async () => {
 });
 
 describe('Agera Calendar', () => {
+  it('creates a provisional hold with a travel day that the organiser confirms (HUR-14.2)', async () => {
+    const title = `Provisional ${Date.now()}`;
+    const created = await api<Ev>(hannah, 'POST', '/v1/calendar/events', { title, startsAt: `${NEXT_YEAR}-12-17T09:00:00.000Z`, endsAt: `${NEXT_YEAR}-12-17T10:00:00.000Z`, attendeeIds: [adamId], provisional: true, travelDay: true });
+    assert.equal(created.status, 201, JSON.stringify(created.body));
+    assert.equal(created.body.status, 'provisional');
+    const feed = await api<(Item & { provisional?: boolean; start: string })[]>(hannah, 'GET', `/v1/calendar?from=${from}&to=${to}&scope=mine`);
+    assert.ok(feed.body.some((i) => i.id === created.body.id && i.provisional), 'hold is on the agenda, marked provisional');
+    const travel = feed.body.find((i) => i.title === `Travel day – ${title}`);
+    assert.ok(travel?.provisional && travel.start.startsWith(`${NEXT_YEAR}-12-16`), 'travel day the day before');
+    assert.equal((await api(adam, 'POST', `/v1/calendar/events/${created.body.id}/confirm`)).status, 403, 'only the organiser confirms');
+    const confirmed = await api<Ev>(hannah, 'POST', `/v1/calendar/events/${created.body.id}/confirm`);
+    assert.equal(confirmed.status, 201, JSON.stringify(confirmed.body));
+    assert.equal(confirmed.body.status, 'scheduled');
+    assert.equal((await api(hannah, 'POST', `/v1/calendar/events/${created.body.id}/confirm`)).status, 409);
+    assert.equal((await api(hannah, 'POST', '/v1/calendar/events', { title, startsAt: `${NEXT_YEAR}-12-17T09:00:00.000Z`, endsAt: `${NEXT_YEAR}-12-17T10:00:00.000Z`, provisional: 'yes' })).status, 400);
+  });
+
   it('creates an appointment with invitees who see it, respond and get notified', async () => {
     const title = `Quarterly review ${Date.now()}`;
     const created = await api<Ev>(hannah, 'POST', '/v1/calendar/events', { title, startsAt: `${NEXT_YEAR}-12-10T09:00:00.000Z`, endsAt: `${NEXT_YEAR}-12-10T10:00:00.000Z`, attendeeIds: [adamId], location: 'HQ' });

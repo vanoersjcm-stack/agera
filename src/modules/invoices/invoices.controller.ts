@@ -85,7 +85,7 @@ function generateFields(raw: Record<string, unknown>): GenerateInvoiceInput {
       quantity, unitPrice: amount('unitPrice', l.unitPrice), vatRate: lineVat, productId: productId as string | null,
     };
   });
-  return { clientId: raw.clientId, description: optionalString('description', raw.description, 255)?.trim() || null, issueDate, dueDate, vatRate, lines };
+  return { clientId: raw.clientId, description: optionalString('description', raw.description, 255)?.trim() || null, issueDate, dueDate, vatRate, lines, thirdPartyOneOff: raw.thirdPartyOneOff === true };
 }
 
 function invoiceFields(raw: Record<string, unknown>, partial: boolean): InvoiceInput | InvoiceUpdate {

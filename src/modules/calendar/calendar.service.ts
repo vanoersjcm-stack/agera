@@ -1,3 +1,4 @@
+import { amsterdamDate } from '../core/http/validation.js';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import type { EntityManager } from 'typeorm';
 import type { AuthenticatedUser } from '../auth/authenticated-user.js';
@@ -46,12 +47,14 @@ export interface EventInput {
   assets?: { assetId: string; bufferMinutes: number }[];
   planningMode?: (typeof PLANNING_MODES)[number]; optionalIds?: string[];
   visitConflicts?: (typeof VISIT_CONFLICTS)[number]; roomConflicts?: (typeof ROOM_CONFLICTS)[number];
+  /** HUR-14.2: provisional hold (confirm later) and an extra all-day travel day before it. */
+  provisional?: boolean; travelDay?: boolean;
 }
 
 /** One entry on the calendar: an Agera appointment or a dated record from another module. */
 export interface CalendarItem {
   id: string; kind: 'appointment' | 'visit' | 'round' | 'milestone' | 'leave'; title: string; start: string; end: string; allDay: boolean; link: string | null;
-  ownerName: string | null; status: string | null; detail: string | null;
+  ownerName: string | null; status: string | null; detail: string | null; provisional?: boolean;
 }
 
 const EVENT_SQL = `
@@ -110,11 +113,11 @@ export class CalendarService {
     return this.tx.run(async (m) => {
       const out: CalendarItem[] = [];
       const events = await m.query(
-        `${EVENT_SQL} WHERE e.tenant_id = $1 AND ${mine ? MINE : VISIBLE} AND e.status = 'scheduled' AND e.starts_at < $4 AND e.ends_at >= $3 ORDER BY e.starts_at`,
+        `${EVENT_SQL} WHERE e.tenant_id = $1 AND ${mine ? MINE : VISIBLE} AND e.status IN ('scheduled', 'provisional') AND e.starts_at < $4 AND e.ends_at >= $3 ORDER BY e.starts_at`,
         [this.t, me, from, to],
       );
       for (const e of events) {
-        out.push({ id: e.id, kind: 'appointment', title: e.title, start: e.startsAt, end: e.endsAt, allDay: e.allDay, link: `/calendar?event=${e.id}`, ownerName: e.createdByName, status: e.visibility, detail: [e.location, e.clientName ?? e.storeName].filter(Boolean).join(' · ') || null });
+        out.push({ id: e.id, kind: 'appointment', title: e.title, start: e.startsAt, end: e.endsAt, allDay: e.allDay, link: `/calendar?event=${e.id}`, ownerName: e.createdByName, status: e.visibility, detail: [e.location, e.clientName ?? e.storeName].filter(Boolean).join(' · ') || null, provisional: e.status === 'provisional' });
       }
       const visits = await m.query(
         `SELECT v.id, v.visit_date AS "visitDate", v.status, s.name AS "storeName", ${PERSON('u')} AS "repName", r.name AS "roundName"
@@ -298,10 +301,20 @@ export class CalendarService {
     const row = await this.tx.run(async (m) => {
       await this.assertLinks(m, input);
       const [e] = await m.query(
-        `INSERT INTO calendar_events (tenant_id, title, description, location, starts_at, ends_at, all_day, visibility, client_id, store_id, created_by, planning_mode)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id`,
-        [this.t, input.title, input.description, input.location, input.startsAt, input.endsAt, input.allDay, input.visibility, input.clientId, input.storeId, me, input.planningMode ?? 'fixed'],
+        `INSERT INTO calendar_events (tenant_id, title, description, location, starts_at, ends_at, all_day, visibility, client_id, store_id, created_by, planning_mode, status)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id`,
+        [this.t, input.title, input.description, input.location, input.startsAt, input.endsAt, input.allDay, input.visibility, input.clientId, input.storeId, me, input.planningMode ?? 'fixed', input.provisional ? 'provisional' : 'scheduled'],
       );
+      if (input.travelDay) {
+        const day = new Date(`${amsterdamDate(input.startsAt)}T00:00:00Z`);
+        day.setUTCDate(day.getUTCDate() - 1);
+        if (day.toISOString().slice(0, 10) < amsterdamDate(new Date())) throw new BadRequestException('The travel day before this agenda item would be in the past');
+        await m.query(
+          `INSERT INTO calendar_events (tenant_id, title, description, starts_at, ends_at, all_day, visibility, client_id, store_id, created_by, planning_mode, status)
+           VALUES ($1,$2,$3,$4,$5,TRUE,$6,$7,$8,$9,'fixed',$10)`,
+          [this.t, `Travel day – ${input.title}`.slice(0, 200), `Travel for: ${input.title}`.slice(0, 4000), day, new Date(day.getTime() + 86_399_000), input.visibility, input.clientId, input.storeId, me, input.provisional ? 'provisional' : 'scheduled'],
+        );
+      }
       await this.invite(m, e.id, input.title, input.startsAt, [...new Set(input.attendeeIds)], me);
       if (input.optionalIds?.length) {
         await m.query('UPDATE calendar_event_attendees SET required = FALSE WHERE tenant_id = $1 AND event_id = $2 AND user_id = ANY($3::uuid[])', [this.t, e.id, input.optionalIds]);
@@ -339,6 +352,23 @@ export class CalendarService {
       return this.load(m, id, me);
     });
     this.audit.logAction(this.t, me, 'calendar_event.updated', { eventId: id, changes: Object.keys(changes) });
+    return row;
+  }
+
+  /** Organiser turns a provisional hold into a confirmed agenda item; attendees are told. */
+  async confirm(id: string, identity: AuthenticatedUser): Promise<unknown> {
+    const me = (await this.users.resolveActor(identity)).id;
+    const row = await this.tx.run(async (m) => {
+      const cur = await this.load(m, id, me);
+      if (cur.createdBy !== me) throw new ForbiddenException('Only the organiser can confirm this agenda item');
+      if (cur.status !== 'provisional') throw new ConflictException('Only a provisional agenda item can be confirmed');
+      await m.query(`UPDATE calendar_events SET status = 'scheduled' WHERE tenant_id = $1 AND id = $2`, [this.t, id]);
+      for (const a of (cur.attendees as { userId: string }[]).filter((x) => x.userId !== me)) {
+        await m.query('INSERT INTO notifications (tenant_id, user_id, title, body, link) VALUES ($1,$2,$3,NULL,$4)', [this.t, a.userId, `Confirmed: ${cur.title}`.slice(0, 250), `/calendar?event=${id}`]);
+      }
+      return this.load(m, id, me);
+    });
+    this.audit.logAction(this.t, me, 'calendar_event.confirmed', { eventId: id });
     return row;
   }
 

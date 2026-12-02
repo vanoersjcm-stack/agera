@@ -57,6 +57,12 @@ function fields(raw: Record<string, unknown>, partial: boolean): Partial<EventIn
   if (!partial || raw.attendeeIds !== undefined) out.attendeeIds = attendees(raw.attendeeIds);
   if (!partial && raw.assets !== undefined && raw.assets !== null) out.assets = bookings(raw.assets);
   if (!partial) out.planningMode = oneOf('planningMode', raw.planningMode ?? 'fixed', PLANNING_MODES);
+  if (!partial) {
+    for (const k of ['provisional', 'travelDay'] as const) {
+      if (raw[k] !== undefined && typeof raw[k] !== 'boolean') throw new BadRequestException(`${k} must be true or false`);
+      out[k] = raw[k] === true;
+    }
+  }
   if (!partial && out.planningMode === 'mandatory') {
     out.visitConflicts = oneOf('visitConflicts', raw.visitConflicts ?? 'flag', VISIT_CONFLICTS);
     out.roomConflicts = oneOf('roomConflicts', raw.roomConflicts ?? 'free_only', ROOM_CONFLICTS);
@@ -262,6 +268,14 @@ export class CalendarController {
     const changes = fields(asObject(body), true);
     if (Object.keys(changes).length === 0) throw new BadRequestException('Provide at least one field to change');
     return this.calendar.update(id, changes, identity);
+  }
+
+  @Post('events/:id/confirm')
+  @ApiOperation({ summary: 'Organiser: confirm a provisional agenda hold; attendees get a notification (audit: calendar_event.confirmed)' })
+  @ApiParam({ name: 'id', format: 'uuid' })
+  @ApiErrors(403, 404, 409)
+  confirm(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() identity: AuthenticatedUser): Promise<unknown> {
+    return this.calendar.confirm(id, identity);
   }
 
   @Post('events/:id/cancel')

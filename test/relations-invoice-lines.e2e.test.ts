@@ -80,6 +80,10 @@ describe('invoice with several lines', () => {
 
   it('refuses a product of another kind of line or with a bad VAT rate', async () => {
     const bad = (line: Record<string, unknown>) => api(hannah, 'POST', '/v1/invoices/generate', { clientId: client.id, issueDate: '2026-11-17', vatRate: '21', lines: [line] });
+    const bank = await api<{ id: string }>(hannah, 'POST', '/v1/clients', { name: `Invoice bank ${Date.now()}`, entityCategory: 'bank' });
+    const tp = { clientId: bank.body.id, issueDate: '2026-11-17', vatRate: '21', lines: [{ sourceType: 'manual', description: 'Room hire', quantity: '1', unitPrice: '100' }] };
+    assert.equal((await api(hannah, 'POST', '/v1/invoices/generate', tp)).status, 400, 'third parties are not invoiced like clients');
+    assert.equal((await api(hannah, 'POST', '/v1/invoices/generate', { ...tp, thirdPartyOneOff: true })).status, 201, 'explicit special one-off is allowed');
     assert.equal((await bad({ sourceType: 'manual', description: 'x', unitPrice: '1', vatRate: '120' })).status, 400);
     assert.equal((await bad({ sourceType: 'manual', productId: '00000000-0000-4000-8000-000000000000', unitPrice: '1' })).status, 400);
   });

@@ -116,7 +116,7 @@ export class AgendaResourcesService {
     await this.tx.run(async (m) => {
       const [e] = await m.query('SELECT id, created_by AS "createdBy", status, starts_at AS "startsAt", ends_at AS "endsAt" FROM calendar_events WHERE tenant_id = $1 AND id = $2', [this.t, eventId]);
       if (!e) throw new NotFoundException('Appointment not found');
-      if (e.status !== 'scheduled') throw new ConflictException('This appointment is cancelled');
+      if (e.status === 'cancelled') throw new ConflictException('This appointment is cancelled');
       if (e.createdBy !== me && !admin) throw new ForbiddenException('Only the organiser or an admin can book rooms and equipment for this appointment');
       await AgendaResourcesService.insertBooking(m, this.t, e, assetId, buffer, me, admin);
     });

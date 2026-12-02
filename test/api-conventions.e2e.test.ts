@@ -274,6 +274,7 @@ describe('OpenAPI document', () => {
       '/v1/calendar/leave/{id}/decision': ['post'],
       '/v1/calendar/events/{id}': ['get', 'patch'],
       '/v1/calendar/events/{id}/cancel': ['post'],
+      '/v1/calendar/events/{id}/confirm': ['post'],
       '/v1/calendar/events/{id}/documents': ['post'],
       '/v1/calendar/events/{id}/documents/{documentId}': ['delete'],
       '/v1/calendar/events/{id}/meeting-notes': ['post'],

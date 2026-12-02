@@ -24,7 +24,7 @@ export interface TemplateInput { name: string; kind: TemplateKind; body: string;
 /** Placeholders a template body may use; shown in the template editor. */
 export const TEMPLATE_PLACEHOLDERS = [
   'client.name', 'client.legalName', 'client.kvk', 'client.vat', 'client.address', 'client.city', 'client.paymentTerms',
-  'contact.name', 'contact.firstName', 'contact.email', 'primary_contact_name', 'room.name', 'agreement.title', 'user.name', 'today', 'priceList',
+  'contact.salutation', 'contact.name', 'contact.firstName', 'contact.email', 'primary_contact_name', 'room.name', 'agreement.title', 'user.name', 'today', 'priceList',
 ] as const;
 
 const LIST_SQL = `SELECT l.id, l.name, l.client_id AS "clientId", c.name AS "clientName", l.valid_from::text AS "validFrom", l.valid_to::text AS "validTo", l.active,

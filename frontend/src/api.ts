@@ -684,6 +684,7 @@ export interface BillableSources {
 
 export interface GenerateInvoiceInput {
   clientId: string;
+  thirdPartyOneOff?: boolean;
   description: string | null;
   issueDate: string;
   dueDate: string | null;
@@ -847,7 +848,7 @@ export interface LeaveRequest {
   status: 'pending' | 'approved' | 'rejected' | 'cancelled'; decidedByName: string | null; decidedAt: string | null; createdAt: string;
 }
 export interface LeaveGridData { employees: { id: string; name: string }[]; requests: LeaveRequest[]; canApprove: boolean }
-export interface CalendarItem { id: string; kind: CalendarKind; title: string; start: string; end: string; allDay: boolean; link: string | null; ownerName: string | null; status: string | null; detail: string | null }
+export interface CalendarItem { id: string; kind: CalendarKind; title: string; start: string; end: string; allDay: boolean; link: string | null; ownerName: string | null; status: string | null; detail: string | null; provisional?: boolean }
 export interface CalendarAttendee { userId: string; name: string; response: 'pending' | 'accepted' | 'declined' | 'unable'; required?: boolean; reason?: string | null }
 export interface CalendarDocument {
   id: string;
@@ -861,11 +862,11 @@ export interface CalendarDocument {
 export interface CalendarEvent {
   assets: EventAsset[];
   id: string; title: string; description: string | null; location: string | null; startsAt: string; endsAt: string; allDay: boolean;
-  visibility: 'team' | 'private'; status: 'scheduled' | 'cancelled'; clientId: string | null; clientName: string | null; storeId: string | null; storeName: string | null;
+  visibility: 'team' | 'private'; status: 'scheduled' | 'provisional' | 'cancelled'; clientId: string | null; clientName: string | null; storeId: string | null; storeName: string | null;
   createdBy: string; createdByName: string; attendees: CalendarAttendee[]; documents: CalendarDocument[]; planningMode?: PlanningMode;
   overrides?: CalendarOverride[]; overriddenBy?: { eventId: string; title: string; startsAt: string }[];
 }
-export interface CalendarEventInput { title: string; description?: string | null; location?: string | null; startsAt: string; endsAt: string; allDay?: boolean; visibility?: 'team' | 'private'; clientId?: string | null; storeId?: string | null; attendeeIds?: string[]; assets?: { assetId: string; bufferMinutes: number }[]; planningMode?: PlanningMode; optionalIds?: string[]; visitConflicts?: 'flag' | 'move'; roomConflicts?: 'free_only' | 'take_over' }
+export interface CalendarEventInput { title: string; description?: string | null; location?: string | null; startsAt: string; endsAt: string; allDay?: boolean; visibility?: 'team' | 'private'; clientId?: string | null; storeId?: string | null; attendeeIds?: string[]; assets?: { assetId: string; bufferMinutes: number }[]; planningMode?: PlanningMode; optionalIds?: string[]; visitConflicts?: 'flag' | 'move'; roomConflicts?: 'free_only' | 'take_over'; provisional?: boolean; travelDay?: boolean }
 export type PlanningMode = 'fixed' | 'find' | 'mandatory';
 export interface CalendarOverride { kind: 'event' | 'visit' | 'asset'; action: 'flagged' | 'moved' | 'taken_over'; detail: string | null }
 export interface BusyPeriod { start: string; end: string; source?: 'event' | 'leave' | 'visit'; refId: string | null; title: string | null; mandatory?: boolean }
@@ -1120,6 +1121,7 @@ export const api = {
   decideLeave: (id: string, decision: 'approved' | 'rejected') => request<LeaveRequest>('POST', `/v1/calendar/leave/${id}/decision`, { decision }),
   cancelLeave: (id: string) => request<LeaveRequest>('POST', `/v1/calendar/leave/${id}/cancel`),
   updateCalendarEvent: (id: string, body: Partial<CalendarEventInput>) => request<CalendarEvent>('PATCH', `/v1/calendar/events/${id}`, body),
+  confirmCalendarEvent: (id: string) => request<CalendarEvent>('POST', `/v1/calendar/events/${id}/confirm`),
   cancelCalendarEvent: (id: string) => request<CalendarEvent>('POST', `/v1/calendar/events/${id}/cancel`),
   respondCalendarEvent: (id: string, response: 'accepted' | 'declined' | 'unable', reason?: string) => request<CalendarEvent>('POST', `/v1/calendar/events/${id}/respond`, { response, reason }),
   attachCalendarDocument: (id: string, documentId: string) =>

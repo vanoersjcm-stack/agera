@@ -637,6 +637,7 @@ function InvoiceForm({ defaults, onDone, onCancel, onSwitch }: FormProps & { onS
   const clients = useClients();
   const today = new Date().toISOString().slice(0, 10);
   const [form, setForm] = useState({ clientId: defaults?.clientId ?? '', description: '', issueDate: today, dueDate: '', vatRate: '21', visitPrice: '' });
+  const [oneOff, setOneOff] = useState(false);
   const [agreements, setAgreements] = useState<Record<string, string>>({});
   const [visits, setVisits] = useState<string[]>([]);
   const [sources, setSources] = useState<BillableSources | null>(null);
@@ -689,7 +690,8 @@ function InvoiceForm({ defaults, onDone, onCancel, onSwitch }: FormProps & { onS
           if (lines.length === 0) throw new Error(tr("Choose at least one agreement or store visit, or add a line"));
           const i = await api.generateInvoice({
             clientId: form.clientId,
-            description: form.description.trim() || null,
+            thirdPartyOneOff: oneOff,
+            description: form.description.trim() || (oneOff ? tr("Special one-off invoice (third party)") : null),
             issueDate: form.issueDate,
             dueDate: form.dueDate || null,
             vatRate: form.vatRate,
@@ -701,10 +703,12 @@ function InvoiceForm({ defaults, onDone, onCancel, onSwitch }: FormProps & { onS
       }
     >
       <p className="muted">{tr("The invoice number is assigned automatically (INV-YEAR-0001, counted per organisation). The invoice starts as a draft; send it for approval in Workflow › Approvals to issue and lock it.")}</p>
-      <Field label={tr("Client")}>
+      <label className="inline-label"><input type="checkbox" checked={oneOff} onChange={(e) => { setOneOff(e.target.checked); setForm((f) => ({ ...f, clientId: '' })); }} /> {tr("Special one-off invoice to a third party")}</label>
+      {oneOff && <p className="hint">{tr("Third parties are not part of normal client invoicing. This invoice is marked as a one-off and must be approved in Workflow › Approvals before it is issued.")}</p>}
+      <Field label={oneOff ? tr("Third party") : tr("Client")}>
         <select required value={form.clientId} onChange={set('clientId')} autoFocus>
-          <option value="">{tr("Choose a client…")}</option>
-          {activeClients(clients).filter((c) => isClientCategory(c.entityCategory)).map((c) => <option key={c.clientId} value={c.clientId}>{c.name}</option>)}
+          <option value="">{oneOff ? tr("Choose a third party…") : tr("Choose a client…")}</option>
+          {activeClients(clients).filter((c) => isClientCategory(c.entityCategory) !== oneOff).map((c) => <option key={c.clientId} value={c.clientId}>{c.name}</option>)}
         </select>
       </Field>
       {form.clientId && !sources && <p className="muted">{tr("Loading…")}</p>}

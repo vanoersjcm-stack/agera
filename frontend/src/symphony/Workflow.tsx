@@ -236,13 +236,13 @@ export function ExceptionsView({ route }: { route: Route }) {
       {list.data?.length === 0 && <EmptyState title={tr("No exceptions")}>{tr("Log one with “+ New exception”, or from an alert.")}</EmptyState>}
       {list.data && list.data.length > 0 && (
         <table className="grid clickable">
-          <thead><tr><th>{tr("Issue")}</th><th>{tr("Severity")}</th><th>{tr("Responsible")}</th><th>{tr("Store / client")}</th><th>{tr("Status")}</th></tr></thead>
+          <thead><tr><th>{tr("Issue")}</th><th>{tr("Severity")}</th><th>{tr("Routed to")}</th><th>{tr("Store / client")}</th><th>{tr("Status")}</th></tr></thead>
           <tbody>
             {list.data.filter((e) => matchesClient(clientFilter, e.clientId)).map((e) => (
               <tr key={e.id} onClick={() => navigate(`/nexus/exceptions/${e.id}`)}>
                 <td><a href={`#/nexus/exceptions/${e.id}`}>{e.title}</a><div className="muted small">{formatDate(e.createdAt)}</div></td>
                 <td><StatusBadge status={e.severity === 'high' ? 'not_compliant' : e.severity === 'medium' ? 'needs_follow_up' : 'compliant'} label={SEVERITY[e.severity]} /></td>
-                <td>{e.ownerName ?? tr("Unassigned")}{(e.executiveName || e.clientContactName) && <div className="muted small">{[e.executiveName && `${tr("Executive")}: ${e.executiveName}`, e.clientContactName && `${tr("Client")}: ${e.clientContactName}`].filter(Boolean).join(' · ')}</div>}</td>
+                <td>{e.ownerName ? <><span className="muted small">{tr("Account manager")}:</span> {e.ownerName}</> : <span className="muted">{tr("Unassigned — no owner yet")}</span>}{(e.executiveName || e.clientContactName) && <div className="muted small">{[e.executiveName && `${tr("Executive")}: ${e.executiveName}`, e.clientContactName && `${tr("Client")}: ${e.clientContactName}`].filter(Boolean).join(' · ')}</div>}</td>
                 <td>{[e.storeName, e.clientName].filter(Boolean).join(' · ') || '—'}</td>
                 <td><StatusBadge status={e.status === 'resolved' ? 'active' : 'pending_approval'} label={EXC_STATUS[e.status]} /></td>
               </tr>
