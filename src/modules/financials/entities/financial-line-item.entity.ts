@@ -5,7 +5,8 @@ export type FinancialCategory = (typeof FINANCIAL_CATEGORIES)[number];
 
 /** Recurring baseline revenue from existing contracts versus expansion / new business. */
 export const LINE_CATEGORIES = ['existing_contract', 'new_business'] as const;
-export type LineCategory = (typeof LINE_CATEGORIES)[number];
+/** Free text since V45; LINE_CATEGORIES are the suggested standard values. */
+export type LineCategory = string;
 
 export function isFinancialCategory(value: unknown): value is FinancialCategory {
   return FINANCIAL_CATEGORIES.includes(value as FinancialCategory);

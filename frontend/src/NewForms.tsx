@@ -386,7 +386,12 @@ function FinancialPlanForm({ defaults, onDone, onCancel }: FormProps) {
         </select>
       </Field>
       <Field label={tr("Client")}>
-        <select value={client} onChange={(e) => setClient(e.target.value)}>
+        <select value={client} onChange={(e) => {
+          const next = e.target.value;
+          const prefix = (id: string) => (id && id !== 'new' ? `${clientName(clients, id)} ` : '');
+          if (!modelName.trim() || modelName.startsWith(prefix(client))) setModelName(prefix(next) + modelName.slice(prefix(client).length));
+          setClient(next);
+        }}>
           <option value="">{tr("No client (internal plan)")}</option>
           {activeClients(clients).map((c) => (
             <option key={c.clientId} value={c.clientId}>{c.name}</option>

@@ -426,7 +426,8 @@ export interface FinancialModel {
   updatedAt: string;
 }
 
-export type LineCategory = 'existing_contract' | 'new_business';
+/** Free text; 'existing_contract' and 'new_business' are the standard values. */
+export type LineCategory = string;
 
 export interface LineItem {
   id: string;

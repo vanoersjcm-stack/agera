@@ -1028,3 +1028,4 @@ tr.row-error td { background: color-mix(in srgb, var(--danger, #c0392b) 12%, tra
 .line-extra { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 0.4rem; padding: 0.2rem 0 0.5rem 0.5rem; border-left: 2px solid var(--border); }
 .line-extra select, .line-extra input:not([type]) { max-width: 13rem; }
 .line-extra input[type=number] { width: 5rem; }
+.variance-total { font-weight: 700; }

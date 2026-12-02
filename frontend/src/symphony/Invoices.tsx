@@ -81,9 +81,9 @@ export function InvoiceTable({ invoices, showClient, onChanged, approveId }: { i
       <table className="grid">
         <thead>
           <tr>
-            <th>{t("Invoice")}</th>
+            <th>{t("Invoice number")}</th>
             {showClient && <th>{t("Client")}</th>}
-            <th>{t("Date")}</th>
+            <th>{t("Invoice date")}</th>
             <th>{t("Due")}</th>
             <th>{t("Status")}</th>
             <th>{t("Lifecycle")}</th>
@@ -95,7 +95,7 @@ export function InvoiceTable({ invoices, showClient, onChanged, approveId }: { i
         <tbody>
           {invoices.map((i) => (
             <tr key={i.id}>
-              <td>{i.invoiceNumber}{i.description && <div className="muted small">{i.description}</div>}</td>
+              <td><strong className="mono">{i.invoiceNumber}</strong>{i.description && <div className="muted small">{i.description}</div>}</td>
               {showClient && <td><a href={`#/symphony/clients/${i.clientId}?tab=invoices`}>{i.clientName}</a></td>}
               <td>{formatDate(i.issueDate)}</td>
               <td>{i.dueDate ? formatDate(i.dueDate) : '—'}</td>

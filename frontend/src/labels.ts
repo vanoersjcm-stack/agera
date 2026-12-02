@@ -33,7 +33,7 @@ export const CATEGORY: Record<Category, string> = live(() => ({
   license_fee: t("Licence fees"),
 }));
 
-export const LINE_CATEGORY: Record<LineCategory, string> = live(() => ({
+export const LINE_CATEGORY: Record<string, string> = live(() => ({
   existing_contract: t("Existing contract baseline"),
   new_business: t("New business / expansion"),
 }));

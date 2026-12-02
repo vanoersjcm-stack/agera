@@ -57,7 +57,7 @@ export class CreateFinancialLineItemDto {
   @ApiPropertyOptional({ type: String, nullable: true, maxLength: 100, example: 'Retail licences' })
   subcategory?: string | null;
 
-  @ApiPropertyOptional({ enum: LINE_CATEGORIES, default: 'existing_contract', description: 'Existing contract baseline or new business / expansion' })
+  @ApiPropertyOptional({ example: 'existing_contract', description: 'Free text; standard values: existing_contract, new_business', default: 'existing_contract' })
   lineCategory?: LineCategory;
 
   @ApiProperty({ example: '2026-Q1', description: 'YYYY-Qn or YYYY-MM' })
@@ -74,7 +74,7 @@ export class CreateFinancialLineItemDto {
 }
 
 export class UpdateFinancialLineItemDto {
-  @ApiPropertyOptional({ enum: LINE_CATEGORIES })
+  @ApiPropertyOptional({ example: 'existing_contract', description: 'Free text; standard values: existing_contract, new_business' })
   lineCategory?: LineCategory;
 
   @ApiPropertyOptional({ type: String, example: '125000.00', description: AMOUNT_DOC })
@@ -100,7 +100,7 @@ export class FinancialLineItemDto {
   @ApiProperty({ type: String, nullable: true })
   subcategory!: string | null;
 
-  @ApiProperty({ enum: LINE_CATEGORIES })
+  @ApiProperty({ example: 'existing_contract', description: 'Free text; standard values: existing_contract, new_business' })
   lineCategory!: LineCategory;
 
   @ApiProperty({ example: '2026-Q1' })

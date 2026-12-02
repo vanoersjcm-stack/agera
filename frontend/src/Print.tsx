@@ -256,6 +256,13 @@ function ScanPanel({ fieldRole }: { fieldRole: boolean }) {
 }
 
 /** Navigator › Documents › Print & Scan (and RetailPower › Scan to vault for field representatives). */
+/** Scrolls to a panel and focuses its first field, so a job starts in two clicks from the top bar. */
+function jumpTo(id: string): void {
+  const anchor = document.getElementById(id);
+  anchor?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  (anchor?.nextElementSibling?.querySelector('input, select, textarea, button') as HTMLElement | null)?.focus({ preventScroll: true });
+}
+
 export function PrintScanView({ route, suite }: { route: Route; suite: 'nexus' | 'retailpower' }) {
   const user = userContext();
   const [reload, setReload] = useState(0);
@@ -268,14 +275,20 @@ export function PrintScanView({ route, suite }: { route: Route; suite: 'nexus' |
       title={title}
       subtitle={printing ? t("Pull printing on your own print server, and scans straight into the client's document vault") : t("Scans straight into the client's document vault")}
       crumbs={[{ label: suite === 'nexus' ? t("Nexus") : t("RetailPower"), href: `#/${suite}` }, { label: title }]}
+      actions={<>
+        {printing && <button type="button" className="primary" onClick={() => jumpTo('print-release')}>{t("Start a print job")}</button>}
+        <button type="button" className={printing ? 'secondary' : 'primary'} onClick={() => jumpTo('scan-to-vault')}>{t("Scan to vault")}</button>
+      </>}
     >
       {printing && (
         <>
           <PrintServerNotice status={status} />
+          <div id="print-release" />
           <ReleasePanel initialCode={route.params.get('code') ?? ''} status={status} onReleased={() => setReload((r) => r + 1)} />
           <JobsPanel reload={reload} />
         </>
       )}
+      <div id="scan-to-vault" />
       <ScanPanel fieldRole={user.jobRole === 'FIELD_REPRESENTATIVE'} />
     </ViewFrame>
   );

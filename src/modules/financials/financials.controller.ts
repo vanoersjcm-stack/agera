@@ -105,7 +105,7 @@ function parseCreateLineItem(body: unknown): CreateLineItemInput {
   return {
     category,
     subcategory: optionalString('subcategory', subcategory, 100),
-    lineCategory: lineCategory === undefined ? 'existing_contract' : oneOf('lineCategory', lineCategory, LINE_CATEGORIES),
+    lineCategory: lineCategory === undefined ? 'existing_contract' : requiredString('lineCategory', lineCategory, 60),
     periodCode,
     projectedAmount: parseAmount('projectedAmount', projectedAmount),
     actualAmount: parseOptionalAmount('actualAmount', actualAmount),
@@ -123,7 +123,7 @@ function parseUpdateLineItem(body: unknown): UpdateLineItemInput {
     input.actualAmount = parseOptionalAmount('actualAmount', raw.actualAmount);
   }
   if (raw.lineCategory !== undefined) {
-    input.lineCategory = oneOf('lineCategory', raw.lineCategory, LINE_CATEGORIES);
+    input.lineCategory = requiredString('lineCategory', raw.lineCategory, 60);
   }
   if (Object.keys(input).length === 0) {
     throw new BadRequestException('Provide projectedAmount, actualAmount and/or lineCategory');

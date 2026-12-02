@@ -127,7 +127,8 @@ describe('Profit & loss scoping and plan-line category', () => {
     assert.equal(growth.body.lineCategory, 'new_business');
     const moved = await api<{ lineCategory: string }>(adam, 'PATCH', `/v1/financials/line-items/${base.body.id}`, { lineCategory: 'new_business' });
     assert.equal(moved.body.lineCategory, 'new_business');
-    assert.equal((await api(adam, 'POST', `/v1/financials/models/${model.body.id}/line-items`, { category: 'revenue', lineCategory: 'upsell', periodCode: '2026-Q1', projectedAmount: '1' })).status, 400);
+    assert.equal((await api(adam, 'POST', `/v1/financials/models/${model.body.id}/line-items`, { category: 'revenue', lineCategory: '   ', periodCode: '2026-Q1', projectedAmount: '1' })).status, 400);
+    assert.equal((await api(adam, 'POST', `/v1/financials/models/${model.body.id}/line-items`, { category: 'revenue', lineCategory: 'Upsell 2027', periodCode: '2026-Q1', projectedAmount: '1' })).status, 201, 'line category is free text since V45');
   });
 });
 

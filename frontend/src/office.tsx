@@ -234,6 +234,44 @@ function NewOfficeDocumentForm({ format, defaults, onDone, onCancel }: FormProps
 }
 
 /** + New › Agera Memo: an A5 internal memo, optionally linked to a client. */
+/** Built-in internal memo templates (HUR-12.7). Text only; the user edits it before creating the memo. */
+const MEMO_TEMPLATES: Record<'nopa', { label: string; subject: Record<'nl' | 'en', string>; body: Record<'nl' | 'en', string> }> = {
+  nopa: {
+    label: 'Notice of Price Adjustment (NOPA)',
+    subject: { en: 'Notice of Price Adjustment – internal sales guidance', nl: 'Kennisgeving prijsaanpassing (NOPA) – interne verkoopinstructie' },
+    body: {
+      en: `To all account managers,
+
+From [effective date] our list prices change by [x]%. Please handle your accounts as follows.
+
+1. Standard accounts without a discount
+The new list prices apply to every order placed on or after the effective date. Inform the client in writing at least 30 days in advance, using the price adjustment letter template.
+
+2. Accounts with an agreed discount
+The agreed discount percentage stays the same and is applied to the new list price. Before you inform the client, ask your manager to check the account: the manager confirms the discount still matches the volume and the agreement.
+
+3. Existing orders and long-term contracts (price protection)
+Orders confirmed before the effective date are delivered at the old prices. Contracts with a fixed price keep that price until the end of the current term; the new prices apply from renewal, unless the contract allows indexation.
+
+Questions: contact [name], [phone / e-mail].`,
+      nl: `Aan alle accountmanagers,
+
+Per [ingangsdatum] wijzigen onze lijstprijzen met [x]%. Behandel je accounts als volgt.
+
+1. Standaardaccounts zonder korting
+De nieuwe lijstprijzen gelden voor elke order die op of na de ingangsdatum wordt geplaatst. Informeer de klant minstens 30 dagen vooraf schriftelijk met de briefsjabloon voor prijsaanpassingen.
+
+2. Accounts met een afgesproken korting
+Het afgesproken kortingspercentage blijft gelijk en wordt toegepast op de nieuwe lijstprijs. Laat het account eerst door je manager controleren voordat je de klant informeert: de manager bevestigt dat de korting nog past bij volume en overeenkomst.
+
+3. Lopende orders en langlopende contracten (prijsbescherming)
+Orders die vóór de ingangsdatum zijn bevestigd, worden tegen de oude prijzen geleverd. Contracten met een vaste prijs houden die prijs tot het einde van de lopende termijn; de nieuwe prijzen gelden vanaf verlenging, tenzij het contract indexatie toestaat.
+
+Vragen: neem contact op met [naam], [telefoon / e-mail].`,
+    },
+  },
+};
+
 export function NewMemoForm({ defaults, onDone, onCancel }: FormProps) {
   const [clientId, setClientId] = useState(initialClient(defaults));
   const clients = useClients();
@@ -260,6 +298,12 @@ export function NewMemoForm({ defaults, onDone, onCancel }: FormProps) {
       <Field label={tr("To")}><input required maxLength={200} value={to} onChange={(e) => setTo(e.target.value)} placeholder={tr("e.g. All account managers")} autoFocus /></Field>
       <Field label={tr("Subject")}><input required maxLength={200} value={subject} onChange={(e) => setSubject(e.target.value)} /></Field>
       <Field label={tr("Date")}><input required maxLength={40} value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+      <Field label={tr("Start from a template")} hint={tr("Fills in the subject and message in the memo language; you can still edit both")}>
+        <select value="" onChange={(e) => { const m = MEMO_TEMPLATES[e.target.value as 'nopa']; if (m) { setSubject(m.subject[language]); setBody(m.body[language]); } }}>
+          <option value="">{tr("Blank memo")}</option>
+          {Object.entries(MEMO_TEMPLATES).map(([k, m]) => <option key={k} value={k}>{tr(m.label)}</option>)}
+        </select>
+      </Field>
       <Field label={tr("Message")}><textarea required rows={8} maxLength={20000} value={body} onChange={(e) => setBody(e.target.value)} /></Field>
       <Field label={tr("Memo language")} hint={tr("Language of the headings and the disclaimer at the bottom")}>
         <select value={language} onChange={(e) => setLanguage(e.target.value as 'nl' | 'en')}>

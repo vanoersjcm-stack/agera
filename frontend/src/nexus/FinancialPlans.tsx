@@ -100,14 +100,25 @@ function normaliseAmount(input: string): string {
   return s.replace(/,/g, '');
 }
 
+const lineCategoryLabel = (c: string) => LINE_CATEGORY[c] ?? c;
+/** Stored value for what the user typed: a standard label maps back to its key, anything else is kept as typed. */
+const lineCategoryValue = (text: string) => (Object.keys(LINE_CATEGORY).find((k) => LINE_CATEGORY[k] === text.trim()) ?? text.trim());
+
+function LineCategoryInput({ value, onCommit, disabled }: { value: string; onCommit: (v: string) => void; disabled?: boolean }) {
+  const [text, setText] = useState(lineCategoryLabel(value));
+  return (
+    <>
+      <input aria-label={tr("Line category")} list="line-category-options" maxLength={60} value={text} disabled={disabled}
+        onChange={(e) => setText(e.target.value)} onBlur={() => text.trim() && lineCategoryValue(text) !== value && onCommit(lineCategoryValue(text))} />
+      <datalist id="line-category-options">{Object.keys(LINE_CATEGORY).map((c) => <option key={c} value={LINE_CATEGORY[c]} />)}</datalist>
+    </>
+  );
+}
+
 function LineCategoryCell({ line, editable, onSaved }: { line: LineItem; editable: boolean; onSaved: () => void }) {
   const { busy, run } = useAction();
-  if (!editable) return <>{LINE_CATEGORY[line.lineCategory]}</>;
-  return (
-    <select aria-label={tr("Line category")} value={line.lineCategory} disabled={busy} onChange={(e) => void run(() => api.updateLineItem(line.id, { lineCategory: e.target.value as LineCategory })).then((r) => r && onSaved())}>
-      {(Object.keys(LINE_CATEGORY) as LineCategory[]).map((c) => <option key={c} value={c}>{LINE_CATEGORY[c]}</option>)}
-    </select>
-  );
+  if (!editable) return <>{lineCategoryLabel(line.lineCategory)}</>;
+  return <LineCategoryInput value={line.lineCategory} disabled={busy} onCommit={(v) => void run(() => api.updateLineItem(line.id, { lineCategory: v })).then((r) => r && onSaved())} />;
 }
 
 function AddLineForm({ modelId, year, onDone, onCancel }: { modelId: string; year: number; onDone: () => void; onCancel: () => void }) {
@@ -150,10 +161,8 @@ function AddLineForm({ modelId, year, onDone, onCancel }: { modelId: string; yea
           </select>
         </Field>
       </div>
-      <Field label={tr("Line category")} hint={tr("Recurring baseline from existing contracts, or expansion pipeline")}>
-        <select value={lineCategory} onChange={(e) => setLineCategory(e.target.value as LineCategory)}>
-          {(Object.keys(LINE_CATEGORY) as LineCategory[]).map((c) => <option key={c} value={c}>{LINE_CATEGORY[c]}</option>)}
-        </select>
+      <Field label={tr("Line category")} hint={tr("Pick a standard category or type your own")}>
+        <LineCategoryInput value={lineCategory} onCommit={setLineCategory} />
       </Field>
       <Field label={tr("Description")} hint={tr("Optional, e.g. the project or cost type")}>
         <input maxLength={100} value={description} onChange={(e) => setDescription(e.target.value)} />
@@ -300,7 +309,7 @@ export function PlanDossier({ id }: { id: string }) {
                 <td />
                 <td className="num">{formatAmount(String(t.projected), t.currency)}</td>
                 <td className="num">{formatAmount(String(t.actual), t.currency)}</td>
-                <td />
+                <td className={`num variance-total ${varianceTone(cat as Category, String(t.actual - t.projected))}`}>{formatAmount(String(t.actual - t.projected), t.currency)}</td>
               </tr>
             ))}
           </tfoot>

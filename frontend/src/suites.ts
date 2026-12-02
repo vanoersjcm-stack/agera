@@ -92,7 +92,7 @@ function navItems(suite: SuiteId, user: UserContext): NavItem[] {
         { path: '/nexus/deals', label: t("Deals"), description: t("Deal list with filters, owners and due dates") },
         { path: '/nexus/agreements', label: t("Agreements"), description: t("Client agreements and approvals") },
         { path: '/nexus/client-rooms', label: t("Client rooms"), description: t("Online rooms per client deal, with engagement") },
-        { path: '/nexus/financial-plans', label: t("Financial plans"), description: t("Plans, plan lines and approval") },
+        { path: '/nexus/financial-plans', label: t("Plan lines & approval"), description: t("Financial plans per client: plan lines, actuals, difference and approval") },
         { path: '/nexus/price-lists', label: t("Price lists"), description: t("Client and volume prices on top of the catalogue") },
         { path: '/nexus/templates', label: t("Document templates"), description: t("Proposals and letters filled with client data") },
         { path: '/nexus/exceptions', label: t("Issues"), description: t("Issues with an owner, severity and resolution") },
