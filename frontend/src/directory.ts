@@ -6,6 +6,7 @@ export interface ClientRef {
   name: string;
   status: ClientStatus;
   entityCategory: EntityCategory;
+  defaultPartnerId?: string | null;
 }
 
 let usersCache: Promise<UserSummary[]> | null = null;
@@ -32,13 +33,18 @@ export function useClients(enabled = true): ClientRef[] {
   useEffect(() => {
     if (!enabled) return;
     clientsCache ??= api.clients().then(
-      (list) => list.map((c) => ({ clientId: c.id, name: c.name, status: c.status, entityCategory: c.entityCategory })),
+      (list) => list.map((c) => ({ clientId: c.id, name: c.name, status: c.status, entityCategory: c.entityCategory, defaultPartnerId: c.defaultPartnerId })),
       () => [],
     );
     void clientsCache.then(setClients);
   }, [enabled]);
   return clients;
 }
+
+/** Third parties of category Partner (patron of a chain or store). */
+export const partnerRelations = (clients: ClientRef[]) => clients.filter((c) => c.status === 'active' && c.entityCategory === 'partner');
+/** Retailers a store can belong to: any active relation except partners and private entries. */
+export const chainRelations = (clients: ClientRef[]) => clients.filter((c) => c.status === 'active' && c.entityCategory !== 'partner' && c.entityCategory !== 'private');
 
 export function activeClients(clients: ClientRef[]): ClientRef[] {
   return clients.filter((c) => c.status === 'active');

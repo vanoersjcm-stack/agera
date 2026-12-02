@@ -119,9 +119,12 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 function clientFields(raw: Record<string, unknown>, partial: boolean): ClientUpdate {
   const out: ClientUpdate = {};
   if (!partial || raw.name !== undefined) out.name = requiredString('name', raw.name, 200).trim();
-  for (const [key, max] of [['legalName', 200], ['vatNumber', 50], ['city', 100], ['country', 100], ['kvkNumber', 20], ['sector', 100], ['address', 255], ['erpId', 50]] as const) {
+  for (const [key, max] of [['legalName', 200], ['vatNumber', 50], ['city', 100], ['country', 100], ['kvkNumber', 20], ['sector', 100], ['erpId', 50], ['houseNumber', 20], ['suiteNumber', 20], ['postalCode', 20]] as const) {
     if (!partial || raw[key] !== undefined) out[key] = optionalString(key, raw[key], max)?.trim() || null;
   }
+  const street = raw.street !== undefined ? raw.street : raw.address;
+  if (!partial || street !== undefined) out.street = optionalString('street', street, 200)?.trim() || null;
+  if (raw.defaultPartnerId !== undefined) out.defaultPartnerId = optionalUuid('defaultPartnerId', raw.defaultPartnerId);
   if (raw.paymentTerms !== undefined) out.paymentTerms = requiredString('paymentTerms', raw.paymentTerms, 100).trim();
   if (raw.creditLimit !== undefined) {
     const value = typeof raw.creditLimit === 'number' ? raw.creditLimit : Number(raw.creditLimit);

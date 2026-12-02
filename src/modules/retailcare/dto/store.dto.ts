@@ -74,6 +74,21 @@ export class StoreDto {
   address!: string | null;
 
   @ApiProperty({ type: String, nullable: true })
+  street!: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  houseNumber!: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  suiteNumber!: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  chainId!: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  partnerId!: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
   city!: string | null;
 
   @ApiProperty({ type: String, nullable: true })

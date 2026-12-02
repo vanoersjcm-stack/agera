@@ -210,9 +210,9 @@ async function main(): Promise<void> {
 
     for (const s of retailStores) {
       const store = await client.query<{ id: string }>(
-        `INSERT INTO stores (tenant_id, store_code, name, address, city, postal_code, country)
+        `INSERT INTO stores (tenant_id, store_code, name, street, city, postal_code, country)
          VALUES ($1, $2, $3, $4, $5, $6, $7)
-         ON CONFLICT (tenant_id, store_code) DO UPDATE SET name = EXCLUDED.name, address = EXCLUDED.address,
+         ON CONFLICT (tenant_id, store_code) DO UPDATE SET name = EXCLUDED.name, street = EXCLUDED.street,
            city = EXCLUDED.city, postal_code = EXCLUDED.postal_code, country = EXCLUDED.country
          RETURNING id`,
         [tenantId, s.store_code, s.company_name, s.address.street, s.address.city, s.address.postal_code, s.address.country],

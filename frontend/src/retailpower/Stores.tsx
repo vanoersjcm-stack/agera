@@ -9,6 +9,7 @@ import { navigate, type Route, withParams } from '../router';
 import { useShell } from '../shell';
 import { DetailList, FilterChips, includesText, Loading, SearchInput, StatusBadge, useLoad } from '../ui';
 import { t, live } from '../i18n';
+import { addressText, postcodeStarts } from '../address';
 
 const SUITE_CRUMB = live(() => ({ label: t("RetailPower"), href: '#/retailpower' }));
 const LIST_CRUMB = live(() => ({ label: t("Stores"), href: '#/retailpower/stores' }));
@@ -27,9 +28,14 @@ export function StoresView({ route }: { route: Route }) {
   const flagged = nonCompliantStores(alerts.data?.anomalies);
   const items = stores.data?.items ?? [];
   const clientFilter = useClientFilter();
+  const clients = useClients();
+  const [partner, chain, pc, city, country] = ['partner', 'chain', 'pc', 'city', 'country'].map((k) => route.params.get(k) ?? '');
+  const setParam = (k: string) => (e: { target: { value: string } }) => navigate(withParams(route, { [k]: e.target.value || null }));
   const filtered = items.filter((x) => matchesClient(clientFilter, x.clientId)).filter(
     (s) =>
       (compliance === 'all' || (compliance === 'not_compliant') === flagged.has(s.id)) &&
+      (!partner || s.partnerId === partner) && (!chain || chainOf(s) === chain) && postcodeStarts(s.postalCode, pc) &&
+      (!city || s.city === city) && (!country || s.country === country) &&
       includesText([s.name, s.storeCode, s.city, s.address, s.region], q),
   );
   return (
@@ -46,6 +52,13 @@ export function StoresView({ route }: { route: Route }) {
         />
         <SearchInput value={q} onChange={(v) => navigate(withParams(route, { q: v }))} placeholder={t("Filter by name, code or city")} />
       </div>
+      <div className="list-toolbar">
+        <select aria-label={t("Partner")} value={partner} onChange={setParam('partner')}><option value="">{t("All partners")}</option>{relOptions(clients, items.map((s) => s.partnerId))}</select>
+        <select aria-label={t("Chain")} value={chain} onChange={setParam('chain')}><option value="">{t("All chains")}</option>{relOptions(clients, items.map(chainOf))}</select>
+        <input aria-label={t("Postcode starts with")} placeholder={t("Postcode starts with")} maxLength={10} size={12} value={pc} onChange={setParam('pc')} />
+        <select aria-label={t("City")} value={city} onChange={setParam('city')}><option value="">{t("All cities")}</option>{distinctValues(items.map((s) => s.city)).map((c) => <option key={c} value={c}>{c}</option>)}</select>
+        <select aria-label={t("Country")} value={country} onChange={setParam('country')}><option value="">{t("All countries")}</option>{distinctValues(items.map((s) => s.country)).map((c) => <option key={c} value={c}>{c}</option>)}</select>
+      </div>
       {!stores.data && <Loading error={stores.error} />}
       {stores.data && filtered.length === 0 && (
         <EmptyState title={items.length === 0 ? t("No stores yet") : t("No stores match this filter")} action={<button className="primary" onClick={() => openNew('store')}>{t("+ New store")}</button>}>
@@ -58,7 +71,10 @@ export function StoresView({ route }: { route: Route }) {
             <tr>
               <th>{t("Store")}</th>
               <th>{t("Code")}</th>
+              <th>{t("Postal code")}</th>
               <th>{t("City")}</th>
+              <th>{t("Chain")}</th>
+              <th>{t("Partner")}</th>
               <th>{t("Region")}</th>
               <th>{t("Compliance")}</th>
             </tr>
@@ -68,7 +84,10 @@ export function StoresView({ route }: { route: Route }) {
               <tr key={s.id} onClick={() => navigate(`/retailpower/stores/${s.id}`)}>
                 <td><a href={`#/retailpower/stores/${s.id}`}>{s.name}</a></td>
                 <td>{s.storeCode}</td>
+                <td>{s.postalCode ?? '—'}</td>
                 <td>{s.city ?? '—'}</td>
+                <td>{relName(clients, chainOf(s))}</td>
+                <td>{s.partnerId ? <span className="badge">{relName(clients, s.partnerId)}</span> : '—'}</td>
                 <td>{s.region ?? '—'}</td>
                 <td>{flagged.has(s.id) ? <StatusBadge status="not_compliant" label={t("Not compliant")} /> : <span className="muted">{t("No open issues")}</span>}</td>
               </tr>
@@ -80,15 +99,29 @@ export function StoresView({ route }: { route: Route }) {
   );
 }
 
-/** RetailPower › Client › Chain › Store; in Agera the chain is the client that owns the store. The store crumb switches between that chain's stores. */
+/** The chain (retailer) of a store; until a chain is set the store's client is its chain. */
+const chainOf = (s: Store) => s.chainId ?? s.clientId;
+const relName = (clients: ClientRef[], id: string | null) => (id ? clients.find((c) => c.clientId === id)?.name ?? '—' : '—');
+const distinctValues = (xs: (string | null)[]) => [...new Set(xs.filter((x): x is string => !!x))].sort((a, b) => a.localeCompare(b));
+const relOptions = (clients: ClientRef[], ids: (string | null)[]) =>
+  distinctValues(ids).map((id) => ({ id, name: relName(clients, id) })).sort((a, b) => a.name.localeCompare(b.name)).map((r) => <option key={r.id} value={r.id}>{r.name}</option>);
+
+/** RetailPower › Client › Partner › Chain › Store; empty levels are left out and a chain equal to the client is shown once.
+ *  The store crumb switches between the stores of the same client and chain. */
 function storeCrumbs(store: Store, all: Store[], clients: ClientRef[]) {
-  const client = clients.find((c) => c.clientId === store.clientId);
-  const siblings = all.filter((s) => (s.clientId === store.clientId && s.status === 'active') || s.id === store.id)
+  const rel = (id: string | null) => clients.find((c) => c.clientId === id);
+  const client = rel(store.clientId);
+  const partner = rel(store.partnerId);
+  const chain = store.chainId && store.chainId !== store.clientId ? rel(store.chainId) : undefined;
+  const siblings = all.filter((s) => (s.clientId === store.clientId && chainOf(s) === chainOf(store) && s.status === 'active') || s.id === store.id)
     .sort((a, b) => a.name.localeCompare(b.name))
     .map((s) => ({ label: s.name, href: `#/retailpower/stores/${s.id}` }));
+  const link = (c: ClientRef) => ({ label: c.name, href: `#/nexus/clients/${c.clientId}` });
   return [
     SUITE_CRUMB,
-    client ? { label: client.name, href: `#/nexus/clients/${client.clientId}` } : LIST_CRUMB,
+    ...(client ? [link(client)] : [LIST_CRUMB]),
+    ...(partner ? [link(partner)] : []),
+    ...(chain ? [link(chain)] : []),
     { label: store.name, menu: siblings },
   ];
 }
@@ -132,7 +165,10 @@ export function StoreDossier({ id }: { id: string }) {
         items={[
           ['Store code', store.storeCode],
           ['Status', STORE_STATUS[store.status] ?? store.status],
-          ['Address', [store.address, [store.postalCode, store.city].filter(Boolean).join(' '), store.country].filter(Boolean).join(', ') || '—'],
+          ['Client', relName(clients, store.clientId)],
+          ['Partner', relName(clients, store.partnerId)],
+          ['Chain', relName(clients, chainOf(store))],
+          ['Address', addressText(store)],
           ['Region', store.region ?? '—'],
           ['Added', formatDate(store.createdAt)],
         ]}

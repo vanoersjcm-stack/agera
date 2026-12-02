@@ -23,7 +23,11 @@ export interface ClientInput {
   country: string | null;
   kvkNumber: string | null;
   sector: string | null;
-  address: string | null;
+  street?: string | null;
+  houseNumber?: string | null;
+  suiteNumber?: string | null;
+  postalCode?: string | null;
+  defaultPartnerId?: string | null;
   paymentTerms: string;
   creditLimit: string;
   creditStatus: CreditStatus;
@@ -213,7 +217,7 @@ export class ClientsService {
     const client = await this.tx.run(async (manager) => {
       const repository = this.clients.withManager(manager);
       const saved = await this.saveUnique(() => repository.save(repository.create({ ...input, createdBy: actor.id })));
-      const [summary] = await this.withStats(manager, [saved]);
+      const [summary] = await this.withStats(manager, [(await repository.findOneBy({ id: saved.id })) ?? saved]);
       return summary;
     });
     this.audit.logAction(this.context.tenantId, actor.id, 'client.created', { clientId: client.id, name: client.name });
@@ -340,7 +344,7 @@ export class ClientsService {
         let clientId: string;
         if (p.action === 'create') {
           const [c] = await m.query(
-            `INSERT INTO clients (tenant_id, name, legal_name, kvk_number, erp_id, vat_number, sector, address, city, country, payment_terms, account_manager_id)
+            `INSERT INTO clients (tenant_id, name, legal_name, kvk_number, erp_id, vat_number, sector, street, city, country, payment_terms, account_manager_id)
              VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,COALESCE($11,'Net 30 days'),$12) RETURNING id`,
             [t, r.name, r.legalName ?? null, r.kvkNumber?.replace(/\s/g, '') ?? null, r.erpId ?? null, r.vatNumber ?? null, r.sector ?? null, r.address ?? null, r.city ?? null, r.country ?? null, r.paymentTerms ?? null, p.managerId],
           );

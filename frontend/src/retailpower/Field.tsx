@@ -1,6 +1,7 @@
 import { matchesClient, useClientFilter } from '../clientFilter';
 import { type FormEvent, useMemo, useState } from 'react';
-import { api, type AuditRound, type FieldOrder, type FieldOrderStatus, type Planogram, type Product } from '../api';
+import { api, type AuditRound, type FieldOrder, type FieldOrderStatus, type Planogram, type Product, type Store } from '../api';
+import { postcodeStarts } from '../address';
 import { useClients, useUsers, userName } from '../directory';
 import { COMPLIANCE, formatDate, formatDateTime, VISIT_STATUS } from '../labels';
 import { EmptyState, ViewFrame } from '../Layout';
@@ -430,6 +431,10 @@ export function NewCampaignRoundForm({ onDone, onCancel }: FormProps) {
   const [chain, setChain] = useState('');
   const [region, setRegion] = useState('');
   const [country, setCountry] = useState('');
+  const [partner, setPartner] = useState('');
+  const [pc, setPc] = useState('');
+  const [city, setCity] = useState('');
+  const [zone, setZone] = useState('');
   const [selected, setSelected] = useState<string[]>([]);
   const [reps, setReps] = useState<string[]>([]);
   const [vehicles, setVehicles] = useState('0');
@@ -438,8 +443,10 @@ export function NewCampaignRoundForm({ onDone, onCancel }: FormProps) {
   const [checklist, setChecklist] = useState('');
   const { busy, error, run } = useAction();
   const all = (stores.data?.items ?? []).filter((s) => s.status !== 'closed');
-  const shown = all.filter((s) => (!chain || s.clientId === chain) && (!region || s.region === region) && (!country || s.country === country));
-  const chains = clients.filter((c) => all.some((s) => s.clientId === c.clientId));
+  const chainOf = (s: Store) => s.chainId ?? s.clientId;
+  const shown = all.filter((s) => (!chain || chainOf(s) === chain) && (!partner || s.partnerId === partner) && postcodeStarts(s.postalCode, pc) && (!city || s.city === city) && (!region || s.region === region) && (!country || s.country === country));
+  const chains = clients.filter((c) => all.some((s) => chainOf(s) === c.clientId));
+  const partners = clients.filter((c) => all.some((s) => s.partnerId === c.clientId));
   const people = (crew.data ?? []).length > 0 ? (crew.data ?? []).filter((c) => c.isActive && c.availability !== 'inactive').map((c) => ({ id: c.userId, name: c.name, note: c.homeRegion })) : users.map((u) => ({ id: u.id, name: userName(users, u.id), note: null as string | null }));
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -458,7 +465,12 @@ export function NewCampaignRoundForm({ onDone, onCancel }: FormProps) {
     <form onSubmit={submit}>
       <Field label={t("Name")}><input required maxLength={200} value={name} onChange={(e) => setName(e.target.value)} placeholder={t("e.g. Spring promotion week 12")} autoFocus /></Field>
       <Field label={t("Target date and start time")}><input required type="datetime-local" value={visitDate} onChange={(e) => setVisitDate(e.target.value)} /></Field>
-      <Field label={tf("Stores ({n} selected)", { n: selected.length })} hint={t("Filter by chain, region or country, then select the stores")}>
+      <Field label={tf("Stores ({n} selected)", { n: selected.length })} hint={t("Filter by partner, chain, postcode, city, region or country, then select the stores")}>
+        <div className="field-row">
+          <select aria-label={t("Partner")} value={partner} onChange={(e) => setPartner(e.target.value)}><option value="">{t("All partners")}</option>{partners.map((c) => <option key={c.clientId} value={c.clientId}>{c.name}</option>)}</select>
+          <input aria-label={t("Postcode starts with")} placeholder={t("Postcode starts with")} maxLength={10} value={pc} onChange={(e) => setPc(e.target.value)} />
+          <select aria-label={t("City")} value={city} onChange={(e) => setCity(e.target.value)}><option value="">{t("All cities")}</option>{distinct(all.map((s) => s.city)).map((c) => <option key={c} value={c}>{c}</option>)}</select>
+        </div>
         <div className="field-row">
           <select aria-label={t("Chain")} value={chain} onChange={(e) => setChain(e.target.value)}><option value="">{t("All chains")}</option>{chains.map((c) => <option key={c.clientId} value={c.clientId}>{c.name}</option>)}</select>
           <select aria-label={t("Region")} value={region} onChange={(e) => setRegion(e.target.value)}><option value="">{t("All regions")}</option>{distinct(all.map((s) => s.region)).map((r) => <option key={r} value={r}>{r}</option>)}</select>
@@ -468,14 +480,15 @@ export function NewCampaignRoundForm({ onDone, onCancel }: FormProps) {
           <label className="check-row"><input type="checkbox" checked={shown.length > 0 && shown.every((s) => selected.includes(s.id))} onChange={(e) => setSelected(e.target.checked ? [...new Set([...selected, ...shown.map((s) => s.id)])] : selected.filter((id) => !shown.some((s) => s.id === id)))} /> <strong>{tf("Select all shown ({n})", { n: shown.length })}</strong></label>
           {shown.map((s) => (
             <label key={s.id} className="check-row">
-              <input type="checkbox" checked={selected.includes(s.id)} onChange={(e) => setSelected(e.target.checked ? [...selected, s.id] : selected.filter((x) => x !== s.id))} /> {s.name} <span className="muted small">{[s.storeCode, s.city, s.region, s.country].filter(Boolean).join(' · ')}</span>
+              <input type="checkbox" checked={selected.includes(s.id)} onChange={(e) => setSelected(e.target.checked ? [...selected, s.id] : selected.filter((x) => x !== s.id))} /> {s.name} <span className="muted small">{[s.storeCode, s.postalCode, s.city, s.region, s.country].filter(Boolean).join(' · ')}</span>
             </label>
           ))}
         </div>
       </Field>
       <Field label={tf("Merchandisers ({n} selected)", { n: reps.length })} hint={t("The store visits are shared out among them in turn")}>
+        <select aria-label={t("Zone")} value={zone} onChange={(e) => setZone(e.target.value)}><option value="">{t("All zones")}</option>{distinct(people.map((p) => p.note)).map((z) => <option key={z} value={z}>{z}</option>)}</select>
         <div className="check-list">
-          {people.map((p) => (
+          {people.filter((p) => !zone || p.note === zone).map((p) => (
             <label key={p.id} className="check-row"><input type="checkbox" checked={reps.includes(p.id)} onChange={(e) => setReps(e.target.checked ? [...reps, p.id] : reps.filter((x) => x !== p.id))} /> {p.name} {p.note && <span className="muted small">{p.note}</span>}</label>
           ))}
         </div>

@@ -16,6 +16,11 @@ function toResponse(store: Store): StoreDto {
     storeCode: store.storeCode,
     name: store.name,
     address: store.address ?? null,
+    street: store.street ?? null,
+    houseNumber: store.houseNumber ?? null,
+    suiteNumber: store.suiteNumber ?? null,
+    chainId: store.chainId ?? null,
+    partnerId: store.partnerId ?? null,
     city: store.city ?? null,
     postalCode: store.postalCode ?? null,
     country: store.country ?? null,
@@ -27,12 +32,25 @@ function toResponse(store: Store): StoreDto {
   };
 }
 
+/** V48 structured address; a legacy one-line `address` is kept whole as the street. */
+function addressParts(raw: Record<string, unknown>, partial: boolean): Pick<CreateStoreInput, 'street' | 'houseNumber' | 'suiteNumber'> {
+  const out: Partial<Pick<CreateStoreInput, 'street' | 'houseNumber' | 'suiteNumber'>> = {};
+  const street = raw.street !== undefined ? raw.street : raw.address;
+  if (!partial || street !== undefined) out.street = optionalString('street', street, 200)?.trim() || null;
+  if (!partial || raw.houseNumber !== undefined) out.houseNumber = optionalString('houseNumber', raw.houseNumber, 20)?.trim() || null;
+  if (!partial || raw.suiteNumber !== undefined) out.suiteNumber = optionalString('suiteNumber', raw.suiteNumber, 20)?.trim() || null;
+  return out as Pick<CreateStoreInput, 'street' | 'houseNumber' | 'suiteNumber'>;
+}
+
 function parseCreateStore(body: unknown): CreateStoreInput {
-  const { storeCode, name, address, city, postalCode, country, region, clientId } = asObject(body);
+  const raw = asObject(body);
+  const { storeCode, name, city, postalCode, country, region, clientId } = raw;
   return {
     storeCode: requiredString('storeCode', storeCode, 50),
     name: requiredString('name', name, 200),
-    address: optionalString('address', address, 255),
+    ...addressParts(raw, false),
+    chainId: optionalUuid('chainId', raw.chainId),
+    partnerId: optionalUuid('partnerId', raw.partnerId),
     city: optionalString('city', city, 100),
     postalCode: optionalString('postalCode', postalCode, 20),
     country: optionalString('country', country, 100) ?? 'ES',
@@ -46,7 +64,9 @@ function parseUpdateStore(body: unknown): UpdateStoreInput {
   const out: UpdateStoreInput = {};
   if (raw.storeCode !== undefined) out.storeCode = requiredString('storeCode', raw.storeCode, 50);
   if (raw.name !== undefined) out.name = requiredString('name', raw.name, 200);
-  for (const [key, max] of [['address', 255], ['city', 100], ['postalCode', 20], ['country', 100], ['region', 100]] as const) {
+  Object.assign(out, addressParts(raw, true));
+  for (const key of ['chainId', 'partnerId'] as const) if (raw[key] !== undefined) out[key] = optionalUuid(key, raw[key]);
+  for (const [key, max] of [['city', 100], ['postalCode', 20], ['country', 100], ['region', 100]] as const) {
     if (raw[key] !== undefined) out[key] = optionalString(key, raw[key], max);
   }
   if (raw.clientId !== undefined) out.clientId = optionalUuid('clientId', raw.clientId);

@@ -14,7 +14,11 @@ const PG_UNIQUE_VIOLATION = '23505';
 export interface CreateStoreInput {
   storeCode: string;
   name: string;
-  address: string | null;
+  street: string | null;
+  houseNumber: string | null;
+  suiteNumber: string | null;
+  chainId: string | null;
+  partnerId: string | null;
   city: string | null;
   postalCode: string | null;
   country: string | null;
@@ -46,6 +50,14 @@ export class StoresService {
   }
 
   /** Clients are RLS-protected, so check the link inside a tenant transaction. */
+  /** A store's partner is a third party of category 'partner'. */
+  private async assertPartner(partnerId: string | null | undefined): Promise<void> {
+    if (!partnerId) return;
+    const rows = await this.tx.run((manager) =>
+      manager.query("SELECT 1 FROM clients WHERE tenant_id = $1 AND id = $2 AND entity_category = 'partner'", [this.context.tenantId, partnerId]));
+    if (rows.length === 0) throw new BadRequestException('partnerId must be a third party of category partner');
+  }
+
   private async assertClient(clientId: string | null | undefined): Promise<void> {
     if (!clientId) return;
     const rows: unknown[] = await this.tx.run((manager) =>
@@ -57,6 +69,8 @@ export class StoresService {
   async create(input: CreateStoreInput, identity: AuthenticatedUser): Promise<Store> {
     const actor = await this.userService.resolveActor(identity);
     await this.assertClient(input.clientId);
+    await this.assertClient(input.chainId);
+    await this.assertPartner(input.partnerId);
     let store: Store;
     try {
       store = await this.stores.save(this.stores.create(input));
@@ -70,7 +84,7 @@ export class StoresService {
       storeId: store.id,
       storeCode: store.storeCode,
     });
-    return store;
+    return (await this.stores.findOneBy({ id: store.id })) ?? store;
   }
 
   async update(id: string, changes: UpdateStoreInput, identity: AuthenticatedUser): Promise<Store> {
@@ -80,6 +94,8 @@ export class StoresService {
       throw new NotFoundException('Store not found');
     }
     await this.assertClient(changes.clientId);
+    await this.assertClient(changes.chainId);
+    await this.assertPartner(changes.partnerId);
     Object.assign(current, changes);
     try {
       await this.stores.save(current);

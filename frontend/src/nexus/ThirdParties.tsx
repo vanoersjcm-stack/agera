@@ -43,6 +43,7 @@ export const ENTITY_CATEGORY: Record<EntityCategory, string> = live(() => ({
   car_rental: tr("Car rental"),
   apparel_merchandiser: tr("Apparel merchandiser"),
   catering: tr("Catering"),
+  partner: tr("Partner (patron)"),
 }));
 
 export const ORGANIZATION_TYPE: Record<OrganizationType, string> = live(() => ({

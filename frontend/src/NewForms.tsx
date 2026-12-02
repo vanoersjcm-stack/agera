@@ -1,3 +1,4 @@
+import { AddressFields, addressBody, addressValue } from './address';
 import { formatNumber } from './format';
 import { formatDate } from './labels';
 import { NewPriceListForm, NewTemplateForm } from './nexus/Commercial';
@@ -10,7 +11,7 @@ import { NewExceptionForm } from './symphony/Workflow';
 import { NewAuditRoundForm, NewCampaignRoundForm, NewFieldOrderForm, NewPlanogramForm, NewProductForm } from './retailpower/Field';
 import { type FormEvent, useEffect, useState } from 'react';
 import { api, type Agreement, type BillableSources, type CompanySize, type GenerateInvoiceInput, type CreatedApiKey, type EntityCategory, type OrganizationType, type Product, type Store, type WorkOrder } from './api';
-import { activeClients, clientName, invalidateDirectory, useClients, useUsers } from './directory';
+import { activeClients, chainRelations, partnerRelations, clientName, invalidateDirectory, useClients, useUsers } from './directory';
 import { navigate } from './router';
 import type { NewDefaults, NewKind } from './shell';
 import { Drawer, ErrorText, Field, FormActions, useAction } from './ui';
@@ -187,8 +188,10 @@ function StoreVisitForm({ defaults, onDone, onCancel }: FormProps) {
 }
 
 function StoreForm({ onDone, onCancel }: FormProps) {
-  const [form, setForm] = useState({ storeCode: '', name: '', address: '', postalCode: '', city: '', country: 'Netherlands', region: '', clientId: '' });
-  const storeClients = activeClients(useClients());
+  const [form, setForm] = useState({ storeCode: '', name: '', region: '', clientId: '', chainId: '', partnerId: '' });
+  const [addr, setAddr] = useState(addressValue({}, 'Netherlands'));
+  const allRelations = useClients();
+  const storeClients = activeClients(allRelations);
   const set = (key: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [key]: e.target.value });
   const { busy, error, submit } = useSubmit(onDone);
   return (
@@ -198,12 +201,11 @@ function StoreForm({ onDone, onCancel }: FormProps) {
           const s = await api.createStore({
             storeCode: form.storeCode.trim(),
             name: form.name.trim(),
-            address: form.address.trim() || undefined,
-            postalCode: form.postalCode.trim() || undefined,
-            city: form.city.trim() || undefined,
-            country: form.country.trim() || undefined,
+            ...addressBody(addr),
             region: form.region.trim() || undefined,
             clientId: form.clientId || null,
+            chainId: form.chainId || null,
+            partnerId: form.partnerId || null,
           });
           return { route: `/retailpower/stores/${s.id}`, message: `Store “${s.name}” added` };
         })
@@ -215,20 +217,7 @@ function StoreForm({ onDone, onCancel }: FormProps) {
       <Field label={tr("Store code")} hint={tr("Your own unique code for this store")}>
         <input required maxLength={50} value={form.storeCode} onChange={set('storeCode')} placeholder={tr("e.g. MM-UTR-01")} />
       </Field>
-      <Field label={tr("Street and number")}>
-        <input maxLength={255} value={form.address} onChange={set('address')} />
-      </Field>
-      <div className="field-row">
-        <Field label={tr("Postal code")}>
-          <input maxLength={20} value={form.postalCode} onChange={set('postalCode')} />
-        </Field>
-        <Field label={tr("City")}>
-          <input maxLength={100} value={form.city} onChange={set('city')} />
-        </Field>
-      </div>
-      <Field label={tr("Country")}>
-        <input maxLength={100} value={form.country} onChange={set('country')} />
-      </Field>
+      <AddressFields value={addr} onChange={setAddr} />
       <Field label={tr("Region")} hint={tr("Used to select stores for campaign rounds")}>
         <input maxLength={100} value={form.region} onChange={set('region')} placeholder={tr("e.g. Randstad")} />
       </Field>
@@ -236,6 +225,18 @@ function StoreForm({ onDone, onCancel }: FormProps) {
         <select value={form.clientId} onChange={set('clientId')}>
           <option value="">{tr("No client")}</option>
           {storeClients.map((c) => <option key={c.clientId} value={c.clientId}>{c.name}</option>)}
+        </select>
+      </Field>
+      <Field label={tr("Chain")} hint={tr("Optional: the retailer this store belongs to; leave empty if it is the client itself")}>
+        <select value={form.chainId} onChange={(e) => { const chainId = e.target.value; const def = allRelations.find((c) => c.clientId === chainId)?.defaultPartnerId; setForm({ ...form, chainId, partnerId: form.partnerId || def || '' }); }}>
+          <option value="">{tr("No chain (same as client)")}</option>
+          {chainRelations(allRelations).map((c) => <option key={c.clientId} value={c.clientId}>{c.name}</option>)}
+        </select>
+      </Field>
+      <Field label={tr("Partner")} hint={tr("Optional: third party of category Partner that co-sponsors this store")}>
+        <select value={form.partnerId} onChange={(e) => setForm({ ...form, partnerId: e.target.value })}>
+          <option value="">{tr("No partner")}</option>
+          {partnerRelations(allRelations).map((c) => <option key={c.clientId} value={c.clientId}>{c.name}</option>)}
         </select>
       </Field>
       <ErrorText error={error} />
@@ -422,8 +423,7 @@ function ClientForm({ defaults, onDone, onCancel }: FormProps) {
   const [email, setEmail] = useState('');
   const [legalName, setLegalName] = useState('');
   const [vatNumber, setVatNumber] = useState('');
-  const [city, setCity] = useState('');
-  const [country, setCountry] = useState('Netherlands');
+  const [addr, setAddr] = useState(addressValue({}, 'Netherlands'));
   const { busy, error, submit } = useSubmit(onDone);
   const opt = (v: string) => v.trim() || null;
   return (
@@ -431,7 +431,7 @@ function ClientForm({ defaults, onDone, onCancel }: FormProps) {
       onSubmit={(e) =>
         submit(e, async () => {
           const c = await api.createClient({
-            name: name.trim(), legalName: opt(legalName), vatNumber: opt(vatNumber), city: opt(city), country: opt(country), phone: opt(phone), email: opt(email),
+            name: name.trim(), legalName: opt(legalName), vatNumber: opt(vatNumber), ...addressBody(addr), phone: opt(phone), email: opt(email),
             entityCategory: entityCategory || undefined, ...(entityCategory === 'custom' ? { customCategory: customCategory.trim() } : {}), organizationType: organizationType || null, companySize: organizationType === 'commercial_enterprise' ? companySize || null : null,
           });
           return { route: `/nexus/clients/${c.id}`, message: tf("“{name}” created", { name: c.name }) };
@@ -479,12 +479,7 @@ function ClientForm({ defaults, onDone, onCancel }: FormProps) {
       <Field label={tr("VAT number")} hint={tr("Optional")}>
         <input maxLength={50} value={vatNumber} onChange={(e) => setVatNumber(e.target.value)} placeholder={tr("e.g. NL123456789B01")} />
       </Field>
-      <Field label={tr("City")}>
-        <input maxLength={100} value={city} onChange={(e) => setCity(e.target.value)} />
-      </Field>
-      <Field label={tr("Country")}>
-        <input maxLength={100} value={country} onChange={(e) => setCountry(e.target.value)} />
-      </Field>
+      <AddressFields value={addr} onChange={setAddr} />
       <p className="muted">{tr("After creating the client you can add contacts, agreements and client rooms from its record.")}</p>
       <ErrorText error={error} />
       <FormActions busy={busy} submitLabel={entityCategory === 'client' ? tr("Create client") : tr("Create")} onCancel={onCancel} />

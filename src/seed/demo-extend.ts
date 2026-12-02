@@ -51,6 +51,7 @@ const THIRD: [category: string, names: string[]][] = [
   ['hospital', ['Ziekenhuis Midden (demo)', 'Universitair Medisch Centrum Noord (demo)', 'Sint Anna Ziekenhuis (demo)', 'Rijnstate Locatie West (demo)', 'Isala Klinieken (demo)', 'Maxima Medisch Centrum (demo)']],
   ['emergency_112_191', ['Ambulancezorg Amsterdam (demo)', 'Ambulancezorg Rotterdam (demo)', 'Ambulance Utrecht (demo)', 'Ambulancezorg Brabant (demo)', 'Ambulance Groningen (demo)', 'Ambulance Gelderland (demo)']],
   ['fire_department', ['Brandweer Amsterdam-Amstelland (demo)', 'Brandweer Rotterdam-Rijnmond (demo)', 'Brandweer Utrecht (demo)']],
+  ['partner', ['Brand Activation Partners (demo)', 'Retail Co-Promotion Fund (demo)', 'Benelux Shelf Sponsors (demo)']],
   ['police', ['Politie Eenheid Midden-Nederland (demo)', 'Politie Eenheid Rotterdam (demo)', 'Politie Eenheid Oost-Brabant (demo)']],
 ];
 const OTHER = ['accountant', 'notary', 'lawyer', 'consultant', 'car_rental', 'catering', 'cleaning_supplier', 'packaging_supplier', 'taxi_company', 'telecom_domain_provider', 'office_supplier', 'apparel_supplier', 'landlord'];
@@ -101,7 +102,7 @@ async function main(): Promise<void> {
     for (const [i, c] of clients.entries()) {
       const cities = c.country === 'NL' ? NL_CITIES : EU.find((e) => e[0] === c.country)![3];
       await insert('clients', {
-        id: c.cid, tenant_id: t, name: c.name, legal_name: c.name, city: cities[i % cities.length], country: c.country, address: `${STREETS[i % STREETS.length]} ${10 + i}, ${cities[i % cities.length]}`,
+        id: c.cid, tenant_id: t, name: c.name, legal_name: c.name, city: cities[i % cities.length], country: c.country, street: STREETS[i % STREETS.length], house_number: String(10 + i),
         status: 'active', entity_category: 'client', payment_terms: '30 days', credit_limit: 25000, credit_status: 'approved', sector: 'Retail', created_by: admin?.id ?? null,
       });
       await insert('contacts', { id: id(`contact:client:${i}`), tenant_id: t, client_id: c.cid, first_name: people[i % people.length].first, last_name: people[(i + 11) % people.length].last, email: `inkoop@${c.name.toLowerCase().replace(/[^a-z]/g, '')}.example`, role_title: 'Head of purchasing', is_primary: true });
@@ -111,13 +112,13 @@ async function main(): Promise<void> {
     for (let i = 0; i < 80; i++) {
       const c = nlClients[i % nlClients.length];
       const city = NL_CITIES[i % NL_CITIES.length];
-      await insert('stores', { id: id(`store:nl:${i}`), tenant_id: t, store_code: `NLX-${String(i + 1).padStart(3, '0')}`, name: `${c.name} ${city} ${Math.floor(i / NL_CITIES.length) + 1}`, address: `${STREETS[i % STREETS.length]} ${i + 1}`, city, country: 'NL', status: 'active', client_id: c.cid, region: ['Noord', 'Oost', 'Zuid', 'West', 'Midden'][i % 5] });
+      await insert('stores', { id: id(`store:nl:${i}`), tenant_id: t, store_code: `NLX-${String(i + 1).padStart(3, '0')}`, name: `${c.name} ${city} ${Math.floor(i / NL_CITIES.length) + 1}`, street: STREETS[i % STREETS.length], house_number: String(i + 1), city, country: 'NL', status: 'active', client_id: c.cid, region: ['Noord', 'Oost', 'Zuid', 'West', 'Midden'][i % 5] });
     }
     for (let i = 0; i < 80; i++) {
       const c = euClients[i % euClients.length];
       const cities = EU.find((e) => e[0] === c.country)![3];
       const city = cities[i % cities.length];
-      await insert('stores', { id: id(`store:eu:${i}`), tenant_id: t, store_code: `${c.country}X-${String(i + 1).padStart(3, '0')}`, name: `${c.name} ${city}`, address: `${STREETS[i % STREETS.length]} ${i + 1}`, city, country: c.country, status: 'active', client_id: c.cid, region: c.country });
+      await insert('stores', { id: id(`store:eu:${i}`), tenant_id: t, store_code: `${c.country}X-${String(i + 1).padStart(3, '0')}`, name: `${c.name} ${city}`, street: STREETS[i % STREETS.length], house_number: String(i + 1), city, country: c.country, status: 'active', client_id: c.cid, region: c.country });
     }
 
     let contactNo = 0;
@@ -132,6 +133,11 @@ async function main(): Promise<void> {
     };
     for (const [category, names] of THIRD) for (const name of names) await third(category, name, 1);
     for (let i = 0; i < 25; i++) await third(OTHER[i % OTHER.length], `${OTHER_NAME[OTHER[i % OTHER.length]]} ${NL_CITIES[i % NL_CITIES.length]} (demo)`, 2);
+    // V48: a few demo stores get a partner, so Client › Partner › Chain › Store shows in RetailPower.
+    const partners = THIRD.find(([c]) => c === 'partner')![1].map((n) => id(`third:${n}`));
+    for (let i = 0; i < 80; i += 10) {
+      await db.query('UPDATE stores SET partner_id = $1 WHERE tenant_id = $2 AND id = $3 AND partner_id IS NULL', [partners[(i / 10) % partners.length], t, id(`store:nl:${i}`)]);
+    }
     await db.query('COMMIT');
     console.log(`demo-extend: ${added} rows added to Agera Demo (0 means everything was already there)`);
   } catch (error) {

@@ -234,6 +234,8 @@ textarea { resize: vertical; }
 .pager { display: flex; align-items: center; gap: 0.75rem; margin-top: 1rem; }
 .org-switch { cursor: pointer; border: none; font: inherit; }
 .readonly-banner { border-inline-start: 4px solid #d97706; background: var(--tint-amber); }
+/* View-only suites (HQ admin outside Symphony, account manager outside Nexus): no create, edit or delete buttons. */
+.readonly-suite .view-actions button, .readonly-suite .empty-state button.primary, .readonly-suite button.danger { display: none; }
 
 /* ===== Executive design system (Agera simulation): slate base, suite accents ===== */
 :root { font-family: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif; color: var(--text); background: var(--surface-3); --topbar: #0f172a; --border: #e2e8f0; --muted: #64748b; --accent-light: #818cf8; }

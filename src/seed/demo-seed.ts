@@ -255,7 +255,7 @@ async function generate(db: pg.Client, spec: TenantSpec, logins: Login[], keyclo
     clients.push(c);
     await w.insert('clients', {
       id: cid, tenant_id: t, name, legal_name: `${name} B.V.`, vat_number: `NL${String(800000000 + r.int(0, 99999999))}B01`, kvk_number: String(r.int(10000000, 99999999)),
-      city: city[0], country: 'NL', address: `${r.pick(STREETS)} ${r.int(1, 220)}, ${city[1]} ${String.fromCharCode(65 + r.int(0, 25))}${String.fromCharCode(65 + r.int(0, 25))} ${city[0]}`,
+      city: city[0], country: 'NL', street: r.pick(STREETS), house_number: String(r.int(1, 220)), postal_code: `${city[1]} ${String.fromCharCode(65 + r.int(0, 25))}${String.fromCharCode(65 + r.int(0, 25))}`,
       sector: SECTORS[kind], payment_terms: r.pick(['14 days', '30 days', '30 days', '45 days', '60 days']), credit_limit: r.pick([25000, 50000, 100000, 250000, 500000]),
       credit_status: credit, erp_id: r.chance(0.6) ? `ERP-${10000 + i}` : null, account_manager_id: c.am, status, created_at: daysAgo(r.int(200, 700)),
       organization_type: 'commercial_enterprise', company_size: (['SME', 'Mid-Market', 'Large', 'Enterprise'] as const)[i % 4],
@@ -370,7 +370,7 @@ async function generate(db: pg.Client, spec: TenantSpec, logins: Login[], keyclo
       const sid = id(`store:${storeNo}`);
       stores.push({ id: sid, name: `${c.name} ${city[0]}${k > 0 && r.chance(0.4) ? ` ${r.pick(['Centrum', 'Noord', 'Zuid', 'West', 'Oost'])}` : ''}`, zone: city[2], clientId: c.id });
       await w.insert('stores', {
-        id: sid, tenant_id: t, store_code: `${c.slug.slice(0, 3).toUpperCase()}${String(clients.indexOf(c)).padStart(2, '0')}-${String(101 + k)}`, name: stores[stores.length - 1].name, address: `${r.pick(STREETS)} ${r.int(1, 180)}`,
+        id: sid, tenant_id: t, store_code: `${c.slug.slice(0, 3).toUpperCase()}${String(clients.indexOf(c)).padStart(2, '0')}-${String(101 + k)}`, name: stores[stores.length - 1].name, street: r.pick(STREETS), house_number: String(r.int(1, 180)),
         city: city[0], postal_code: `${city[1]} ${String.fromCharCode(65 + r.int(0, 25))}${String.fromCharCode(65 + r.int(0, 25))}`, country: 'NL', status: storeNo % 31 === 30 ? 'closed' : 'active', client_id: c.id,
         latitude: (CITY_COORDS[city[0]]?.[0] ?? 52.09) + ((storeNo * 37) % 41 - 20) / 1000, longitude: (CITY_COORDS[city[0]]?.[1] ?? 5.12) + ((storeNo * 53) % 41 - 20) / 1000,
       });

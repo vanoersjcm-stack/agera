@@ -7,14 +7,16 @@ import { IdmsBadge, IdmsControl } from '../Idms';
 import { EmptyState, ViewFrame } from '../Layout';
 import { navigate, type Route, withParams } from '../router';
 import { useShell } from '../shell';
+import { type ClientRef, useClients } from '../directory';
 import { DetailList, ErrorText, Field, FilterChips, includesText, Loading, SearchInput, StatusBadge, useAction, useLoad } from '../ui';
 import { t as tr, locale, live } from '../i18n';
 
 const SUITE_CRUMB = live(() => ({ label: tr("Nexus"), href: '#/nexus' }));
 const LIST_CRUMB = live(() => ({ label: tr("Financial plans"), href: '#/nexus/financial-plans' }));
 
-function planClient(metadata: Record<string, unknown>): string {
-  return typeof metadata.companyName === 'string' ? metadata.companyName : '—';
+function planClient(metadata: Record<string, unknown>, clients: ClientRef[]): string {
+  if (typeof metadata.companyName === 'string') return metadata.companyName;
+  return clients.find((c) => c.clientId === metadata.clientId)?.name ?? '—';
 }
 
 export function FinancialPlansView({ route }: { route: Route }) {
@@ -24,7 +26,8 @@ export function FinancialPlansView({ route }: { route: Route }) {
   const { data, error } = useLoad(() => api.models());
   const items = data ?? [];
   const count = (s: PlanStatus) => items.filter((m) => m.status === s).length;
-  const filtered = items.filter((m) => (status === 'all' || m.status === status) && includesText([m.modelName, planClient(m.metadata)], q));
+  const clients = useClients();
+  const filtered = items.filter((m) => (status === 'all' || m.status === status) && includesText([m.modelName, planClient(m.metadata, clients)], q));
   return (
     <ViewFrame title={tr("Financial plans")} crumbs={[SUITE_CRUMB, { label: tr("Financial plans") }]} actions={<button className="primary" onClick={() => openNew('financial_plan')}>{tr("+ New financial plan")}</button>}>
       <div className="list-toolbar">
@@ -62,7 +65,7 @@ export function FinancialPlansView({ route }: { route: Route }) {
             {filtered.map((m) => (
               <tr key={m.id} onClick={() => navigate(`/nexus/financial-plans/${m.id}`)}>
                 <td><a href={`#/nexus/financial-plans/${m.id}`}>{m.modelName}</a></td>
-                <td>{planClient(m.metadata)}</td>
+                <td>{planClient(m.metadata, clients)}</td>
                 <td>{m.fiscalYear}</td>
                 <td><StatusBadge status={m.status} label={PLAN_STATUS[m.status]} /></td>
                 <td><IdmsBadge status={m.idmsStatus} /></td>
@@ -213,6 +216,7 @@ function ActualCell({ line, editable, onSaved }: { line: LineItem; editable: boo
 }
 
 export function PlanDossier({ id }: { id: string }) {
+  const clients = useClients();
   const { notify } = useShell();
   const plan = useLoad(() => api.model(id), [id]);
   const lines = useLoad(() => api.lineItems(id), [id]);
@@ -265,7 +269,7 @@ export function PlanDossier({ id }: { id: string }) {
       </ol>
       <ErrorText error={action.error} />
       <ApprovalPanel entityType="financial_plan" entityId={id} canRequest={m.status === 'draft'} onChanged={plan.reload} />
-      <DetailList items={[['Client', planClient(m.metadata)], ['Fiscal year', String(m.fiscalYear)], ['Created', formatDate(m.createdAt)]]} />
+      <DetailList items={[['Client', planClient(m.metadata, clients)], ['Fiscal year', String(m.fiscalYear)], ['Created', formatDate(m.createdAt)]]} />
       <p className="muted">Only approved plans count in Profit &amp; loss and Alerts.</p>
       <div className="section-head">
         <h2 className="section-title">{tr("Plan lines (")}{lines.data?.length ?? '…'})</h2>

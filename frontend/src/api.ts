@@ -364,12 +364,17 @@ export interface Store {
   storeCode: string;
   name: string;
   address: string | null;
+  street: string | null;
+  houseNumber: string | null;
+  suiteNumber: string | null;
   city: string | null;
   postalCode: string | null;
   country: string | null;
   region: string | null;
   status: StoreStatus;
   clientId: string | null;
+  chainId: string | null;
+  partnerId: string | null;
   createdAt: string;
 }
 
@@ -504,6 +509,7 @@ export type CreditStatus = 'approved' | 'review_required' | 'locked';
 
 export type EntityCategory =
   | 'custom'
+  | 'partner'
   | 'client' | 'vendor_client' | 'vendor_non_client' | 'vendor_prospect' | 'accountant' | 'notary' | 'lawyer' | 'consultant'
   | 'shareholder' | 'bank' | 'insurer' | 'agent' | 'distributor' | 'landlord' | 'tenant' | 'office_outfitter' | 'sister_company'
   | 'subsidiary' | 'office_supplier' | 'apparel_supplier' | 'apparel_printer' | 'taxi_company' | 'telecom_domain_provider' | 'private'
@@ -523,6 +529,11 @@ export interface Client {
   kvkNumber: string | null;
   sector: string | null;
   address: string | null;
+  street: string | null;
+  houseNumber: string | null;
+  suiteNumber: string | null;
+  postalCode: string | null;
+  defaultPartnerId: string | null;
   paymentTerms: string;
   creditLimit: string;
   creditStatus: CreditStatus;
@@ -562,6 +573,7 @@ export interface Contact {
 }
 
 export type ClientInput = Pick<Client, 'name' | 'legalName' | 'vatNumber' | 'city' | 'country'> &
+  Partial<Pick<Client, 'street' | 'houseNumber' | 'suiteNumber' | 'postalCode' | 'defaultPartnerId'>> &
   Partial<Pick<Client, 'kvkNumber' | 'sector' | 'address' | 'paymentTerms' | 'creditLimit' | 'creditStatus' | 'erpId' | 'accountManagerId' | 'entityCategory' | 'customCategory' | 'organizationType' | 'companySize' | 'phone' | 'email'>>;
 export type ContactInput = Omit<Contact, 'id' | 'clientId'>;
 
@@ -977,7 +989,7 @@ export const api = {
   setUserStatus: (id: string, isActive: boolean) => request<UserAccount>('PATCH', `/users/${id}/status`, { isActive }),
   updateWorkOrder: (id: string, body: { title?: string; description?: string | null; priority?: WorkOrderPriority }) =>
     request<WorkOrder>('PATCH', `/work-orders/${id}`, body),
-  updateStore: (id: string, body: Partial<Pick<Store, 'storeCode' | 'name' | 'address' | 'city' | 'postalCode' | 'country' | 'region' | 'status' | 'clientId'>>) =>
+  updateStore: (id: string, body: Partial<Pick<Store, 'storeCode' | 'name' | 'street' | 'houseNumber' | 'suiteNumber' | 'city' | 'postalCode' | 'country' | 'region' | 'status' | 'clientId' | 'chainId' | 'partnerId'>>) =>
     request<Store>('PATCH', `/stores/${id}`, body),
   updateVisit: (id: string, body: { visitDate?: string; notes?: string | null; fieldRepId?: string }) =>
     request<Visit>('PATCH', `/visits/${id}`, body),
@@ -989,7 +1001,7 @@ export const api = {
     request<WorkOrder>('PATCH', `/work-orders/${id}/assign`, { assignedUserId }),
   setWorkOrderStatus: (id: string, status: WorkOrderStatus) => request<WorkOrder>('PATCH', `/work-orders/${id}/status`, { status }),
   stores: () => request<Page<Store>>('GET', '/stores?limit=100'),
-  createStore: (body: { storeCode: string; name: string; address?: string; city?: string; postalCode?: string; country?: string; region?: string; clientId?: string | null }) =>
+  createStore: (body: { storeCode: string; name: string; region?: string } & Partial<Pick<Store, 'street' | 'houseNumber' | 'suiteNumber' | 'city' | 'postalCode' | 'country' | 'clientId' | 'chainId' | 'partnerId'>>) =>
     request<Store>('POST', '/stores', body),
   visits: (storeId?: string, clientId?: string) => request<Page<Visit>>('GET', `/visits${query({ limit: 100, storeId, clientId })}`),
   visitSummary: (id: string) => request<VisitSummary>('GET', `/visits/${id}/summary`),

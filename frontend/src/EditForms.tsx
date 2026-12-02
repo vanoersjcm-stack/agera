@@ -2,7 +2,8 @@ import { type FormEvent, useState } from 'react';
 import { api, type Agreement, type Store, type StoreStatus, type Visit, type WorkOrder, type WorkOrderPriority } from './api';
 import { useUsers } from './directory';
 import { STORE_STATUS, WORK_ORDER_PRIORITY } from './labels';
-import { activeClients, useClients } from './directory';
+import { activeClients, chainRelations, partnerRelations, useClients } from './directory';
+import { AddressFields, addressBody, addressValue } from './address';
 import { Drawer, ErrorText, Field, FormActions, useAction } from './ui';
 import { t } from './i18n';
 
@@ -25,14 +26,13 @@ export function EditStoreDrawer({ record, onClose, onSaved }: EditProps<Store>) 
   const [form, setForm] = useState({
     storeCode: record.storeCode,
     name: record.name,
-    address: record.address ?? '',
-    postalCode: record.postalCode ?? '',
-    city: record.city ?? '',
-    country: record.country ?? '',
     region: record.region ?? '',
     status: record.status,
     clientId: record.clientId ?? '',
+    chainId: record.chainId ?? '',
+    partnerId: record.partnerId ?? '',
   });
+  const [addr, setAddr] = useState(addressValue(record));
   const storeClients = useClients();
   const { busy, error, run } = useAction();
   const set = (k: keyof typeof form) => (e: Change) => setForm({ ...form, [k]: e.target.value });
@@ -42,13 +42,12 @@ export function EditStoreDrawer({ record, onClose, onSaved }: EditProps<Store>) 
       api.updateStore(record.id, {
         storeCode: form.storeCode.trim(),
         name: form.name.trim(),
-        address: opt(form.address),
-        postalCode: opt(form.postalCode),
-        city: opt(form.city),
-        country: opt(form.country),
+        ...addressBody(addr),
         region: opt(form.region),
         status: form.status,
         clientId: form.clientId || null,
+        chainId: form.chainId || null,
+        partnerId: form.partnerId || null,
       }),
     ).then((r) => r && onSaved(r));
   };
@@ -57,15 +56,24 @@ export function EditStoreDrawer({ record, onClose, onSaved }: EditProps<Store>) 
       <form onSubmit={submit}>
         <Field label={t("Store name")}><input required maxLength={200} value={form.name} onChange={set('name')} autoFocus /></Field>
         <Field label={t("Store code")} hint={t("Must be unique")}><input required maxLength={50} value={form.storeCode} onChange={set('storeCode')} /></Field>
-        <Field label={t("Street and number")}><input maxLength={255} value={form.address} onChange={set('address')} /></Field>
-        <Field label={t("Postal code")}><input maxLength={20} value={form.postalCode} onChange={set('postalCode')} /></Field>
-        <Field label={t("City")}><input maxLength={100} value={form.city} onChange={set('city')} /></Field>
-        <Field label={t("Country")}><input maxLength={100} value={form.country} onChange={set('country')} /></Field>
+        <AddressFields value={addr} onChange={setAddr} />
         <Field label={t("Region")} hint={t("Used to select stores for campaign rounds")}><input maxLength={100} value={form.region} onChange={set('region')} /></Field>
         <Field label={t("Client")} hint={t("The brand or client whose products this store carries")}>
           <select value={form.clientId} onChange={set('clientId')}>
             <option value="">{t("No client")}</option>
             {activeClients(storeClients).concat(storeClients.filter((c) => c.clientId === record.clientId && !activeClients(storeClients).includes(c))).map((c) => <option key={c.clientId} value={c.clientId}>{c.name}</option>)}
+          </select>
+        </Field>
+        <Field label={t("Chain")} hint={t("Optional: the retailer this store belongs to; leave empty if it is the client itself")}>
+          <select value={form.chainId} onChange={(e) => { const chainId = e.target.value; const def = storeClients.find((c) => c.clientId === chainId)?.defaultPartnerId; setForm({ ...form, chainId, partnerId: form.partnerId || def || '' }); }}>
+            <option value="">{t("No chain (same as client)")}</option>
+            {chainRelations(storeClients).concat(storeClients.filter((c) => c.clientId === record.chainId && c.status !== 'active')).map((c) => <option key={c.clientId} value={c.clientId}>{c.name}</option>)}
+          </select>
+        </Field>
+        <Field label={t("Partner")} hint={t("Optional: third party of category Partner that co-sponsors this store")}>
+          <select value={form.partnerId} onChange={(e) => setForm({ ...form, partnerId: e.target.value })}>
+            <option value="">{t("No partner")}</option>
+            {partnerRelations(storeClients).concat(storeClients.filter((c) => c.clientId === record.partnerId && c.status !== 'active')).map((c) => <option key={c.clientId} value={c.clientId}>{c.name}</option>)}
           </select>
         </Field>
         <Field label={t("Status")}>

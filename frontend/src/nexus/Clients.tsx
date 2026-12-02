@@ -1,3 +1,5 @@
+import { AddressFields, addressBody, addressText, addressValue } from '../address';
+import { partnerRelations, useClients as useRelations } from '../directory';
 import { ContactNameFields, contactNameBody, contactNameForm } from './ContactName';
 import { ClientOfficeDocuments } from '../office';
 import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
@@ -106,11 +108,9 @@ function EditClientDrawer({ client, onClose, onSaved }: { client: Client; onClos
     name: client.name,
     legalName: client.legalName ?? '',
     vatNumber: client.vatNumber ?? '',
-    city: client.city ?? '',
-    country: client.country ?? '',
     kvkNumber: client.kvkNumber ?? '',
     sector: client.sector ?? '',
-    address: client.address ?? '',
+    defaultPartnerId: client.defaultPartnerId ?? '',
     erpId: client.erpId ?? '',
     paymentTerms: client.paymentTerms,
     creditLimit: client.creditLimit,
@@ -123,6 +123,8 @@ function EditClientDrawer({ client, onClose, onSaved }: { client: Client; onClos
     email: client.email ?? '',
   });
   const users = useUsers();
+  const relations = useRelations();
+  const [addr, setAddr] = useState(addressValue(client));
   const { busy, error, run } = useAction();
   const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [k]: e.target.value });
   const submit = (e: FormEvent) => {
@@ -133,11 +135,10 @@ function EditClientDrawer({ client, onClose, onSaved }: { client: Client; onClos
         name: form.name.trim(),
         legalName: opt(form.legalName),
         vatNumber: opt(form.vatNumber),
-        city: opt(form.city),
-        country: opt(form.country),
+        ...addressBody(addr),
         kvkNumber: opt(form.kvkNumber),
         sector: opt(form.sector),
-        address: opt(form.address),
+        defaultPartnerId: form.entityCategory === 'partner' ? null : form.defaultPartnerId || null,
         erpId: opt(form.erpId),
         paymentTerms: form.paymentTerms.trim() || 'Net 30 days',
         creditLimit: form.creditLimit || '0',
@@ -178,9 +179,15 @@ function EditClientDrawer({ client, onClose, onSaved }: { client: Client; onClos
         <Field label={tr("Email")}><input type="email" maxLength={255} value={form.email} onChange={set('email')} /></Field>
         <Field label={tr("Legal name")}><input maxLength={200} value={form.legalName} onChange={set('legalName')} /></Field>
         <Field label={tr("VAT number")}><input maxLength={50} value={form.vatNumber} onChange={set('vatNumber')} /></Field>
-        <Field label={tr("City")}><input maxLength={100} value={form.city} onChange={set('city')} /></Field>
-        <Field label={tr("Country")}><input maxLength={100} value={form.country} onChange={set('country')} /></Field>
-        <Field label={tr("Street and number")}><input maxLength={255} value={form.address} onChange={set('address')} /></Field>
+        <AddressFields value={addr} onChange={setAddr} />
+        {form.entityCategory !== 'partner' && (
+          <Field label={tr("Default partner")} hint={tr("Optional: proposed as partner for new stores of this chain in RetailPower")}>
+            <select value={form.defaultPartnerId} onChange={set('defaultPartnerId')}>
+              <option value="">{tr("No partner")}</option>
+              {partnerRelations(relations).map((c) => <option key={c.clientId} value={c.clientId}>{c.name}</option>)}
+            </select>
+          </Field>
+        )}
         <Field label={tr("Chamber of Commerce (KvK) number")}><input maxLength={20} value={form.kvkNumber} onChange={set('kvkNumber')} /></Field>
         <Field label={tr("Sector")}>
           <select value={SECTORS.includes(form.sector) || !form.sector ? form.sector : '__other'} onChange={(e) => setForm((f) => ({ ...f, sector: e.target.value === '__other' ? ' ' : e.target.value }))}>
@@ -403,7 +410,7 @@ export function ClientDossier({ id, route }: { id: string; route: Route }) {
               ['Phone', <PhoneLink phone={client.phone} />],
               ['Email', client.email ? <a href={`mailto:${client.email}`}>{client.email}</a> : '—'],
               ['Sector', client.sector ?? '—'],
-              ['Address', [client.address, client.city, client.country].filter(Boolean).join(', ') || '—'],
+              ['Address', addressText(client)],
               [isClientCategory(client.entityCategory) ? 'Client since' : 'Added on', formatDate(client.createdAt)],
             ]}
           />
