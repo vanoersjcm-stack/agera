@@ -1000,7 +1000,13 @@ export const api = {
   assignWorkOrder: (id: string, assignedUserId: string | null) =>
     request<WorkOrder>('PATCH', `/work-orders/${id}/assign`, { assignedUserId }),
   setWorkOrderStatus: (id: string, status: WorkOrderStatus) => request<WorkOrder>('PATCH', `/work-orders/${id}/status`, { status }),
-  stores: () => request<Page<Store>>('GET', '/stores?limit=100'),
+  /** All stores, page by page (the API serves at most 100 per page), so filters see every store. */
+  stores: async () => {
+    const first = await request<Page<Store>>('GET', '/stores?limit=100&page=1');
+    const items = [...first.items];
+    for (let page = 2; items.length < first.total && page <= 100; page++) items.push(...(await request<Page<Store>>('GET', `/stores?limit=100&page=${page}`)).items);
+    return { ...first, items };
+  },
   createStore: (body: { storeCode: string; name: string; region?: string } & Partial<Pick<Store, 'street' | 'houseNumber' | 'suiteNumber' | 'city' | 'postalCode' | 'country' | 'clientId' | 'chainId' | 'partnerId'>>) =>
     request<Store>('POST', '/stores', body),
   visits: (storeId?: string, clientId?: string) => request<Page<Visit>>('GET', `/visits${query({ limit: 100, storeId, clientId })}`),

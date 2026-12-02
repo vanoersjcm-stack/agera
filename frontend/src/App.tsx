@@ -640,7 +640,7 @@ export function App() {
           <TopbarTools user={user} />
           {!external && <SearchPalette user={user} tier={tier} />}
           {!external && <OfflinePill />}
-          {!external && <CreditPill user={user} />}
+          {!external && (user.jobRole === null || user.jobRole === 'PLATFORM_ADMIN' || user.jobRole === 'HQ_ADMIN') && <CreditPill user={user} />}
           {!external && <NotificationBell />}
           {!external && <GoldenThreadTour />}
           <UserMenu user={user} tenant={tenant} tier={tier} tipsOn={assistant.enabled} onToggleTips={assistant.toggle} />

@@ -6,6 +6,7 @@ import { EmptyState, ViewFrame } from '../Layout';
 import { navigate, type Route, withParams } from '../router';
 import { editionName } from '../suites';
 import { useShell } from '../shell';
+import { userContext } from '../context';
 import { DetailList, ErrorText, Loading, useAction, useLoad } from '../ui';
 import { locale, numberLocale, t as tr, tf, live } from '../i18n';
 
@@ -23,20 +24,23 @@ function Tile({ href, value, label, tone }: { href: string; value: string; label
 export function SymphonyOverview() {
   const workOrders = useLoad(() => api.workOrders());
   const visits = useLoad(() => api.visits());
-  const agreements = useLoad(() => api.agreements());
-  const alerts = useLoad(() => api.alerts());
-  const activity = useLoad(() => api.auditLogs(1, 8));
+  // Field representatives cannot read agreements, alerts or the activity log; skip those tiles instead of asking and getting 403.
+  const limited = userContext().jobRole === 'FIELD_REPRESENTATIVE';
+  const agreements = useLoad(() => (limited ? Promise.resolve(undefined) : api.agreements()));
+  const alerts = useLoad(() => (limited ? Promise.resolve(undefined) : api.alerts()));
+  const activity = useLoad(() => (limited ? Promise.resolve(undefined) : api.auditLogs(1, 8)));
   const users = useUsers();
   const n = (v: number | undefined) => (v === undefined ? '—' : String(v));
   const alertCount = alerts.data?.anomalies.length;
   return (
     <ViewFrame title={tr("Overview")} crumbs={[{ label: tr("Symphony") }]} subtitle={tr("Key figures across Nexus and RetailPower")}>
       <div className="tiles">
-        <Tile href="#/nexus/alerts" value={n(alertCount)} label={tr("Open alerts")} tone={alertCount ? 'bad' : undefined} />
-        <Tile href="#/nexus/agreements?status=pending_approval" value={n(agreements.data?.filter((a) => a.status === 'pending_approval').length)} label={tr("Agreements awaiting approval")} />
+        {!limited && <Tile href="#/nexus/alerts" value={n(alertCount)} label={tr("Open alerts")} tone={alertCount ? 'bad' : undefined} />}
+        {!limited && <Tile href="#/nexus/agreements?status=pending_approval" value={n(agreements.data?.filter((a) => a.status === 'pending_approval').length)} label={tr("Agreements awaiting approval")} />}
         <Tile href="#/retailpower/work-orders" value={n(workOrders.data?.items.filter((w) => w.status === 'PENDING' || w.status === 'IN_PROGRESS').length)} label={tr("Open work orders")} />
         <Tile href="#/retailpower/store-visits" value={n(visits.data?.items.filter((v) => v.status === 'PLANNED' || v.status === 'IN_PROGRESS').length)} label={tr("Planned and ongoing store visits")} />
       </div>
+      {!limited && (<>
       <div className="section-head">
         <h2 className="section-title">{tr("Recent activity")}</h2>
         <a href="#/symphony/activity">{tr("View full activity log")}</a>
@@ -53,6 +57,7 @@ export function SymphonyOverview() {
           ))}
         </ol>
       )}
+      </>)}
     </ViewFrame>
   );
 }
