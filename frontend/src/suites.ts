@@ -39,7 +39,14 @@ export function readOnlySuite(suite: SuiteId, user: UserContext): boolean {
 const MANAGER_HIDDEN = new Set(['/symphony/credit-control', '/symphony/automations', '/symphony/activity', '/symphony/retention']);
 
 /** Pages a job role may not open, even by typing the address. */
+/** Finance screens a field rep can't use (the backend refuses their data), also when the address is typed. */
+const FIELD_HIDDEN = new Set([
+  '/symphony/prognosis', '/symphony/invoices', '/symphony/purchase-invoices', '/symphony/profit-loss', '/symphony/credit-control',
+  '/symphony/approvals', '/symphony/reports', '/nexus/financial-plans', ...MANAGER_HIDDEN,
+]);
+
 export function hiddenForRole(user: UserContext, path: string): boolean {
+  if (user.jobRole === 'FIELD_REPRESENTATIVE') return FIELD_HIDDEN.has(path);
   return user.jobRole === 'ACCOUNT_MANAGER' && MANAGER_HIDDEN.has(path);
 }
 
