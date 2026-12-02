@@ -230,12 +230,14 @@ export function InvoicesView({ route }: { route: Route }) {
   const { openNew } = useShell();
   const status = route.params.get('status') ?? 'all';
   const q = route.params.get('q') ?? '';
+  const from = route.params.get('from') ?? '';
+  const to = route.params.get('to') ?? '';
   const { data, error, reload } = useLoad(() => api.invoices());
   const items = data ?? [];
   const overdue = items.filter((i) => i.overdue);
   const clientFilter = useClientFilter();
   const matches = (i: Invoice, v: string) => (v === 'overdue' ? i.overdue : v === 'credit_note' ? isCredit(i) : v === 'partly_paid' ? !isCredit(i) && i.status === 'issued' && Number(i.paidAmount) > 0 : !isCredit(i) && i.status === v);
-  const filtered = items.filter((x) => matchesClient(clientFilter, x.clientId)).filter((i) => (status === 'all' || matches(i, status)) && includesText([i.invoiceNumber, i.clientName, i.description, i.creditedInvoiceNumber], q));
+  const filtered = items.filter((x) => matchesClient(clientFilter, x.clientId)).filter((i) => (!from || i.issueDate >= from) && (!to || i.issueDate <= to)).filter((i) => (status === 'all' || matches(i, status)) && includesText([i.invoiceNumber, i.clientName, i.description, i.creditedInvoiceNumber], q));
   const year = new Date().getFullYear();
   const booked = (i: Invoice) => ['issued', 'paid', 'credited'].includes(i.status) && i.issueDate.startsWith(String(year));
   const netThisYear = items.filter(booked).reduce((s, i) => s + signed(i, i.amountExclVat), 0);
@@ -251,6 +253,7 @@ export function InvoicesView({ route }: { route: Route }) {
         <div className="tile"><strong>{money(String(open))}</strong><span>{t("Open receivables (incl. VAT)")}</span></div>
         <div className="tile"><strong className={overdue.length ? 'bad' : undefined}>{overdue.length}</strong><span>{t("Overdue invoices")}</span></div>
       </div>
+      {(from || to) && <p className="callout">{tf("Showing {from} to {to}", { from: from ? formatDate(from) : '…', to: to ? formatDate(to) : '…' })} · <a href="#" onClick={(e) => (e.preventDefault(), navigate(withParams(route, { from: null, to: null })))}>{t("Show all dates")}</a></p>}
       <div className="list-toolbar">
         <FilterChips
           value={status}

@@ -1,5 +1,5 @@
 import { type FormEvent, useState } from 'react';
-import { api } from '../api';
+import { api, type AgeingBucketId } from '../api';
 import type { UserContext } from '../context';
 import { activeClients, invalidateDirectory, useClients } from '../directory';
 import { formatDateTime } from '../labels';
@@ -7,10 +7,36 @@ import { EmptyState, ViewFrame } from '../Layout';
 import { navigate, type Route, withParams } from '../router';
 import { useShell } from '../shell';
 import { Drawer, ErrorText, Field, FilterChips, FormActions, Loading, StatusBadge, useAction, useLoad } from '../ui';
-import { t, tf } from '../i18n';
+import { live, t, tf } from '../i18n';
 import { money } from '../nexus/Clients';
 
 export const CREDIT_HOLDS_CHANGED = 'agera:credit-holds-changed';
+
+const AGEING: Record<AgeingBucketId, string> = live(() => ({ not_due: t("Not yet due"), '1_30': t("1–30 days overdue"), '31_60': t("31–60 days overdue"), '61_90': t("61–90 days overdue"), '90_plus': t("More than 90 days overdue") }));
+
+/** Open receivables today by days past the due date. */
+function AgeingPanel() {
+  const { data, error } = useLoad(() => api.ledger(new Date().getFullYear()));
+  if (!data) return <Loading error={error} />;
+  const total = data.ageing.reduce((s, b) => s + Number(b.amount), 0);
+  return (
+    <section className="card-panel">
+      <h2>{t("Ageing of receivables")}</h2>
+      <table className="grid">
+        <thead><tr><th>{t("Age")}</th><th className="num">{t("Invoices")}</th><th className="num">{t("Open (incl. VAT)")}</th><th className="num">{t("Share")}</th></tr></thead>
+        <tbody>{data.ageing.map((b) => (
+          <tr key={b.bucket}>
+            <td>{b.bucket === 'not_due' ? AGEING[b.bucket] : <a href="#/symphony/invoices?status=overdue">{AGEING[b.bucket]}</a>}</td>
+            <td className="num">{b.count}</td>
+            <td className={`num${b.bucket === '90_plus' && b.count ? ' bad' : ''}`}>{money(b.amount)}</td>
+            <td className="num">{total > 0 ? `${Math.round((Number(b.amount) / total) * 100)}%` : '—'}</td>
+          </tr>
+        ))}</tbody>
+        <tfoot><tr><td>{t("Total")}</td><td className="num">{data.ageing.reduce((s, b) => s + b.count, 0)}</td><td className="num">{money(total)}</td><td /></tr></tfoot>
+      </table>
+    </section>
+  );
+}
 
 /** Open receivables per client (invoices − credit notes − payments) against the credit limit. */
 function ExposureTable() {
@@ -132,6 +158,7 @@ export function CreditControlView({ route, user }: { route: Route; user: UserCon
           </tbody>
         </table>
       )}
+      <AgeingPanel />
       <ExposureTable />
       {lockFor !== null && canManage && (
         <LockDrawer defaultClientId={lockFor} onClose={() => navigate(withParams(route, { lock: null }))} onSaved={() => (navigate(withParams(route, { lock: null })), changed('Credit lock set'))} />

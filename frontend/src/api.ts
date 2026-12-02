@@ -456,7 +456,16 @@ export interface PnlAggregate {
   actual: string | null;
   variance: string | null;
   variancePercent: number | null;
+  fromLedger: boolean;
 }
+
+export interface LedgerPeriod {
+  period: string; from: string; to: string;
+  invoiced: string; creditNotes: string; netRevenue: string; licenceFees: string; cogs: string; grossMargin: string; opex: string; result: string;
+  vatCharged: string; vatOnPurchases: string; vatPayable: string; invoiceCount: number; creditNoteCount: number; purchaseCount: number;
+}
+export type AgeingBucketId = 'not_due' | '1_30' | '31_60' | '61_90' | '90_plus';
+export interface Ledger { year: number; quarters: LedgerPeriod[]; total: LedgerPeriod; ageing: { bucket: AgeingBucketId; count: number; amount: string }[] }
 
 export interface Pnl {
   rows: PnlAggregate[];
@@ -1067,6 +1076,7 @@ export const api = {
   updateLineItem: (id: string, body: { projectedAmount?: string; actualAmount?: string | null; lineCategory?: LineCategory }) =>
     request<LineItem>('PATCH', `/v1/financials/line-items/${id}`, body),
   pnl: (params: { modelId?: string; period?: string }) => request<Pnl>('GET', `/v1/financials/pnl${query(params)}`),
+  ledger: (year: number) => request<Ledger>('GET', `/v1/financials/ledger?year=${year}`),
   engagement: (roomId?: string) => request<EngagementStatus>('GET', `/v1/nexus/dsr-status${query({ dsrId: roomId })}`),
   activities: (roomId: string) => request<RoomActivity[]>('GET', `/v1/nexus/dsr-activities${query({ dsrId: roomId })}`),
   recordActivity: (body: { dsrId: string; stakeholderEmail: string; activityType: string; details?: Record<string, unknown> }) =>

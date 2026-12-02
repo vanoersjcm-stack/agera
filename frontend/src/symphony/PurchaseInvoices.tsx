@@ -64,12 +64,14 @@ export function PurchaseInvoicesView({ route }: { route: Route }) {
   const { notify } = useShell();
   const category = route.params.get('category') ?? 'all';
   const q = route.params.get('q') ?? '';
-  const year = Number(route.params.get('year') ?? new Date().getFullYear());
+  const from = route.params.get('from') ?? '';
+  const to = route.params.get('to') ?? '';
+  const year = Number(route.params.get('year') ?? (from ? from.slice(0, 4) : new Date().getFullYear()));
   const { data, error, reload } = useLoad(() => api.purchaseInvoices({ from: `${year}-01-01`, to: `${year}-12-31` }), [year]);
   const [adding, setAdding] = useState(false);
   const action = useAction();
   const items = data ?? [];
-  const filtered = items.filter((p) => (category === 'all' || (category === 'open' ? p.status === 'open' : p.category === category)) && includesText([p.supplierName, p.invoiceNumber, p.clientName, p.description, p.poNumber], q));
+  const filtered = items.filter((p) => (!from || p.invoiceDate >= from) && (!to || p.invoiceDate <= to)).filter((p) => (category === 'all' || (category === 'open' ? p.status === 'open' : p.category === category)) && includesText([p.supplierName, p.invoiceNumber, p.clientName, p.description, p.poNumber], q));
   const sum = (list: PurchaseInvoice[]) => list.reduce((s, p) => s + Number(p.amountExclVat), 0);
   const markPaid = (p: PurchaseInvoice) => {
     const paidOn = window.prompt(tf("Paid on (YYYY-MM-DD) for {n}", { n: p.invoiceNumber }), today());
@@ -85,6 +87,7 @@ export function PurchaseInvoicesView({ route }: { route: Route }) {
         <div className="tile"><strong>{money(sum(items.filter((p) => p.category === 'opex')))}</strong><span>{tf("Operating costs {year} (excl. VAT)", { year })}</span></div>
         <div className="tile"><strong>{money(items.filter((p) => p.status === 'open').reduce((s, p) => s + Number(p.totalAmount), 0))}</strong><span>{t("Still to pay (incl. VAT)")}</span></div>
       </div>
+      {(from || to) && <p className="callout">{tf("Showing {from} to {to}", { from: from ? formatDate(from) : '…', to: to ? formatDate(to) : '…' })} · <a href="#" onClick={(e) => (e.preventDefault(), navigate(withParams(route, { from: null, to: null })))}>{t("Show all dates")}</a></p>}
       <div className="list-toolbar">
         <select aria-label={t("Year")} value={year} onChange={(e) => navigate(withParams(route, { year: e.target.value }))}>
           {[0, 1, 2].map((d) => new Date().getFullYear() - d).map((y) => <option key={y} value={y}>{y}</option>)}

@@ -529,12 +529,13 @@ function OfflinePill() {
 function CreditPill({ user }: { user: UserContext }) {
   const [count, setCount] = useState<number | null>(null);
   useEffect(() => {
+    if (user.jobRole === 'ACCOUNT_MANAGER' || user.jobRole === 'FIELD_REPRESENTATIVE') return;
     const load = () => void api.creditHolds().then((h) => setCount(h.length), () => setCount(null));
     load();
     window.addEventListener(CREDIT_HOLDS_CHANGED, load);
     window.addEventListener('hashchange', load);
     return () => (window.removeEventListener(CREDIT_HOLDS_CHANGED, load), window.removeEventListener('hashchange', load));
-  }, []);
+  }, [user.jobRole]);
   if (count === null) return null;
   if (count > 0) {
     return (

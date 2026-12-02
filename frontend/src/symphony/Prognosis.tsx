@@ -52,7 +52,7 @@ export function PrognosisView({ route }: { route: Route }) {
     ...(pipelinePct > 0 ? [{ label: t("+ Pipeline won"), hint: `${pipelinePct}% of open deals`, value: pipeline, start: baseline + expansion, kind: 'up' as const, href: '#/nexus/pipeline' }] : []),
     { label: t("− Known churn"), hint: t("Agreements ending within 90 days"), value: churn, start: prognosis, kind: 'down', href: '#/nexus/agreements?status=active' },
     { label: adjusted ? t("Prognosis (what-if)") : t("Live prognosis"), hint: t("Baseline + expansion − churn"), value: prognosis, start: 0, kind: 'total' },
-    { label: t("Invoiced actuals"), hint: tf("Paid invoices in {year}, excl. VAT", { year }), value: actuals, start: 0, kind: 'actual', href: '#/symphony/invoices?status=paid' },
+    { label: t("Invoiced actuals"), hint: tf("Invoices minus credit notes in {year}, excl. VAT", { year }), value: actuals, start: 0, kind: 'actual', href: `#/symphony/invoices?from=${year}-01-01&to=${year}-12-31` },
   ];
   const max = Math.max(...bars.map((b) => b.start + b.value), 1);
   const pct = (v: number) => `${Math.max(0, (v / max) * 100)}%`;
@@ -75,7 +75,7 @@ export function PrognosisView({ route }: { route: Route }) {
         <a className="wf-card up" href="#/nexus/agreements?status=active"><small>{t("(+) Signed expansion")}</small><strong>{money(expansion)}</strong><span>{pipelinePct > 0 ? tf("+ {value} pipeline won", { value: money(pipeline) }) : tf("Open deal pipeline {value}", { value: money(data.openPipeline) })}</span></a>
         <a className="wf-card down" href="#/nexus/agreements?status=active"><small>{t("(−) Known churn")}</small><strong>{money(churn)}</strong><span>{t("Agreements ending within 90 days")}</span></a>
         <div className="wf-card live"><small>{adjusted ? t("Prognosis (what-if)") : t("Live prognosis run-rate")}</small><strong>{money(prognosis)}</strong><span>{t("Baseline + expansion − churn")}</span></div>
-        <a className="wf-card" href="#/symphony/invoices?status=paid"><small>{t("Invoiced actuals")}</small><strong>{money(actuals)}</strong><span>{prognosis > 0 ? `${Math.round((actuals / prognosis) * 100)}% of prognosis` : t("Paid invoices")}</span></a>
+        <a className="wf-card" href={`#/symphony/invoices?from=${year}-01-01&to=${year}-12-31`}><small>{t("Invoiced actuals")}</small><strong>{money(actuals)}</strong><span>{prognosis > 0 ? `${Math.round((actuals / prognosis) * 100)}% of prognosis` : t("Invoices minus credit notes")}</span></a>
       </div>
       <div className="card-panel">
         <h2>{t("Waterfall")}</h2>
