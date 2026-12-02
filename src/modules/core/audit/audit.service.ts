@@ -6,6 +6,7 @@ import { AuditLog } from '../entities/index.js';
 import { TenantContext } from '../tenancy/tenant-context.service.js';
 import { TenantRepository } from '../tenancy/tenant-repository.js';
 import { TenantTransaction } from '../tenancy/tenant-transaction.service.js';
+import { resolveAuditSubjects, type AuditSubject } from './audit-subjects.js';
 import { AUDIT_LOG_EVENT, type AuditLogEvent } from './audit.events.js';
 
 export interface AuditChainCheck {
@@ -14,6 +15,18 @@ export interface AuditChainCheck {
   /** Position (seq) of the first row whose hash does not match; null when intact. */
   firstBrokenSeq: number | null;
   headHash: string | null;
+}
+
+export interface AuditEntryProof {
+  entry: AuditLog;
+  seq: number;
+  rowHash: string;
+  prevHash: string | null;
+  /** The entry still matches its SHA-256 fingerprint. */
+  sealed: boolean;
+  /** Its link to the previous entry matches that entry's fingerprint. */
+  linked: boolean;
+  subjects: AuditSubject[];
 }
 
 export interface AuditLogPage {
@@ -56,6 +69,23 @@ export class AuditService {
       take: limit,
     });
     return { items, page, limit, total };
+  }
+
+  /** One entry with its fingerprint check and the records it is about, or null when it isn't in this organisation. */
+  async findOneWithProof(id: string): Promise<AuditEntryProof | null> {
+    return this.transaction.run(async (m) => {
+      const [row] = await m.query(
+        `SELECT a.seq, a.row_hash, a.prev_hash, app_audit_row_hash(a.prev_hash, a) = a.row_hash AS sealed,
+                COALESCE((SELECT p.row_hash FROM audit_logs p WHERE p.tenant_id = a.tenant_id AND p.seq < a.seq ORDER BY p.seq DESC LIMIT 1), '') = COALESCE(a.prev_hash, '') AS linked
+           FROM audit_logs a WHERE a.tenant_id = app_current_tenant() AND a.id = $1`, [id]);
+      if (!row) return null;
+      const entry = await this.auditLogs.findOne({ where: { id } });
+      if (!entry) return null;
+      return {
+        entry, seq: Number(row.seq), rowHash: row.row_hash, prevHash: row.prev_hash ?? null, sealed: row.sealed === true, linked: row.linked === true,
+        subjects: await resolveAuditSubjects(m, entry.details),
+      };
+    });
   }
 
   /** Recomputes the active tenant's SHA-256 chain in the database. */

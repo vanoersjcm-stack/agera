@@ -1,5 +1,5 @@
-import { Controller, DefaultValuePipe, Get, ParseIntPipe, Query } from '@nestjs/common';
-import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiProperty, ApiQuery, ApiTags } from '@nestjs/swagger';
+import { Controller, DefaultValuePipe, Get, NotFoundException, Param, ParseIntPipe, ParseUUIDPipe, Query } from '@nestjs/common';
+import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiParam, ApiProperty, ApiQuery, ApiTags } from '@nestjs/swagger';
 import type { AuthenticatedUser } from '../../auth/authenticated-user.js';
 import { CurrentUser } from '../../auth/current-user.decorator.js';
 import type { AuditLog } from '../entities/index.js';
@@ -44,6 +44,28 @@ export class AuditChainCheckDto {
 
   @ApiProperty({ type: String, nullable: true })
   headHash!: string | null;
+}
+
+export class AuditSubjectDto {
+  @ApiProperty({ example: 'invoiceId' }) key!: string;
+  @ApiProperty({ example: 'Invoice' }) type!: string;
+  @ApiProperty({ format: 'uuid' }) id!: string;
+  @ApiProperty({ description: 'False when the record has since been deleted' }) exists!: boolean;
+  @ApiProperty({ type: String, nullable: true }) title!: string | null;
+  @ApiProperty({ type: 'array', items: { type: 'array', items: { type: 'string' } }, example: [['Status', 'issued']] }) facts!: [string, string][];
+  @ApiProperty({ type: String, nullable: true, description: 'App route that opens the record' }) href!: string | null;
+  @ApiProperty({ type: 'object', nullable: true, additionalProperties: true }) file!: { path: string; name: string; view: boolean } | null;
+  @ApiProperty({ type: String, nullable: true, description: 'Authenticated image path' }) image!: string | null;
+}
+
+export class AuditEntryDetailDto {
+  @ApiProperty({ type: AuditLogDto }) entry!: AuditLogDto;
+  @ApiProperty() seq!: number;
+  @ApiProperty() rowHash!: string;
+  @ApiProperty({ type: String, nullable: true }) prevHash!: string | null;
+  @ApiProperty({ description: 'The entry still matches its SHA-256 fingerprint' }) sealed!: boolean;
+  @ApiProperty({ description: 'Its link to the previous entry matches' }) linked!: boolean;
+  @ApiProperty({ type: [AuditSubjectDto] }) subjects!: AuditSubjectDto[];
 }
 
 export class AuditLogPageDto extends PageMetaDto {
@@ -91,5 +113,16 @@ export class AuditController {
   @ApiOkResponse({ type: AuditChainCheckDto })
   verify(): Promise<AuditChainCheckDto> {
     return this.audit.verifyChain();
+  }
+
+  @Get(':id')
+  @ApiOperation({ summary: 'One audit entry with its fingerprint check and the records it is about (activity-log pop-up)' })
+  @ApiParam({ name: 'id', format: 'uuid' })
+  @ApiOkResponse({ type: AuditEntryDetailDto })
+  @ApiErrors(400, 404)
+  async one(@Param('id', ParseUUIDPipe) id: string): Promise<AuditEntryDetailDto> {
+    const found = await this.audit.findOneWithProof(id);
+    if (!found) throw new NotFoundException('Activity entry not found');
+    return { ...found, entry: toResponse(found.entry) };
   }
 }

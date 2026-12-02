@@ -106,6 +106,7 @@ describe('OpenAPI document', () => {
       '/tenants': ['get', 'post'],
       '/audit-logs': ['get'],
       '/audit-logs/verify': ['get'],
+      '/audit-logs/{id}': ['get'],
       '/work-orders': ['get', 'post'],
       '/work-orders/{id}': ['get', 'patch'],
       '/work-orders/{id}/logs': ['get'],

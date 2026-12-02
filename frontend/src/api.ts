@@ -309,6 +309,28 @@ export interface AuditLog {
   createdAt: string;
 }
 
+export interface AuditSubject {
+  key: string;
+  type: string;
+  id: string;
+  exists: boolean;
+  title: string | null;
+  facts: [string, string][];
+  href: string | null;
+  file: { path: string; name: string; view: boolean } | null;
+  image: string | null;
+}
+
+export interface AuditEntryDetail {
+  entry: AuditLog;
+  seq: number;
+  rowHash: string;
+  prevHash: string | null;
+  sealed: boolean;
+  linked: boolean;
+  subjects: AuditSubject[];
+}
+
 export interface ApiKey {
   id: string;
   partyName: string | null;
@@ -953,6 +975,7 @@ export const api = {
   updateSavedReport: (id: string, body: { name?: string; definition?: ReportDefinition; pinned?: boolean }) => request<SavedReport>('PATCH', `/v1/reports/saved/${id}`, body),
   deleteSavedReport: (id: string) => request<void>('DELETE', `/v1/reports/saved/${id}`),
   users: () => request<UserSummary[]>('GET', '/users'),
+  auditEntry: (id: string) => request<AuditEntryDetail>('GET', `/audit-logs/${id}`),
   auditLogs: (page: number, limit = 50, mine = false) => request<Page<AuditLog>>('GET', `/audit-logs${query({ page, limit, mine: mine ? 'true' : null })}`),
   verifyAuditChain: () => request<AuditChainCheck>('GET', '/audit-logs/verify'),
   // RetailPower operations
