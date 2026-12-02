@@ -1033,3 +1033,16 @@ tr.row-error td { background: color-mix(in srgb, var(--danger, #c0392b) 12%, tra
 .variance-total { font-weight: 700; }
 .cal-item.cal-provisional { background-image: repeating-linear-gradient(135deg, rgba(255,255,255,.55) 0 4px, transparent 4px 8px); border-style: dashed; }
 .toggle-group { border: 1px solid var(--border, #ddd); border-radius: 6px; padding: .5rem .75rem; margin: .5rem 0; }
+
+.pnl-chart { margin: 0.75rem 0 0; padding: 0.75rem 1rem 0.25rem; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
+.pnl-chart figcaption { display: flex; justify-content: space-between; font-size: 0.85rem; color: var(--muted); }
+.pnl-chart svg { width: 100%; height: auto; display: block; }
+.pnl-chart .plan { fill: var(--accent); }
+.pnl-chart .actual { fill: #16a34a; }
+.pnl-chart .grid-line { stroke: var(--border); }
+.pnl-chart .axis { fill: var(--muted); font-size: 13px; }
+.pnl-chart .axis.faint { font-size: 11px; opacity: 0.8; }
+.pnl-legend { display: inline-flex; align-items: center; gap: 0.35rem; }
+.pnl-legend i { display: inline-block; width: 0.75rem; height: 0.75rem; border-radius: 2px; margin-inline-start: 0.5rem; }
+.pnl-legend i.plan { background: var(--accent); }
+.pnl-legend i.actual { background: #16a34a; }

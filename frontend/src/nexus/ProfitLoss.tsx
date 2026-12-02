@@ -5,7 +5,7 @@ import { EmptyState, ViewFrame } from '../Layout';
 import { navigate, type Route, withParams } from '../router';
 import { Loading, useLoad } from '../ui';
 import { periodLabel } from './FinancialPlans';
-import { t, tf } from '../i18n';
+import { numberLocale, t, tf } from '../i18n';
 
 function Row({ row, label }: { row: PnlAggregate; label: string }) {
   const tone = varianceTone(row.category, row.variance);
@@ -19,6 +19,54 @@ function Row({ row, label }: { row: PnlAggregate; label: string }) {
         {formatAmount(row.variance, row.currency)} <small>{formatPercent(row.variancePercent)}</small>
       </td>
     </tr>
+  );
+}
+
+/** Plan and actual side by side per period and category; plain SVG, no chart library. */
+function PnlChart({ rows }: { rows: PnlAggregate[] }) {
+  const currency = rows[0].currency;
+  const data = rows.filter((r) => r.currency === currency);
+  const value = (v: string | null) => Math.abs(Number(v ?? 0));
+  const max = Math.max(1, ...data.flatMap((r) => [value(r.projected), value(r.actual)]));
+  const [W, H, top, bottom, left] = [900, 240, 12, 44, 72];
+  const plotH = H - top - bottom;
+  const slot = (W - left) / data.length;
+  const bar = Math.min(40, slot / 3);
+  const y = (v: number) => top + plotH - (v / max) * plotH;
+  const compact = new Intl.NumberFormat(numberLocale(), { style: 'currency', currency, notation: 'compact', maximumFractionDigits: 1 });
+  return (
+    <figure className="pnl-chart">
+      <figcaption>
+        <span>{t("Plan versus actual per period")}</span>
+        <span className="pnl-legend"><i className="plan" /> {t("Plan")} <i className="actual" /> {t("Actual")}</span>
+      </figcaption>
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={t("Plan versus actual per period")}>
+        {[0, 0.25, 0.5, 0.75, 1].map((f) => (
+          <g key={f}>
+            <line className="grid-line" x1={left} x2={W} y1={y(max * f)} y2={y(max * f)} />
+            <text className="axis" x={left - 8} y={y(max * f) + 4} textAnchor="end">{compact.format(max * f)}</text>
+          </g>
+        ))}
+        {data.map((r, i) => {
+          const x = left + i * slot + slot / 2;
+          const label = r.periodCode ? periodLabel(r.periodCode) : '';
+          return (
+            <g key={`${r.periodCode}-${r.category}`}>
+              <rect className="plan" x={x - bar - 2} y={y(value(r.projected))} width={bar} height={top + plotH - y(value(r.projected))} rx={3}>
+                <title>{`${label} · ${CATEGORY[r.category as Category]} · ${t("Plan")}: ${formatAmount(r.projected, r.currency)}`}</title>
+              </rect>
+              {r.actual !== null && (
+                <rect className="actual" x={x + 2} y={y(value(r.actual))} width={bar} height={top + plotH - y(value(r.actual))} rx={3}>
+                  <title>{`${label} · ${CATEGORY[r.category as Category]} · ${t("Actual")}: ${formatAmount(r.actual, r.currency)}`}</title>
+                </rect>
+              )}
+              <text className="axis" x={x} y={H - bottom + 18} textAnchor="middle">{label}</text>
+              <text className="axis faint" x={x} y={H - bottom + 34} textAnchor="middle">{CATEGORY[r.category as Category]}</text>
+            </g>
+          );
+        })}
+      </svg>
+    </figure>
   );
 }
 
@@ -70,6 +118,7 @@ export function ProfitLossView({ route }: { route: Route }) {
           {filtered ? t("Try another plan or period.") : t("Approve a financial plan with plan lines to see it here.")}
         </EmptyState>
       )}
+      {pnl.data && pnl.data.rows.length > 0 && <PnlChart rows={pnl.data.rows} />}
       {pnl.data && pnl.data.rows.length > 0 && (
         <table className="grid">
           <thead>
