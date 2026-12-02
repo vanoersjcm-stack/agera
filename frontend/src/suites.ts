@@ -54,7 +54,8 @@ function navItems(suite: SuiteId, user: UserContext): NavItem[] {
       return [
         { path: '/symphony', label: t("Overview"), description: t("Key figures across all suites") },
         { path: '/symphony/prognosis', label: t("Prognosis"), description: t("Run-rate waterfall with what-if sliders") },
-        { path: '/symphony/invoices', label: t("Invoices"), description: t("Record invoices, mark them sent or paid") },
+        { path: '/symphony/invoices', label: t("Invoices"), description: t("Sales invoices, credit notes and payments") },
+        { path: '/symphony/purchase-invoices', label: t("Purchase invoices"), description: t("Supplier invoices: cost of goods and operating costs") },
         ...(user.jobRole === null || ['PLATFORM_ADMIN', 'HQ_ADMIN', 'ACCOUNT_MANAGER'].includes(user.jobRole)
           ? [{ path: '/symphony/profit-loss', label: t("Profit & loss"), description: t("Internal margin report: plan versus actual per period") }]
           : []),
@@ -211,7 +212,7 @@ const TOP_BAR_ONLY = new Set(['/symphony/third-parties', '/nexus/third-parties']
 const TOPICS: Record<SuiteId, [TopicId, string, string[]][]> = {
   symphony: [
     ['overview', 'Overview', ['/symphony']],
-    ['finance', 'Finance', ['/symphony/prognosis', '/symphony/invoices', '/symphony/profit-loss', '/symphony/credit-control', '/symphony/reports']],
+    ['finance', 'Finance', ['/symphony/prognosis', '/symphony/invoices', '/symphony/purchase-invoices', '/symphony/profit-loss', '/symphony/credit-control', '/symphony/reports']],
     ['clients', 'Clients', ['/symphony/clients', '/symphony/health', '/symphony/feedback']],
     ['workflow', 'Workflow', ['/symphony/approvals', '/symphony/automations', '/symphony/agenda']],
     ['governance', 'Governance & admin', ['/symphony/activity', '/symphony/retention', '/symphony/people', '/symphony/organisations', '/symphony/integrations', '/symphony/connections']],

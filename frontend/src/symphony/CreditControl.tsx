@@ -8,8 +8,46 @@ import { navigate, type Route, withParams } from '../router';
 import { useShell } from '../shell';
 import { Drawer, ErrorText, Field, FilterChips, FormActions, Loading, StatusBadge, useAction, useLoad } from '../ui';
 import { t, tf } from '../i18n';
+import { money } from '../nexus/Clients';
 
 export const CREDIT_HOLDS_CHANGED = 'agera:credit-holds-changed';
+
+/** Open receivables per client (invoices − credit notes − payments) against the credit limit. */
+function ExposureTable() {
+  const { data, error } = useLoad(async () => {
+    const [clients, invoices] = await Promise.all([api.clients(), api.invoices()]);
+    const today = new Date().toISOString().slice(0, 10);
+    return clients.map((c) => {
+      const own = invoices.filter((i) => i.clientId === c.id && i.kind === 'invoice');
+      const open = own.reduce((s, i) => s + Math.max(0, Number(i.openAmount)), 0);
+      const overdue = own.filter((i) => Number(i.openAmount) > 0 && i.dueDate && i.dueDate < today).reduce((s, i) => s + Number(i.openAmount), 0);
+      const limit = Number(c.creditLimit ?? 0);
+      return { id: c.id, name: c.name, open, overdue, limit, usage: limit > 0 ? open / limit : null };
+    }).filter((r) => r.open > 0 || r.limit > 0).sort((a, b) => (b.usage ?? 0) - (a.usage ?? 0) || b.open - a.open);
+  }, []);
+  return (
+    <div className="card-panel">
+      <div className="panel-head"><h2>{t("Exposure per client")}</h2></div>
+      <p className="muted">{t("Open amount = sent invoices − credit notes − payments, incl. VAT. Click a client to see the invoices behind it.")}</p>
+      {!data && <Loading error={error} />}
+      {data && data.length === 0 && <p className="muted">{t("No open receivables.")}</p>}
+      {data && data.length > 0 && (
+        <table className="grid">
+          <thead><tr><th>{t("Client")}</th><th className="num">{t("Open")}</th><th className="num">{t("Overdue")}</th><th className="num">{t("Credit limit")}</th><th className="num">{t("Used")}</th></tr></thead>
+          <tbody>{data.map((r) => (
+            <tr key={r.id}>
+              <td><a href={`#/symphony/clients/${r.id}?tab=invoices`}>{r.name}</a></td>
+              <td className="num">{money(r.open)}</td>
+              <td className="num">{r.overdue > 0 ? <span className="bad">{money(r.overdue)}</span> : '—'}</td>
+              <td className="num">{r.limit > 0 ? money(r.limit) : '—'}</td>
+              <td className="num">{r.usage === null ? '—' : <StatusBadge status={r.usage > 1 ? 'not_compliant' : r.usage > 0.8 ? 'pending' : 'active'} label={`${Math.round(r.usage * 100)}%`} />}</td>
+            </tr>
+          ))}</tbody>
+        </table>
+      )}
+    </div>
+  );
+}
 
 function LockDrawer({ defaultClientId, onClose, onSaved }: { defaultClientId: string; onClose: () => void; onSaved: () => void }) {
   const clients = useClients();
@@ -94,6 +132,7 @@ export function CreditControlView({ route, user }: { route: Route; user: UserCon
           </tbody>
         </table>
       )}
+      <ExposureTable />
       {lockFor !== null && canManage && (
         <LockDrawer defaultClientId={lockFor} onClose={() => navigate(withParams(route, { lock: null }))} onSaved={() => (navigate(withParams(route, { lock: null })), changed('Credit lock set'))} />
       )}

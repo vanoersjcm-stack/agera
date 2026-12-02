@@ -657,7 +657,8 @@ export interface Agreement {
   updatedAt: string;
 }
 
-export type InvoiceStatus = 'draft' | 'issued' | 'paid' | 'cancelled';
+export type InvoiceStatus = 'draft' | 'issued' | 'paid' | 'cancelled' | 'credited';
+export type PaymentMethod = 'bank_transfer' | 'direct_debit' | 'card' | 'cash' | 'offset';
 
 export interface Invoice {
   id: string;
@@ -673,15 +674,38 @@ export interface Invoice {
   totalAmount: string;
   status: InvoiceStatus;
   idmsStatus: IdmsStatus;
+  kind: 'invoice' | 'credit_note';
+  creditedInvoiceId: string | null;
+  creditedInvoiceNumber: string | null;
+  creditReason: string | null;
+  paidAmount: string;
+  creditedAmount: string;
+  openAmount: string;
   overdue: boolean;
   paidAt: string | null;
   createdAt: string;
 }
 
+export interface InvoicePayment { id: string; paidOn: string; amount: string; method: PaymentMethod; reference: string | null; createdAt: string }
+export interface PaymentInput { paidOn: string; amount: string; method: PaymentMethod; reference?: string | null }
+export interface CreditNoteInput { reason: string; issueDate?: string; lines?: { lineId: string; quantity: string | null }[]; amountExclVat?: string | null }
+export type PurchaseCategory = 'cogs' | 'opex';
+export type CostType = 'goods' | 'subcontracting' | 'car_rental' | 'apparel' | 'pos_material' | 'staff' | 'housing' | 'vehicles' | 'it' | 'marketing' | 'travel' | 'other';
+export interface PurchaseInvoice {
+  id: string; supplierId: string | null; supplierName: string; invoiceNumber: string; invoiceDate: string; dueDate: string | null;
+  category: PurchaseCategory; costType: CostType; description: string | null; clientId: string | null; clientName: string | null;
+  purchaseOrderId: string | null; poNumber: string | null; amountExclVat: string; vatAmount: string; vatRate: string | null; totalAmount: string;
+  status: 'open' | 'paid'; paidOn: string | null; overdue: boolean; createdAt: string;
+}
+export interface PurchaseInvoiceInput {
+  supplierId?: string | null; supplierName: string; invoiceNumber: string; invoiceDate: string; dueDate?: string | null;
+  category: PurchaseCategory; costType: CostType; description?: string | null; clientId?: string | null; amountExclVat: string; vatRate?: string;
+}
+
 export interface InvoiceLine {
   id: string;
   position: number;
-  sourceType: 'agreement' | 'store_visit' | 'manual';
+  sourceType: 'agreement' | 'store_visit' | 'manual' | 'field_order' | 'purchase_order' | 'rma_case' | 'stock_claim' | 'credit';
   sourceId: string | null;
   description: string;
   quantity: string;
@@ -1073,6 +1097,13 @@ export const api = {
   billable: (clientId: string) => request<BillableSources>('GET', `/v1/clients/${clientId}/billable`),
   invoiceLines: (id: string) => request<InvoiceLine[]>('GET', `/v1/invoices/${id}/lines`),
   setInvoiceStatus: (id: string, status: InvoiceStatus) => request<Invoice>('PATCH', `/v1/invoices/${id}/status`, { status }),
+  invoicePayments: (id: string) => request<InvoicePayment[]>('GET', `/v1/invoices/${id}/payments`),
+  addInvoicePayment: (id: string, body: PaymentInput) => request<Invoice>('POST', `/v1/invoices/${id}/payments`, body),
+  createCreditNote: (id: string, body: CreditNoteInput) => request<Invoice>('POST', `/v1/invoices/${id}/credit-note`, body),
+  purchaseInvoices: (params: { from?: string; to?: string; category?: PurchaseCategory; clientId?: string; status?: 'open' | 'paid' } = {}) =>
+    request<PurchaseInvoice[]>('GET', `/v1/purchase-invoices${query(params)}`),
+  createPurchaseInvoice: (body: PurchaseInvoiceInput) => request<PurchaseInvoice>('POST', '/v1/purchase-invoices', body),
+  markPurchaseInvoicePaid: (id: string, paidOn: string) => request<PurchaseInvoice>('PATCH', `/v1/purchase-invoices/${id}/paid`, { paidOn }),
   creditHolds: (includeReleased = false) => request<CreditHold[]>('GET', `/v1/governance/credit-holds${includeReleased ? '?includeReleased=true' : ''}`),
   createCreditHold: (body: { clientId: string | null; reason: string }) => request<CreditHold>('POST', '/v1/governance/credit-holds', body),
   releaseCreditHold: (id: string) => request<CreditHold>('DELETE', `/v1/governance/credit-holds/${id}`),

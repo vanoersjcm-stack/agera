@@ -32,6 +32,7 @@ import { type NewDefaults, type NewKind, ShellContext } from './shell';
 import { editionName, hiddenForRole, LEGACY_ROUTES, lastSuite, navFor, topicsFor, readOnlySuite, suitesFor, PORTAL_NAV, previewTier, rememberSuite, setActiveTier, setPreviewTier, SUITES, type Suite, type SuiteId, suiteName } from './suites';
 import { CREDIT_HOLDS_CHANGED, CreditControlView } from './symphony/CreditControl';
 import { InvoicesView } from './symphony/Invoices';
+import { PurchaseInvoicesView } from './symphony/PurchaseInvoices';
 import { RetentionView } from './Idms';
 import { PeopleView } from './symphony/People';
 import { PrognosisView } from './symphony/Prognosis';
@@ -101,6 +102,8 @@ function InternalView({ route, user }: { route: Route; user: UserContext }) {
       return <ProfitLossView route={route} />;
     case 'symphony/invoices':
       return <InvoicesView route={route} />;
+    case 'symphony/purchase-invoices':
+      return <PurchaseInvoicesView route={route} />;
     case 'symphony/third-parties':
     case 'nexus/third-parties':
       return allowed(user, `/${suite}/third-parties`) ? <ThirdPartiesView route={route} /> : <NotAvailable path={route.path} />;
