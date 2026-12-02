@@ -28,7 +28,9 @@ export function SymphonyOverview() {
   const limited = userContext().jobRole === 'FIELD_REPRESENTATIVE';
   const agreements = useLoad(() => (limited ? Promise.resolve(undefined) : api.agreements()));
   const alerts = useLoad(() => (limited ? Promise.resolve(undefined) : api.alerts()));
-  const activity = useLoad(() => (limited ? Promise.resolve(undefined) : api.auditLogs(1, 8)));
+  // Account managers can't read the activity log either.
+  const noActivity = limited || userContext().jobRole === 'ACCOUNT_MANAGER';
+  const activity = useLoad(() => (noActivity ? Promise.resolve(undefined) : api.auditLogs(1, 8)));
   const users = useUsers();
   const n = (v: number | undefined) => (v === undefined ? '—' : String(v));
   const alertCount = alerts.data?.anomalies.length;
@@ -40,7 +42,7 @@ export function SymphonyOverview() {
         <Tile href="#/retailpower/work-orders" value={n(workOrders.data?.items.filter((w) => w.status === 'PENDING' || w.status === 'IN_PROGRESS').length)} label={tr("Open work orders")} />
         <Tile href="#/retailpower/store-visits" value={n(visits.data?.items.filter((v) => v.status === 'PLANNED' || v.status === 'IN_PROGRESS').length)} label={tr("Planned and ongoing store visits")} />
       </div>
-      {!limited && (<>
+      {!noActivity && (<>
       <div className="section-head">
         <h2 className="section-title">{tr("Recent activity")}</h2>
         <a href="#/symphony/activity">{tr("View full activity log")}</a>
