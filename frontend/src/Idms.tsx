@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { api, type DocumentClass, type ErasureMode, type IdmsKind, type IdmsStatus, type RetentionPolicy, type RetentionRun } from './api';
+import { WorkflowStepper } from './WorkflowStepper';
 import { userContext, type UserContext } from './context';
 import { formatDateTime } from './labels';
 import { ViewFrame } from './Layout';
@@ -62,7 +63,9 @@ export function IdmsBadge({ status }: { status: IdmsStatus | undefined }) {
 }
 
 /** Badge plus the one allowed forward step, for users whose role may change the lifecycle. */
-export function IdmsControl({ kind, id, status, onChanged, compact = false }: { kind: IdmsKind; id: string; status: IdmsStatus; onChanged: () => void; compact?: boolean }) {
+const FLOW: IdmsStatus[] = ['DRAFT', 'IN_REVIEW', 'FINAL_LOCKED', 'ARCHIVED_WORM', 'EXPIRED_PURGE'];
+
+export function IdmsControl({ kind, id, status, onChanged, compact = false, record }: { kind: IdmsKind; id: string; status: IdmsStatus; onChanged: () => void; compact?: boolean; record?: string }) {
   const { notify } = useShell();
   const { busy, error, run } = useAction();
   const next = NEXT[status];
@@ -71,6 +74,26 @@ export function IdmsControl({ kind, id, status, onChanged, compact = false }: { 
     if (!next || (next.confirm && !window.confirm(next.confirm))) return;
     void run(() => api.idmsTransition(kind, id, next.to)).then((r) => r && (notify(tf("Lifecycle: {status}", { status: IDMS_LABEL[r.idmsStatus] })), onChanged()));
   };
+  if (!compact) {
+    return (
+      <WorkflowStepper
+        compact
+        current={status}
+        record={record ?? t("this record")}
+        link={window.location.hash.replace(/^#/, '')}
+        onChanged={onChanged}
+        steps={FLOW.map((s) => ({
+          key: s,
+          label: IDMS_LABEL[s],
+          owner: s === 'EXPIRED_PURGE' ? t("the retention job") : t("an HQ admin or account manager"),
+          nudgeRole: s === 'EXPIRED_PURGE' ? undefined : 'HQ_ADMIN',
+          prerequisite: s === 'EXPIRED_PURGE' ? t("Only the retention job sets Expired, after the retention period.") : undefined,
+          advance: allowed && next.to === s ? () => api.idmsTransition(kind, id, s) : undefined,
+          confirm: next?.to === s ? next.confirm : undefined,
+        }))}
+      />
+    );
+  }
   return (
     <span className="idms-control">
       <IdmsBadge status={status} />

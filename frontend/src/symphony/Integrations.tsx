@@ -38,9 +38,29 @@ function MailRelayCard() {
   );
 }
 
+const BUILT_IN = live(() => ([
+  { name: 'Agera.email', what: t("Write and file e-mails per client inside Agera. Sending to outside addresses needs the mail server (SMTP) below.") },
+  { name: 'Agera.memo', what: t("Internal memos and notes, stored in Agera.") },
+  { name: t("Agenda"), what: t("Agenda items, rooms, equipment and leave, fully inside Agera.") },
+]));
+
 export function IntegrationsView() {
   return (
     <ViewFrame title={t("External systems")} subtitle={t("Outside systems Agera can connect to, and whether they are connected.")} crumbs={[SUITE, { label: t("External systems") }]}>
+      <h2 className="section-title">{t("Active inside Agera")}</h2>
+      <div className="integration-grid">
+        {BUILT_IN.map((b) => (
+          <div key={b.name} className="card-panel integration">
+            <div className="panel-head">
+              <h2>{b.name}</h2>
+              <span className="connected">{t("Active")}</span>
+            </div>
+            <p>{b.what}</p>
+            <p className="muted">{t("Built into Agera; no outside account needed.")}</p>
+          </div>
+        ))}
+      </div>
+      <h2 className="section-title">{t("Waiting for credentials")}</h2>
       <div className="integration-grid">
         <MailRelayCard />
         {INTEGRATIONS.map((i) => (

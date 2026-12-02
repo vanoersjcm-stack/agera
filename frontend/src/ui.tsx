@@ -108,7 +108,17 @@ export function SearchInput({ value, onChange, placeholder }: { value: string; o
 }
 
 /** Side panel used for every create form. */
+/** Keeps the page behind a drawer or dialog still; the panel itself scrolls. */
+export function useLockPageScroll(): void {
+  useEffect(() => {
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.body.style.overflow = previous; };
+  }, []);
+}
+
 export function Drawer({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  useLockPageScroll();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', onKey);

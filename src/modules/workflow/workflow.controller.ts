@@ -5,7 +5,7 @@ import { CurrentUser } from '../auth/current-user.decorator.js';
 import { AllowJobRoles } from '../auth/job-roles.js';
 import { ApiErrors, BEARER_AUTH } from '../core/http/api-docs.js';
 import { asObject, oneOf, optionalString, optionalUuid, requiredString } from '../core/http/validation.js';
-import { APPROVAL_ENTITIES, EXCEPTION_STATUSES, type ExceptionStatus, SEVERITIES, WorkflowService } from './workflow.service.js';
+import { APPROVAL_ENTITIES, EXCEPTION_STATUSES, type ExceptionStatus, NUDGE_ROLES, SEVERITIES, WorkflowService } from './workflow.service.js';
 
 const OBJ = { schema: { type: 'object' } };
 
@@ -148,6 +148,28 @@ export class WorkflowController {
   @ApiOkResponse(OBJ)
   notifications(@CurrentUser() identity: AuthenticatedUser): Promise<unknown> {
     return this.workflow.notifications(identity);
+  }
+
+  @Post('notifications/nudge')
+  @AllowJobRoles('HQ_ADMIN', 'ACCOUNT_MANAGER', 'FIELD_REPRESENTATIVE')
+  @ApiOperation({ summary: 'Ask the person (userId) or role responsible for the next workflow step to act; sends in-app notifications' })
+  @ApiBody(OBJ)
+  @ApiCreatedResponse(OBJ)
+  @ApiErrors(400)
+  nudge(@Body() body: unknown, @CurrentUser() identity: AuthenticatedUser): Promise<{ notified: number }> {
+    const raw = asObject(body);
+    const link = requiredString('link', raw.link, 300);
+    if (!link.startsWith('/')) throw new BadRequestException('link must be an Agera path starting with /');
+    return this.workflow.nudge(
+      {
+        userId: optionalUuid('userId', raw.userId),
+        role: raw.role == null ? null : oneOf('role', raw.role, NUDGE_ROLES),
+        step: requiredString('step', raw.step, 120),
+        record: requiredString('record', raw.record, 200),
+        link,
+      },
+      identity,
+    );
   }
 
   @Post('notifications/read')

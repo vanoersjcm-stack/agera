@@ -4,6 +4,7 @@ import {
   api, type ApparelAssignment, type ClaimStatus, type CrewAvailability, type CrewMember, type OpsDashboard, type PoBilling, type PoCategory, type PurchaseOrder, type RackjobCheck, type ReturnChannel,
   type RmaCase, type RmaStatus, type RotationRule, type Shift, type StockClaim, type VehicleAllocation, type VehicleSide,
 } from '../api';
+import { WorkflowStepper } from '../WorkflowStepper';
 import { userContext } from '../context';
 import { formatAmount } from '../format';
 import { useClients, useUsers } from '../directory';
@@ -38,6 +39,7 @@ function ChannelCell({ channel, tracking }: { channel: ReturnChannel; tracking: 
 }
 
 const RMA_LABEL: Record<RmaStatus, string> = live(() => ({ open: t("Open"), approved: t("Approved"), shipped: t("Shipped back"), credited: t("Credited"), rejected: t("Rejected") }));
+const RMA_FLOW: RmaStatus[] = ['open', 'approved', 'shipped', 'credited'];
 const RMA_NEXT: Record<RmaStatus, RmaStatus[]> = { open: ['approved', 'rejected'], approved: ['shipped', 'rejected'], shipped: ['credited', 'rejected'], credited: [], rejected: [] };
 const RMA_REASON: Record<string, string> = live(() => ({ damaged: t("Damaged"), defective: t("Defective"), wrong_delivery: t("Wrong delivery"), expired: t("Expired"), recall: t("Recall"), other: t("Other") }));
 const CLAIM_LABEL: Record<ClaimStatus, string> = live(() => ({ submitted: t("Submitted"), approved: t("Approved"), rejected: t("Rejected"), paid: t("Paid") }));
@@ -379,7 +381,8 @@ export function HoursView() {
                   <td>{s.clockOutAt ? formatDateTime(s.clockOutAt) : <StatusBadge status="needs_follow_up" label={t("Running")} />}</td>
                   <td>{num(s.hours, 2)}</td>
                   <td>{s.geofenceDistanceM === null ? '—' : <span className={s.geofenceDistanceM > 250 ? 'error' : undefined}>{num(s.geofenceDistanceM)} m</span>}</td>
-                  <td><StatusBadge status={s.validationStatus} label={SHIFT_LABEL[s.validationStatus]} />{s.rejectionReason && <><br /><span className="muted">{s.rejectionReason}</span></>}{s.validatedByName && <><br /><span className="muted">{s.validatedByName}</span></>}</td>
+                  <td><WorkflowStepper compact current={s.validationStatus === 'approved' ? 'approved' : 'pending'} stopped={s.validationStatus === 'rejected' ? SHIFT_LABEL.rejected : undefined} record={`${s.userName} · ${formatDate(s.clockInAt)}`} link="/retailpower/hours" onChanged={list.reload}
+                    steps={[{ key: 'pending', label: t("Hours recorded"), done: { by: s.userName, at: s.clockOutAt } }, { key: 'approved', label: SHIFT_LABEL.approved, owner: t("a coordinator"), nudgeRole: 'HQ_ADMIN', prerequisite: s.clockOutAt ? undefined : t("The person has to clock out first."), done: s.validatedByName ? { by: s.validatedByName, at: s.validatedAt } : undefined }]} />{s.rejectionReason && <><br /><span className="muted">{s.rejectionReason}</span></>}{s.validatedByName && <><br /><span className="muted">{s.validatedByName}</span></>}</td>
                   <td>{s.validationStatus === 'pending' && s.clockOutAt && (
                     <><button className="primary" disabled={busy} onClick={() => decide(s, 'approved')}>{t("Approve")}</button> <button disabled={busy} onClick={() => decide(s, 'rejected')}>{t("Reject")}</button></>
                   )}</td>
@@ -569,9 +572,10 @@ function RmaTab() {
           <tbody>{list.data.map((r: RmaCase) => (
             <tr key={r.id}>
               <td>{r.caseNumber}</td><td>{r.storeName}</td><td>{r.productName ?? '—'}</td><td>{r.clientName ?? '—'}</td><td>{r.quantity}</td><td>{RMA_REASON[r.reason] ?? r.reason}</td><ChannelCell channel={r.returnChannel} tracking={r.trackingReference} />
-              <td><StatusBadge status={r.status === 'credited' ? 'approved' : r.status} label={RMA_LABEL[r.status]} /></td>
+              <td><WorkflowStepper compact current={r.status === 'rejected' ? 'open' : r.status} stopped={r.status === 'rejected' ? RMA_LABEL.rejected : undefined} record={tf("RMA {n}", { n: r.caseNumber })} link="/retailpower/rackjobbing" onChanged={list.reload}
+                steps={RMA_FLOW.map((s) => ({ key: s, label: RMA_LABEL[s], owner: t("a coordinator"), nudgeRole: 'HQ_ADMIN' as const, advance: RMA_NEXT[r.status].includes(s) ? () => api.setRmaStatus(r.id, s) : undefined, done: s === 'open' ? { by: r.openedByName, at: r.createdAt } : undefined }))} /></td>
               <td>{formatDate(r.createdAt)} · {r.openedByName}</td>
-              <td>{RMA_NEXT[r.status].map((s) => <button key={s} disabled={busy} onClick={async () => { if (await run(() => api.setRmaStatus(r.id, s))) list.reload(); }}>{RMA_LABEL[s]}</button>)}</td>
+              <td>{RMA_NEXT[r.status].filter((s) => s === 'rejected').map((s) => <button key={s} disabled={busy} onClick={async () => { if (await run(() => api.setRmaStatus(r.id, s))) list.reload(); }}>{RMA_LABEL[s]}</button>)}</td>
             </tr>
           ))}</tbody>
         </table></div>
@@ -724,7 +728,8 @@ function RackjobTab() {
               <td>{ROTATION_LABEL[k.rotationRule]}{k.status === 'done' && <div className="muted small">{k.rotationDone ? t("Done") : t("Not done")}</div>}</td>
               <td>{k.priceProtectionEligible ? <StatusBadge status="approved" label={t("Eligible")} /> : <span className="muted">{t("No")}</span>}</td>
               <td>{k.instructions ?? '—'}{k.resultNotes && <div className="muted small">{k.resultNotes}</div>}</td>
-              <td><StatusBadge status={k.status === 'done' ? 'COMPLETED' : 'PLANNED'} label={k.status === 'done' ? t("Done") : t("Planned")} />{k.completedByName && <div className="muted small">{k.completedByName} · {formatDate(k.completedAt!)}</div>}</td>
+              <td><WorkflowStepper compact current={k.status} record={`${k.storeName}${k.productName ? ` · ${k.productName}` : ''}`} link="/retailpower/rackjobbing" onChanged={list.reload}
+                steps={[{ key: 'planned', label: t("Planned"), done: { by: k.createdByName, at: k.createdAt } }, { key: 'done', label: t("Done"), owner: t("the field representative"), nudgeRole: 'FIELD_REPRESENTATIVE', prerequisite: t("Record the result with “Record result”."), done: k.completedByName ? { by: k.completedByName, at: k.completedAt } : undefined }]} /></td>
               <td>{k.status === 'planned' && (coordinator || fieldRep) && <button onClick={() => setCompleting(k)}>{t("Record result")}</button>}</td>
             </tr>
           ))}</tbody>
@@ -875,7 +880,8 @@ export function ProcurementView() {
               <td className="num">{formatAmount(p.billableTotal, 'EUR')}</td>
               <td className="num">{formatAmount(p.includedTotal, 'EUR')}</td>
               <td>{p.supplierInvoiceNumber ? <>{p.supplierInvoiceNumber} · {formatAmount(p.supplierInvoiceAmount, 'EUR')}{p.status === 'disputed' && <div className="small bad">{tf("Difference {amount}", { amount: formatAmount(p.variance, 'EUR') })}</div>}</> : '—'}</td>
-              <td><StatusBadge status={p.status === 'matched' ? 'approved' : p.status === 'disputed' ? 'not_compliant' : p.status === 'cancelled' ? 'archived' : 'pending_approval'} label={PO_STATUS[p.status]} /></td>
+              <td>{p.status === 'disputed' && <StatusBadge status="not_compliant" label={PO_STATUS.disputed} />}<WorkflowStepper compact current={p.status === 'matched' ? 'matched' : 'open'} stopped={p.status === 'cancelled' ? PO_STATUS.cancelled : undefined} record={tf("PO {n}", { n: p.poNumber })} link="/retailpower/procurement" onChanged={list.reload}
+                steps={[{ key: 'open', label: PO_STATUS.open, done: { by: p.createdByName, at: p.createdAt } }, { key: 'matched', label: PO_STATUS.matched, owner: t("a coordinator"), nudgeRole: 'HQ_ADMIN', prerequisite: t("Match the supplier invoice with “Match invoice”."), done: p.matchedByName ? { by: p.matchedByName, at: p.matchedAt } : undefined }]} /></td>
               <td>{coordinator && (p.status === 'open' || p.status === 'disputed') && <button disabled={busy} onClick={() => setMatching(p)}>{t("Match invoice")}</button>}
                 {coordinator && p.status === 'open' && <button disabled={busy} onClick={async () => { if (window.confirm(t("Cancel this purchase order?")) && (await run(() => api.cancelPurchaseOrder(p.id)))) list.reload(); }}>{t("Cancel")}</button>}</td>
             </tr>

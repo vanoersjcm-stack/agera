@@ -59,6 +59,31 @@ export function SymphonyOverview() {
 
 const PAGE_SIZE = 50;
 
+const AUDIT_TARGETS: [key: string, label: string, href: (id: string) => string][] = [
+  ['dealId', 'Deal', (id) => `/nexus/deals/${id}`],
+  ['agreementId', 'Agreement', (id) => `/nexus/agreements/${id}`],
+  ['roomId', 'Client room', (id) => `/nexus/client-rooms/${id}`],
+  ['clientRoomId', 'Client room', (id) => `/nexus/client-rooms/${id}`],
+  ['dsrId', 'Client room', (id) => `/nexus/client-rooms/${id}`],
+  ['eventId', 'Agenda item', (id) => `/symphony/agenda?event=${id}`],
+  ['approvalId', 'Approval', (id) => `/symphony/approvals/${id}`],
+  ['automationId', 'Automation', (id) => `/symphony/automations/${id}`],
+  ['exceptionId', 'Issue', (id) => `/nexus/exceptions/${id}`],
+  ['clientId', 'Client', (id) => `/nexus/clients/${id}`],
+];
+
+/** The record an activity entry is about, with a link to open it. */
+function auditTarget(details: Record<string, unknown> | null): { label: string; href: string } | null {
+  if (!details) return null;
+  for (const [key, label, href] of AUDIT_TARGETS) {
+    const id = details[key];
+    if (typeof id !== 'string') continue;
+    const name = [details.name, details.title].find((v): v is string => typeof v === 'string' && v.trim() !== '');
+    return { label: name ? `${tr(label)}: ${name}` : tr(label), href: href(id) };
+  }
+  return null;
+}
+
 export function ActivityLogView({ route }: { route: Route }) {
   const users = useUsers();
   const page = Math.max(1, Number(route.params.get('page') ?? '1') || 1);
@@ -90,8 +115,8 @@ export function ActivityLogView({ route }: { route: Route }) {
           <table className="grid">
             <thead>
               <tr>
-                <th>{tr("When")}</th>
-                <th>{tr("Who")}</th>
+                <th className="col-when">{tr("When")}</th>
+                <th className="col-who">{tr("Who")}</th>
                 <th>{tr("What")}</th>
               </tr>
             </thead>
@@ -100,7 +125,10 @@ export function ActivityLogView({ route }: { route: Route }) {
                 <tr key={a.id}>
                   <td>{formatDateTime(a.createdAt)}</td>
                   <td>{userName(users, a.userId, 'System')}</td>
-                  <td>{auditActionLabel(a.action)}</td>
+                  <td>
+                    {auditActionLabel(a.action)}
+                    {(() => { const target = auditTarget(a.details); return target && <> · <a href={`#${target.href}`}>{target.label}</a></>; })()}
+                  </td>
                 </tr>
               ))}
             </tbody>

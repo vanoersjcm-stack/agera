@@ -1,8 +1,8 @@
 import { matchesClient, useClientFilter } from '../clientFilter';
 import { useState } from 'react';
-import { api, type Alert } from '../api';
+import { api, type Alert, type Store } from '../api';
 import { EditStoreDrawer } from '../EditForms';
-import { useUsers, userName } from '../directory';
+import { type ClientRef, useClients, useUsers, userName } from '../directory';
 import { formatDate, STORE_STATUS, VISIT_STATUS } from '../labels';
 import { EmptyState, ViewFrame } from '../Layout';
 import { navigate, type Route, withParams } from '../router';
@@ -80,6 +80,19 @@ export function StoresView({ route }: { route: Route }) {
   );
 }
 
+/** RetailPower › Client › Chain › Store; in Agera the chain is the client that owns the store. The store crumb switches between that chain's stores. */
+function storeCrumbs(store: Store, all: Store[], clients: ClientRef[]) {
+  const client = clients.find((c) => c.clientId === store.clientId);
+  const siblings = all.filter((s) => (s.clientId === store.clientId && s.status === 'active') || s.id === store.id)
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((s) => ({ label: s.name, href: `#/retailpower/stores/${s.id}` }));
+  return [
+    SUITE_CRUMB,
+    client ? { label: client.name, href: `#/nexus/clients/${client.clientId}` } : LIST_CRUMB,
+    { label: store.name, menu: siblings },
+  ];
+}
+
 export function StoreDossier({ id }: { id: string }) {
   const { openNew, notify } = useShell();
   const [editing, setEditing] = useState(false);
@@ -88,6 +101,7 @@ export function StoreDossier({ id }: { id: string }) {
   const visits = useLoad(() => api.visits(id), [id]);
   const alerts = useLoad(() => api.alerts(), [id]);
   const store = stores.data?.items.find((s) => s.id === id);
+  const clients = useClients();
   if (!stores.data || !store) {
     return (
       <ViewFrame title={t("Store")} crumbs={[SUITE_CRUMB, LIST_CRUMB, { label: stores.data ? t("Not found") : t("Loading…") }]}>
@@ -105,7 +119,7 @@ export function StoreDossier({ id }: { id: string }) {
           {issue && <StatusBadge status="not_compliant" label={t("Not compliant")} />}
         </>
       }
-      crumbs={[SUITE_CRUMB, LIST_CRUMB, { label: store.name }]}
+      crumbs={storeCrumbs(store, stores.data.items, clients)}
       actions={
         <>
           <button className="secondary" onClick={() => setEditing(true)}>{t("Edit")}</button>

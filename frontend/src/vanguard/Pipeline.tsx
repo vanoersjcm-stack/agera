@@ -1,6 +1,9 @@
 import { matchesClient, useClientFilter } from '../clientFilter';
 import { type DragEvent, type FormEvent, useState } from 'react';
 import { api, type Deal, type DealPriority, type DealRecord, type DealStage } from '../api';
+import { userContext } from '../context';
+import { readOnlySuite } from '../suites';
+import { WorkflowStepper } from '../WorkflowStepper';
 import { useUsers } from '../directory';
 import { formatDate, formatDateTime } from '../labels';
 import { EmptyState, ViewFrame } from '../Layout';
@@ -211,6 +214,7 @@ export function DealDossier({ id }: { id: string }) {
     );
   }
   const d = data;
+  const canEditDeal = !readOnlySuite('nexus', userContext());
   const remove = () => {
     if (!window.confirm(tf("Delete the deal “{title}”? This cannot be undone.", { title: d.title }))) return;
     void action.run(() => api.deleteDeal(id)).then((r) => r !== undefined && (notify(t("Deal deleted")), navigate('/nexus/pipeline')));
@@ -234,6 +238,24 @@ export function DealDossier({ id }: { id: string }) {
       }
     >
       <ErrorText error={action.error} />
+      <WorkflowStepper
+        current={d.stage}
+        record={d.title}
+        link={`/nexus/deals/${id}`}
+        onChanged={reload}
+        steps={STAGES.map((s, i) => {
+          const h = d.history.find((x) => x.toStage === s);
+          return {
+            key: s,
+            label: DEAL_STAGE[s],
+            owner: d.ownerName ?? t("the deal owner"),
+            nudgeUserId: d.ownerId,
+            nudgeRole: 'ACCOUNT_MANAGER',
+            advance: canEditDeal && STAGES.indexOf(d.stage) === i - 1 ? () => api.setDealStage(id, s) : undefined,
+            done: h ? { by: h.changedByName, at: h.changedAt } : undefined,
+          };
+        })}
+      />
       <DetailList
         items={[
           ['Client', <a key="c" href={`#/nexus/clients/${d.clientId}`}>{d.clientName}</a>],

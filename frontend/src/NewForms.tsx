@@ -39,7 +39,7 @@ export const NEW_ITEMS: NewItem[] = live(() => ([
   { kind: 'contact', label: tr("Contact"), group: 'Nexus' },
   { kind: 'agreement', label: tr("Agreement"), group: 'Nexus' },
   { kind: 'client_room', label: tr("Client room"), group: 'Nexus' },
-  { kind: 'exception', label: tr("Exception"), group: 'Nexus' },
+  { kind: 'exception', label: tr("Issue"), group: 'Nexus' },
   { kind: 'price_list', label: tr("Price list"), group: 'Nexus' },
   { kind: 'document_template', label: tr("Document template"), group: 'Nexus' },
   { kind: 'financial_plan', label: tr("Financial plan"), group: 'Nexus' },

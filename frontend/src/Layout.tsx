@@ -7,10 +7,29 @@ import { t, useLanguage } from './i18n';
 export interface Crumb {
   label: string;
   href?: string;
+  /** Sibling records to switch to straight from the breadcrumb (e.g. other stores of the same chain). */
+  menu?: Crumb[];
 }
 
-/** The suite name already sits next to the waffle menu, so a leading suite crumb is dropped. */
-const SUITE_CRUMBS = new Set(['Symphony', 'Nexus', 'RetailPower', 'Vanguard', 'Client portal']);
+function Breadcrumbs({ crumbs }: { crumbs: Crumb[] }) {
+  return (
+    <nav className="breadcrumbs" aria-label={t("Breadcrumb")}>
+      {crumbs.map((c, i) => (
+        <span key={`${c.label}-${i}`}>
+          {i > 0 && <span className="sep">›</span>}
+          {c.menu && c.menu.length > 1 ? (
+            <details className="crumb-switch">
+              <summary aria-current={i === crumbs.length - 1 ? 'page' : undefined} title={t("Switch")}>{t(brandLabel(c.label))} ▾</summary>
+              <div className="crumb-menu" role="menu">
+                {c.menu.map((m) => <a key={m.href ?? m.label} role="menuitem" href={m.href} aria-current={m.label === c.label ? 'page' : undefined}>{m.label}</a>)}
+              </div>
+            </details>
+          ) : c.href && i < crumbs.length - 1 ? <a href={c.href}>{t(brandLabel(c.label))}</a> : <span aria-current={i === crumbs.length - 1 ? 'page' : undefined}>{t(brandLabel(c.label))}</span>}
+        </span>
+      ))}
+    </nav>
+  );
+}
 
 /** Common frame for every view: breadcrumb (Suite › Section › Record), title and page actions. */
 export function ViewFrame({
@@ -28,33 +47,13 @@ export function ViewFrame({
 }) {
   const crumbSlot = useCrumbSlot();
   useLanguage();
-  crumbs = crumbs.length > 1 && SUITE_CRUMBS.has(crumbs[0].label) ? crumbs.slice(1) : crumbs;
   return (
     <section>
-      {crumbs.length > 0 && (crumbSlot ? createPortal(
-        <nav className="breadcrumbs" aria-label={t("Breadcrumb")}>
-          {crumbs.map((c, i) => (
-            <span key={`${c.label}-${i}`}>
-              {i > 0 && <span className="sep">›</span>}
-              {c.href && i < crumbs.length - 1 ? <a href={c.href}>{t(brandLabel(c.label))}</a> : <span aria-current={i === crumbs.length - 1 ? 'page' : undefined}>{t(brandLabel(c.label))}</span>}
-            </span>
-          ))}
-        </nav>,
-        crumbSlot,
-      ) : (
-        <nav className="breadcrumbs" aria-label={t("Breadcrumb")}>
-          {crumbs.map((c, i) => (
-            <span key={`${c.label}-${i}`}>
-              {i > 0 && <span className="sep">›</span>}
-              {c.href && i < crumbs.length - 1 ? <a href={c.href}>{t(brandLabel(c.label))}</a> : <span aria-current={i === crumbs.length - 1 ? 'page' : undefined}>{t(brandLabel(c.label))}</span>}
-            </span>
-          ))}
-        </nav>
-      ))}
+      {crumbs.length > 0 && (crumbSlot ? createPortal(<Breadcrumbs crumbs={crumbs} />, crumbSlot) : <Breadcrumbs crumbs={crumbs} />)}
       <header className="view-header">
         <div>
           <h1>{t(title)}</h1>
-          {subtitle && <p className="view-subtitle">{typeof subtitle === 'string' ? t(subtitle) : subtitle}</p>}
+          {subtitle && (typeof subtitle === 'string' ? <p className="view-subtitle">{t(subtitle)}</p> : <div className="view-subtitle">{subtitle}</div>)}
         </div>
         {actions && <div className="view-actions">{actions}</div>}
       </header>

@@ -228,7 +228,7 @@ export function ExceptionsView({ route }: { route: Route }) {
   const list = useLoad(() => api.exceptions(status === 'all' ? undefined : status), [status]);
   const clientFilter = useClientFilter();
   return (
-    <ViewFrame title={tr("Exceptions")} subtitle={tr("Issues that need an owner and a resolution")} crumbs={[{ label: tr("Nexus"), href: '#/nexus' }, { label: tr("Exceptions") }]} actions={<button className="primary" onClick={() => openNew('exception')}>{tr("+ New exception")}</button>}>
+    <ViewFrame title={tr("Issues")} subtitle={tr("Issues that need an owner and a resolution")} crumbs={[{ label: tr("Nexus"), href: '#/nexus' }, { label: tr("Issues") }]} actions={<button className="primary" onClick={() => openNew('exception')}>{tr("+ New issue")}</button>}>
       <div className="list-toolbar">
         <FilterChips value={status} onChange={(v) => navigate(withParams(route, { status: v === 'unresolved' ? null : v }))} chips={[{ value: 'unresolved', label: tr("Unresolved") }, { value: 'open', label: tr("Open") }, { value: 'in_progress', label: tr("In progress") }, { value: 'resolved', label: tr("Resolved") }, { value: 'all', label: tr("All") }]} />
       </div>
@@ -236,7 +236,7 @@ export function ExceptionsView({ route }: { route: Route }) {
       {list.data?.length === 0 && <EmptyState title={tr("No exceptions")}>{tr("Log one with “+ New exception”, or from an alert.")}</EmptyState>}
       {list.data && list.data.length > 0 && (
         <table className="grid clickable">
-          <thead><tr><th>{tr("Exception")}</th><th>{tr("Severity")}</th><th>{tr("Responsible")}</th><th>{tr("Store / client")}</th><th>{tr("Status")}</th></tr></thead>
+          <thead><tr><th>{tr("Issue")}</th><th>{tr("Severity")}</th><th>{tr("Responsible")}</th><th>{tr("Store / client")}</th><th>{tr("Status")}</th></tr></thead>
           <tbody>
             {list.data.filter((e) => matchesClient(clientFilter, e.clientId)).map((e) => (
               <tr key={e.id} onClick={() => navigate(`/nexus/exceptions/${e.id}`)}>
@@ -261,8 +261,8 @@ export function ExceptionDossier({ id }: { id: string }) {
   const contacts = useLoad(() => (ex.data?.clientId ? api.client(ex.data.clientId).then((c) => c.contacts) : Promise.resolve([] as Contact[])), [ex.data?.clientId]);
   const [resolution, setResolution] = useState('');
   const action = useAction();
-  const crumbs = [{ label: tr("Nexus"), href: '#/nexus' }, { label: tr("Exceptions"), href: '#/nexus/exceptions' }];
-  if (!ex.data) return <ViewFrame title={tr("Exception")} crumbs={[...crumbs, { label: tr("Loading…") }]}><Loading error={ex.error} /></ViewFrame>;
+  const crumbs = [{ label: tr("Nexus"), href: '#/nexus' }, { label: tr("Issues"), href: '#/nexus/exceptions' }];
+  if (!ex.data) return <ViewFrame title={tr("Issue")} crumbs={[...crumbs, { label: tr("Loading…") }]}><Loading error={ex.error} /></ViewFrame>;
   const e: ExceptionRecord = ex.data;
   const save = (body: Parameters<typeof api.updateException>[1], msg: string) => void action.run(() => api.updateException(id, body)).then((r) => r && (notify(msg), ex.reload()));
   return (

@@ -95,7 +95,7 @@ function navItems(suite: SuiteId, user: UserContext): NavItem[] {
         { path: '/nexus/financial-plans', label: t("Financial plans"), description: t("Plans, plan lines and approval") },
         { path: '/nexus/price-lists', label: t("Price lists"), description: t("Client and volume prices on top of the catalogue") },
         { path: '/nexus/templates', label: t("Document templates"), description: t("Proposals and letters filled with client data") },
-        { path: '/nexus/exceptions', label: t("Exceptions"), description: t("Issues with an owner, severity and resolution") },
+        { path: '/nexus/exceptions', label: t("Issues"), description: t("Issues with an owner, severity and resolution") },
         { path: '/nexus/alerts', label: t("Alerts"), description: t("Plan deviations, inactive rooms, non-compliant stores") },
         { path: '/nexus/mail-merge', label: t("ManyMail"), description: t("Personalised e-mail to a group of clients from a template") },
         { path: '/nexus/print', label: t("Print & Scan"), description: t("Pull printing with a release code, and scans into the client's document vault") },
@@ -246,7 +246,7 @@ export function topicsFor(suite: SuiteId, user: UserContext): NavTopic[] {
   if (suite === 'symphony') {
     const add = (topic: TopicId, item: NavItem) => topics.find((tp) => tp.id === topic)?.items.push(item);
     if (suitesFor(user).some((s) => s.id === 'nexus') && navFor('nexus', user).some((i) => i.path === '/nexus/exceptions')) {
-      add('workflow', { path: '/nexus/exceptions', label: t("Open workflow items"), description: t("Exceptions that still need someone") });
+      add('workflow', { path: '/nexus/exceptions', label: t("Open workflow items"), description: t("Issues that still need someone") });
     }
     if (byPath.has('/symphony/approvals')) {
       add('governance', { path: '/symphony/approvals?show=pending', label: t("Status on approvals"), description: t("Approvals waiting for a decision") });

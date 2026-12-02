@@ -1,5 +1,6 @@
 import { type FormEvent, useState } from 'react';
 import { api, type AssetBooking, type AssetCategory, type BookableAsset, type BookingMode, type CalendarEvent, type LeaveRequest, type LeaveType } from './api';
+import { WorkflowStepper } from './WorkflowStepper';
 import { userContext, type UserContext } from './context';
 import { live, locale, t, tf } from './i18n';
 import { formatDateTime } from './labels';
@@ -215,13 +216,26 @@ export function LeaveGrid({ route, anchor }: { route: Route; anchor: Date }) {
         <>
           <h2>{data.data.canApprove ? t("Waiting for your approval") : t("Your requests waiting for approval")}</h2>
           <table className="grid">
-            <thead><tr><th>{t("Employee")}</th><th>{t("Type")}</th><th>{t("From")}</th><th>{t("Until")}</th><th>{t("Note")}</th><th /></tr></thead>
+            <thead><tr><th>{t("Employee")}</th><th>{t("Type")}</th><th>{t("From")}</th><th>{t("Until")}</th><th>{t("Note")}</th><th>{t("Workflow")}</th><th /></tr></thead>
             <tbody>
               {pending.map((l) => (
                 <tr key={l.id}>
                   <td>{l.userName}</td><td>{LEAVE_TYPE[l.leaveType]}</td><td>{l.startDate}</td><td>{l.endDate}</td><td>{l.note ?? '—'}</td>
                   <td>
-                    {data.data!.canApprove && <><button className="primary small" disabled={busy} onClick={() => act(() => api.decideLeave(l.id, 'approved'))}>{t("Approve")}</button>{' '}<button className="secondary small" disabled={busy} onClick={() => act(() => api.decideLeave(l.id, 'rejected'))}>{t("Reject")}</button>{' '}</>}
+                    <WorkflowStepper
+                      compact
+                      current="pending"
+                      record={`${l.userName} · ${LEAVE_TYPE[l.leaveType]} ${l.startDate}–${l.endDate}`}
+                      link="/symphony/agenda?tab=leave"
+                      onChanged={() => setReload((n) => n + 1)}
+                      steps={[
+                        { key: 'pending', label: t("Requested"), done: { by: l.userName, at: l.createdAt } },
+                        { key: 'approved', label: t("Approved"), owner: t("an approver"), nudgeRole: 'HQ_ADMIN', advance: data.data!.canApprove ? () => api.decideLeave(l.id, 'approved') : undefined },
+                      ]}
+                    />
+                  </td>
+                  <td>
+                    {data.data!.canApprove && <><button className="secondary small" disabled={busy} onClick={() => act(() => api.decideLeave(l.id, 'rejected'))}>{t("Reject")}</button>{' '}</>}
                     <button className="link-button danger" disabled={busy} onClick={() => act(() => api.cancelLeave(l.id))}>{t("Withdraw")}</button>
                   </td>
                 </tr>

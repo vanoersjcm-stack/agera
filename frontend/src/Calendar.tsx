@@ -10,6 +10,7 @@ import { AppointmentAssets, BOOKING_MODE, isAgendaAdmin, LeaveGrid, RoomsPanel }
 import { formatDateTime } from './labels';
 import { EmptyState, ViewFrame } from './Layout';
 import { navigate, type Route, withParams } from './router';
+import { useShell } from './shell';
 import { DetailList, Drawer, ErrorText, Field, FilterChips, FormActions, Loading, StatusBadge, useAction, useLoad } from './ui';
 
 type Mode = 'day' | 'week' | 'month';
@@ -61,6 +62,7 @@ export function CalendarView({ route }: { route: Route }) {
     : mode === 'week' ? tf("Week of {date}", { date: from.toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' }) })
     : anchor.toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   const today = dayKey(new Date());
+  const { notify } = useShell();
 
   const tab = (['leave', 'rooms'].includes(route.params.get('tab') ?? '') ? route.params.get('tab') : 'agenda') as 'agenda' | 'leave' | 'rooms';
   const open = (i: CalendarItem) => (i.kind === 'appointment' ? go({ event: i.id }) : i.kind === 'leave' ? go({ tab: 'leave' }) : i.link && navigate(i.link));
@@ -109,7 +111,7 @@ export function CalendarView({ route }: { route: Route }) {
             const list = byDay.get(k) ?? [];
             const outside = mode === 'month' && d.getMonth() !== anchor.getMonth();
             return (
-              <div key={k} className={`agenda-cell${outside ? ' outside' : ''}${k === today ? ' today' : ''}`} onDoubleClick={() => setCreating(new Date(d.getFullYear(), d.getMonth(), d.getDate(), 9))}>
+              <div key={k} className={`agenda-cell${outside ? ' outside' : ''}${k === today ? ' today' : ''}`} onDoubleClick={() => (k < today ? notify(t("Agenda items can't be scheduled in the past.")) : setCreating(new Date(d.getFullYear(), d.getMonth(), d.getDate(), 9)))}>
                 <button type="button" className="agenda-date" onClick={() => go({ view: 'day', date: k })}>{d.getDate()}</button>
                 {(mode === 'month' ? list.slice(0, 4) : list).map(chip)}
                 {mode === 'month' && list.length > 4 && <button type="button" className="agenda-more" onClick={() => go({ view: 'day', date: k })}>{tf("+{n} more", { n: list.length - 4 })}</button>}

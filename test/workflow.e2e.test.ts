@@ -80,4 +80,15 @@ describe('health scores', () => {
       assert.ok(['healthy', 'watch', 'at_risk'].includes(c.band));
     }
   });
+
+  it('nudges the role or person responsible for the next workflow step (HUR-07)', async () => {
+    const byRole = await api<{ notified: number }>(alice, 'POST', '/v1/notifications/nudge', { userId: aliceId, step: 'Final (locked)', record: `Nudge ${stamp}`, link: '/nexus/agreements' });
+    assert.equal(byRole.status, 201);
+    assert.equal(byRole.body.notified, 1);
+    assert.equal((await api(alice, 'POST', '/v1/notifications/nudge', { role: 'HQ_ADMIN', step: 'x', record: 'y', link: '/nexus' })).status, 201);
+    assert.equal((await api(carol, 'POST', '/v1/notifications/nudge', { role: 'HQ_ADMIN', step: 'x', record: 'y', link: '/nexus' })).status, 403);
+    assert.equal((await api(alice, 'POST', '/v1/notifications/nudge', { step: 'x', record: 'y', link: '/nexus' })).status, 400);
+    assert.equal((await api(alice, 'POST', '/v1/notifications/nudge', { role: 'HQ_ADMIN', step: 'x', record: 'y', link: 'https://evil.example' })).status, 400);
+    assert.equal((await api(alice, 'POST', '/v1/notifications/nudge', { role: 'CLIENT_VIEWER', step: 'x', record: 'y', link: '/nexus' })).status, 400);
+  });
 });

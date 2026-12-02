@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, type VisitMedia, type VisitStatus, type VisitSummary } from '../api';
+import { WorkflowStepper } from '../WorkflowStepper';
 import { useClientFilter } from '../clientFilter';
 import { isOffline, queuePhoto, queueReport } from '../offlineQueue';
 import { useUsers, userName } from '../directory';
@@ -8,7 +9,7 @@ import { COMPLIANCE, formatDate, formatDateTime, VISIT_STATUS } from '../labels'
 import { EmptyState, ViewFrame } from '../Layout';
 import { navigate, type Route, withParams } from '../router';
 import { useShell } from '../shell';
-import { DetailList, ErrorText, FilterChips, includesText, Loading, SearchInput, StatusBadge, Stepper, useAction, useLoad } from '../ui';
+import { DetailList, ErrorText, FilterChips, includesText, Loading, SearchInput, StatusBadge, useAction, useLoad } from '../ui';
 import { t, tf, live } from '../i18n';
 
 const SUITE_CRUMB = live(() => ({ label: t("RetailPower"), href: '#/retailpower' }));
@@ -333,7 +334,18 @@ export function VisitDossier({ id }: { id: string }) {
       {v.status === 'CANCELLED' ? (
         <p className="callout">{t("This visit was cancelled.")}</p>
       ) : (
-        <Stepper steps={['Planned', 'In progress', 'Visit report', 'Completed']} current={step} />
+        <WorkflowStepper
+          current={['PLANNED', 'IN_PROGRESS', 'REPORT', 'COMPLETED'][step]}
+          record={title}
+          link={`/retailpower/store-visits/${id}`}
+          onChanged={summary.reload}
+          steps={[
+            { key: 'PLANNED', label: t("Planned") },
+            { key: 'IN_PROGRESS', label: t("In progress"), owner: userName(users, v.fieldRepId), nudgeUserId: v.fieldRepId, advance: v.status === 'PLANNED' ? () => api.setVisitStatus(id, 'IN_PROGRESS') : undefined },
+            { key: 'REPORT', label: t("Visit report"), owner: userName(users, v.fieldRepId), nudgeUserId: v.fieldRepId, prerequisite: t("Save the report with a compliance result below.") },
+            { key: 'COMPLETED', label: t("Completed"), owner: userName(users, v.fieldRepId), nudgeUserId: v.fieldRepId, prerequisite: hasReport ? undefined : t("Save the report with a compliance result before completing the visit."), advance: v.status === 'IN_PROGRESS' && hasReport ? () => api.setVisitStatus(id, 'COMPLETED') : undefined },
+          ]}
+        />
       )}
       <ErrorText error={action.error} />
       <DetailList

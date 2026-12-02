@@ -65,6 +65,12 @@ main { flex: 1; padding: 1.25rem 1.75rem 3rem; max-width: 1150px; min-width: 0; 
 /* Page frame */
 .breadcrumbs { font-size: 0.85rem; color: var(--muted); margin-bottom: 0.35rem; }
 .breadcrumbs .sep { margin: 0 0.4rem; }
+.crumb-switch { display: inline-block; position: relative; }
+.crumb-switch summary { cursor: pointer; list-style: none; display: inline; }
+.crumb-switch summary::-webkit-details-marker { display: none; }
+.crumb-menu { position: absolute; z-index: 60; top: 1.4rem; left: 0; min-width: 14rem; max-height: 50vh; overflow: auto; background: var(--surface); border: 1px solid var(--border, #d6dbe4); border-radius: 8px; box-shadow: 0 8px 24px rgba(20, 33, 61, 0.18); padding: 0.3rem 0; }
+.crumb-menu a { display: block; padding: 0.35rem 0.8rem; color: var(--text); text-decoration: none; white-space: nowrap; }
+.crumb-menu a:hover, .crumb-menu a[aria-current='page'] { background: var(--surface-3); }
 .view-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; flex-wrap: wrap; margin-bottom: 0.75rem; }
 .view-subtitle { margin: 0.35rem 0 0; color: var(--muted); }
 .view-actions { display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; }
@@ -339,6 +345,9 @@ button.secondary, .button-link, select, input, textarea, .chip { border-color: v
 .board-cards { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 0.6rem; padding-inline-end: 2px; }
 .board-column.drop { background: #dbeafe; outline: 2px dashed var(--accent); }
 .board-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 0.8rem; color: var(--text-2); font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; }
+.board-head { white-space: nowrap; gap: 0.4rem; }
+.grid .col-when { width: 11rem; }
+.grid .col-who { width: 11rem; }
 .board-head span { font-weight: 500; color: var(--text-muted); text-transform: none; letter-spacing: 0; }
 .deal-card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 0.7rem; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05); cursor: grab; font-size: 0.85rem; display: flex; flex-direction: column; gap: 0.3rem; }
 .deal-card:hover { border-color: var(--accent); }
@@ -999,3 +1008,16 @@ tr.row-error td { background: color-mix(in srgb, var(--danger, #c0392b) 12%, tra
 .leave-grid thead th.leave-name { z-index: 21; }
 .contact-name { border: 1px solid var(--border); border-radius: 8px; padding: 0.5rem 0.75rem; margin: 0.5rem 0; }
 .contact-name legend { font-size: 0.8rem; color: var(--muted); padding: 0 0.3rem; }
+.workflow-stepper { display: flex; flex-wrap: wrap; align-items: center; gap: 0.2rem; list-style: none; padding: 0; margin: 0.5rem 0; }
+.workflow-stepper li { display: inline-flex; align-items: center; gap: 0.2rem; }
+.workflow-stepper .sep { color: var(--muted); }
+.wf-step { border: 1px solid var(--border, #d6dbe4); background: var(--surface); border-radius: 999px; padding: 0.25rem 0.7rem; font-size: 0.85rem; color: var(--text-2); cursor: pointer; }
+.wf-step.done { background: var(--tint-green); color: var(--tone-green); border-color: transparent; }
+.wf-step.current { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; }
+.wf-step.next.can { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.wf-step.future, .wf-step.next { border-style: dashed; }
+.wf-step.stopped { background: var(--surface-3); color: var(--text-3); cursor: default; }
+.wf-detail { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; margin: 0.25rem 0 0.75rem; padding: 0.55rem 0.8rem; border: 1px solid var(--border, #d6dbe4); border-radius: 8px; background: var(--surface-3); font-size: 0.88rem; }
+.workflow.compact .wf-step { padding: 0.1rem 0.45rem; font-size: 0.75rem; }
+.workflow.compact .workflow-stepper { margin: 0; }
+.workflow.compact .wf-detail { font-size: 0.8rem; padding: 0.4rem 0.6rem; }

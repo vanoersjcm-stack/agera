@@ -77,6 +77,7 @@ export const COMPLIANCE: Record<string, string> = live(() => ({
 
 export const AUDIT_ACTION: Record<string, string> = live(() => ({
   'client.created': t("Created a client"),
+  'workflow.nudge_sent': t("Sent a workflow nudge"),
   'client.updated': t("Updated a client"),
   'contact.created': t("Added a contact"),
   'contact.updated': t("Updated a contact"),

@@ -14,8 +14,10 @@ function current(): Route {
   return { path: clean, segments: clean.split('/').filter(Boolean), params: new URLSearchParams(query) };
 }
 
+/** Changing only the query (tab, filter, open record panel) replaces the history entry, so Back leaves the page. */
 export function navigate(to: string): void {
-  window.location.hash = to;
+  if (to.split('?')[0] === current().path) window.location.replace(`#${to}`);
+  else window.location.hash = to;
 }
 
 /** Same path with some query parameters changed (empty values are removed). */

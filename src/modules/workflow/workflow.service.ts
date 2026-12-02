@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import type { EntityManager } from 'typeorm';
 import type { AuthenticatedUser } from '../auth/authenticated-user.js';
 import { AuditService } from '../core/audit/audit.service.js';
+import { accountRole } from '../user/user-admin.service.js';
 import { TenantContext } from '../core/tenancy/tenant-context.service.js';
 import { TenantTransaction } from '../core/tenancy/tenant-transaction.service.js';
 import { FinancialsService } from '../financials/financials.service.js';
@@ -11,6 +12,8 @@ import { UserService } from '../user/user.service.js';
 
 export const APPROVAL_ENTITIES = ['financial_plan', 'agreement', 'invoice'] as const;
 export type ApprovalEntity = (typeof APPROVAL_ENTITIES)[number];
+export const NUDGE_ROLES = ['PLATFORM_ADMIN', 'HQ_ADMIN', 'ACCOUNT_MANAGER', 'FIELD_REPRESENTATIVE'] as const;
+export type NudgeRole = (typeof NUDGE_ROLES)[number];
 export const SEVERITIES = ['low', 'medium', 'high'] as const;
 export const EXCEPTION_STATUSES = ['open', 'in_progress', 'resolved'] as const;
 export type ExceptionStatus = (typeof EXCEPTION_STATUSES)[number];
@@ -304,6 +307,26 @@ export class WorkflowService {
       );
       const [{ unread }] = await m.query('SELECT count(*)::int AS unread FROM notifications WHERE tenant_id = $1 AND user_id = $2 AND read_at IS NULL', [this.t, actor.id]);
       return { unread, items };
+    });
+  }
+
+  /** In-app reminder to whoever must take the next workflow step: one person, or every active user with the role. */
+  async nudge(input: { userId: string | null; role: NudgeRole | null; step: string; record: string; link: string }, identity: AuthenticatedUser): Promise<{ notified: number }> {
+    if (!input.userId && !input.role) throw new BadRequestException('userId or role is required');
+    const actor = await this.userService.resolveActor(identity);
+    const from = [actor.firstName, actor.lastName].filter(Boolean).join(' ') || actor.email;
+    return this.tx.run(async (m) => {
+      let ids: string[];
+      if (input.userId) {
+        await this.assertUsers(m, [input.userId]);
+        ids = [input.userId];
+      } else {
+        const rows: { id: string; realmRoles: string[] }[] = await m.query('SELECT id, realm_roles AS "realmRoles" FROM users WHERE tenant_id = $1 AND is_active AND id <> $2', [this.t, actor.id]);
+        ids = rows.filter((r) => accountRole(r.realmRoles ?? []) === input.role).map((r) => r.id);
+      }
+      for (const id of ids) await this.notify(m, id, `Nudge: ${input.step}`, `${from} asks you to take the step “${input.step}” for ${input.record}.`, input.link);
+      this.audit.logAction(this.t, actor.id, 'workflow.nudge_sent', { step: input.step, record: input.record, link: input.link, role: input.role, userId: input.userId, recipients: ids.length });
+      return { notified: ids.length };
     });
   }
 

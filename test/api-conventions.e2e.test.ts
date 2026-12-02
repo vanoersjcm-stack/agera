@@ -183,6 +183,7 @@ describe('OpenAPI document', () => {
       '/v1/exceptions/{id}': ['get', 'patch'],
       '/v1/notifications': ['get'],
       '/v1/notifications/read': ['post'],
+      '/v1/notifications/nudge': ['post'],
       '/v1/clients-health': ['get'],
       '/v1/reports/datasets': ['get'],
       '/v1/reports/kpis': ['get'],

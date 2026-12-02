@@ -602,6 +602,7 @@ export interface UserAccountPage {
   managementAvailable: boolean;
 }
 
+export type NudgeRole = 'PLATFORM_ADMIN' | 'HQ_ADMIN' | 'ACCOUNT_MANAGER' | 'FIELD_REPRESENTATIVE';
 export type IdmsStatus = 'DRAFT' | 'IN_REVIEW' | 'FINAL_LOCKED' | 'ARCHIVED_WORM' | 'EXPIRED_PURGE';
 export type IdmsKind = 'documents' | 'agreements' | 'financial_models' | 'invoices';
 export type DocumentClass = 'invoice' | 'agreement' | 'financial_plan' | 'office_doc' | 'visit_report' | 'survey_response';
@@ -1070,6 +1071,7 @@ export const api = {
   updateException: (id: string, body: Partial<{ title: string; description: string | null; severity: ExceptionSeverity; status: ExceptionStatus; ownerId: string | null; clientContactId: string | null; executiveId: string | null; resolution: string | null }>) =>
     request<ExceptionRecord>('PATCH', `/v1/exceptions/${id}`, body),
   notifications: () => request<{ unread: number; items: AppNotification[] }>('GET', '/v1/notifications'),
+  nudge: (body: { role: NudgeRole | null; userId: string | null; step: string; record: string; link: string }) => request<{ notified: number }>('POST', '/v1/notifications/nudge', body),
   readNotifications: (id?: string) => request<null>('POST', '/v1/notifications/read', id ? { id } : {}),
   clientsHealth: () => request<ClientHealth[]>('GET', '/v1/clients-health'),
   priceLists: (clientId?: string) => request<PriceList[]>('GET', `/v1/price-lists${clientId ? `?clientId=${clientId}` : ''}`),
