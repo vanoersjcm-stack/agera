@@ -248,7 +248,7 @@ export function TableWrap({ children, plain }: { children: ReactNode; plain?: bo
     ...[...hiddenAt].map((i) => `${root} > table > * > tr > :nth-child(${i + 1}):not([colspan]) { display: none; }`),
     sortAt >= 0 && info.matches && prefs.sort ? `${root} > table > thead > tr:first-child > th:nth-child(${sortAt + 1})::after { content: '${prefs.sort.dir === 1 ? ' ▲' : ' ▼'}'; color: var(--accent); }` : '',
     fixed ? `${root} > table { table-layout: fixed; width: ${visibleCols.reduce((s, { h }) => s + prefs.widths[h], 0)}px; }
-      ${root} > table > * > tr > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      ${root} > table > * > tr > * { white-space: normal; overflow-wrap: anywhere; }
       ${visibleCols.map(({ h, i }) => `${root} > table > thead > tr:first-child > th:nth-child(${i + 1}) { width: ${prefs.widths[h]}px; }`).join('\n')}` : '',
   ].join('\n') : '';
 

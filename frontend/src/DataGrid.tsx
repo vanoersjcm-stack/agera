@@ -214,7 +214,7 @@ export function DataGrid<T>({ id, columns, rows, rowKey, exportName }: { id: str
               <tr key={rowKey(r)}>
                 {visible.map((c) => {
                   const v = c.value(r);
-                  return <td key={c.key} className={[c.num ? 'num' : '', c.mono ? 'mono' : ''].join(' ').trim() || undefined} title={fixed && typeof v === 'string' ? v : undefined}>{c.render ? c.render(r) : (v ?? '—')}</td>;
+                  return <td key={c.key} className={[c.num ? 'num' : '', c.mono ? 'mono' : ''].join(' ').trim() || undefined}>{c.render ? c.render(r) : (v ?? '—')}</td>;
                 })}
               </tr>
             ))}
