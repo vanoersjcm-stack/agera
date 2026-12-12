@@ -5,6 +5,8 @@ import { ClientSelect } from '../DocumentCreate';
 import { useUsers } from '../directory';
 import { t as tr, tf, live } from '../i18n';
 import { ViewFrame } from '../Layout';
+import { userContext } from '../context';
+import { readOnlySuite } from '../suites';
 import { ErrorText, Field, includesText, Loading, SearchInput, Stepper, useAction, useLoad } from '../ui';
 
 const SUITE = live(() => ({ label: tr("Nexus"), href: '#/nexus' }));
@@ -36,7 +38,7 @@ export function MailMergeView() {
 
   useEffect(() => {
     api.documentTemplates().then((r) => setTemplates(r.items.filter((x) => x.kind === 'mail' && x.active !== false)), () => setTemplates([]));
-    api.surveyAudience({ targetType: 'client_cohort', all: true }).then((r) => setSectors(r.sectors), () => undefined);
+    if (!readOnlySuite('nexus', userContext())) api.surveyAudience({ targetType: 'client_cohort', all: true }).then((r) => setSectors(r.sectors), () => undefined);
   }, []);
 
   const filtered = !!(sector || manager || minArr || maxHealth);
