@@ -761,7 +761,12 @@ button.wide { width: 100%; }
 .doc-icon-slides { color: #d97706; }
 
 /* RetailPower back office (Wave B) */
-.table-wrap { overflow-x: auto; }
+.table-wrap { overflow: auto; margin-top: 0.75rem; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
+.table-wrap > table.grid { margin-top: 0; border: 0; border-radius: 0; overflow: visible; }
+.table-wrap > table.grid > thead { position: sticky; top: 0; z-index: 2; }
+.table-wrap > table.grid > thead th { box-shadow: inset 0 -1px 0 var(--border); }
+.drawer .table-wrap { max-height: none; }
+@media print { .table-wrap { max-height: none !important; overflow: visible; border: 0; } }
 .chip-row { display: flex; flex-wrap: wrap; gap: 0.75rem; }
 .button-like { color: var(--accent); cursor: pointer; font-weight: 600; }
 .button-like:hover { text-decoration: underline; }
@@ -1050,10 +1055,10 @@ tr.row-error td { background: color-mix(in srgb, var(--danger, #c0392b) 12%, tra
 .pnl-legend i.actual { background: #16a34a; }
 
 /* DataGrid: sortable, filterable, resizable tables */
-.data-grid .grid-toolbar { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; margin-top: 0.75rem; }
-.data-grid .grid-count { margin-inline-start: auto; }
-.data-grid .grid-hint { margin: 0.35rem 0 0; }
-.data-grid .grid-toolbar button[aria-pressed='true'] { border-color: var(--accent); color: var(--accent); }
+.grid-toolbar { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; margin-top: 0.75rem; }
+.grid-toolbar .grid-count { margin-inline-start: auto; }
+.grid-hint { margin: 0.35rem 0 0; }
+.grid-toolbar button[aria-pressed='true'] { border-color: var(--accent); color: var(--accent); }
 .grid-menu-anchor { position: relative; }
 .grid-columns-menu { max-height: 60vh; overflow: auto; min-width: 230px; }
 .grid-column-option { display: flex; gap: 0.5rem; align-items: center; padding: 0.3rem 0.6rem; cursor: pointer; font-size: 0.9rem; }
@@ -1070,3 +1075,16 @@ tr.row-error td { background: color-mix(in srgb, var(--danger, #c0392b) 12%, tra
 .data-grid td.mono { white-space: nowrap; }
 .grid-filter-row th { padding: 0.3rem 0.5rem; text-transform: none; letter-spacing: normal; }
 .grid-filter-row input, .grid-filter-row select { width: 100%; padding: 0.3rem; font-size: 0.85rem; box-sizing: border-box; min-width: 0; }
+
+/* TableWrap: tools, filters and resize handles on every table */
+.tw-collapse { background: none; border: 1px solid var(--border); border-radius: 6px; color: var(--muted); padding: 0.2rem 0.5rem; cursor: pointer; font: inherit; font-size: 0.85rem; }
+.tw-collapse:hover { color: var(--accent); border-color: var(--accent); }
+.tw-filters { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 0.5rem 0.75rem; margin-top: 0.6rem; padding: 0.6rem 0.75rem; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
+.tw-filter { display: flex; flex-direction: column; gap: 0.2rem; font-size: 0.75rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; }
+.tw-filter input, .tw-filter select { font-size: 0.85rem; padding: 0.3rem; text-transform: none; letter-spacing: normal; min-width: 0; }
+.table-wrap { position: relative; }
+.tw-interactive > table > thead > tr:first-child > th { cursor: pointer; user-select: none; }
+.tw-interactive > table > thead > tr:first-child > th:hover { color: var(--accent); }
+.tw-handles { position: sticky; top: 0; height: 0; z-index: 3; }
+.tw-resize { position: absolute; top: 0; width: 8px; cursor: col-resize; touch-action: none; }
+.tw-resize:hover { background: color-mix(in srgb, var(--accent) 45%, transparent); }

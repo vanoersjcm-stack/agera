@@ -8,7 +8,7 @@ import { formatDateTime } from './labels';
 import { ViewFrame } from './Layout';
 import type { Route } from './router';
 import { useShell } from './shell';
-import { Drawer, ErrorText, Field, Loading, StatusBadge, useAction, useLoad } from './ui';
+import { Drawer, ErrorText, Field, Loading, StatusBadge, useAction, useLoad, TableWrap } from './ui';
 
 const SCAN_ACCEPT = '.pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png';
 
@@ -142,7 +142,7 @@ function JobsPanel({ reload }: { reload: number }) {
         <button className="secondary small" onClick={jobs.reload}>{t("Refresh")}</button>
       </div>
       {!jobs.data ? <Loading error={jobs.error} /> : jobs.data.length === 0 ? <p className="muted">{t("No print jobs yet. Use Print (Pull-Print) on an office document or a client room document.")}</p> : (
-        <table className="grid">
+        <TableWrap><table className="grid">
           <thead><tr><th>{t("Document")}</th><th>{t("Version")}</th><th>{t("Copies")}</th><th>{t("Status")}</th><th>{t("Queued")}</th><th>{t("Release code")}</th></tr></thead>
           <tbody>
             {jobs.data.map((j) => (
@@ -164,7 +164,7 @@ function JobsPanel({ reload }: { reload: number }) {
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></TableWrap>
       )}
     </div>
   );

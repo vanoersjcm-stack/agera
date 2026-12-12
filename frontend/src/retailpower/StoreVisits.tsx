@@ -9,7 +9,7 @@ import { COMPLIANCE, formatDate, formatDateTime, VISIT_STATUS } from '../labels'
 import { EmptyState, ViewFrame } from '../Layout';
 import { navigate, type Route, withParams } from '../router';
 import { useShell } from '../shell';
-import { DetailList, ErrorText, FilterChips, includesText, Loading, SearchInput, StatusBadge, useAction, useLoad } from '../ui';
+import { DetailList, ErrorText, FilterChips, includesText, Loading, SearchInput, StatusBadge, useAction, useLoad, TableWrap } from '../ui';
 import { t, tf, live } from '../i18n';
 
 const SUITE_CRUMB = live(() => ({ label: t("RetailPower"), href: '#/retailpower' }));
@@ -57,7 +57,7 @@ export function StoreVisitsView({ route }: { route: Route }) {
         </EmptyState>
       )}
       {filtered.length > 0 && (
-        <table className="grid clickable">
+        <TableWrap><table className="grid clickable">
           <thead>
             <tr>
               <th>{t("Store")}</th>
@@ -76,7 +76,7 @@ export function StoreVisitsView({ route }: { route: Route }) {
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></TableWrap>
       )}
     </ViewFrame>
   );

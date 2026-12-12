@@ -1,6 +1,8 @@
 import { type PointerEvent as ReactPointerEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { t as tr, tf } from './i18n';
 import { downloadXlsx } from './xlsx';
+import { useToolsCollapsed } from './TableWrap';
+import { TableWrap } from './ui';
 
 export interface GridColumn<T> {
   key: string;
@@ -59,6 +61,7 @@ export function DataGrid<T>({ id, columns, rows, rowKey, exportName }: { id: str
   const [filters, setFilters] = useState<Record<string, string>>({});
   const [showFilters, setShowFilters] = useState(false);
   const [search, setSearch] = useState('');
+  const [collapsed, setCollapsed] = useToolsCollapsed();
   const [menu, setMenu] = useState(false);
   const [dragKey, setDragKey] = useState<string | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -137,6 +140,11 @@ export function DataGrid<T>({ id, columns, rows, rowKey, exportName }: { id: str
   return (
     <div className="data-grid">
       <div className="grid-toolbar">
+        <button type="button" className="tw-collapse" aria-expanded={!collapsed} title={collapsed ? tr("Show search and filters") : tr("Hide search and filters")} onClick={() => setCollapsed(!collapsed)}>
+          {collapsed ? '▸' : '▾'}{collapsed ? ` ${tr("Search and filters")}` : ''}
+        </button>
+        {!collapsed && (
+          <>
         <input className="list-search" type="search" value={search} placeholder={tr("Search in this list…")} aria-label={tr("Search in this list…")} onChange={(e) => setSearch(e.target.value)} />
         <button type="button" className={showFilters ? 'secondary small active' : 'secondary small'} aria-pressed={showFilters} onClick={() => setShowFilters((v) => !v)}>{tr("Filters")}{activeFilters > 0 ? ` (${activeFilters})` : ''}</button>
         {activeFilters > 0 && <button type="button" className="link-button" onClick={() => (setFilters({}), setSearch(''))}>{tr("Clear filters")}</button>}
@@ -157,10 +165,12 @@ export function DataGrid<T>({ id, columns, rows, rowKey, exportName }: { id: str
           )}
         </div>
         {exportName && <button type="button" className="secondary small" onClick={exportView}>{tr("Export view (.xlsx)")}</button>}
+          </>
+        )}
         <span className="muted grid-count">{tf("{shown} of {total} rows", { shown: shown.length, total: rows.length })}</span>
       </div>
-      <p className="field-hint grid-hint">{tr("Click a header to sort. Drag a header to move it, drag its edge to resize it; double-click the edge to reset the width.")}</p>
-      <div className="table-wrap">
+      {!collapsed && <p className="field-hint grid-hint">{tr("Click a header to sort. Drag a header to move it, drag its edge to resize it; double-click the edge to reset the width.")}</p>}
+      <TableWrap plain>
         <table className={fixed ? 'grid grid-fixed' : 'grid'} style={fixed ? { width: tableWidth, tableLayout: 'fixed' } : undefined}>
           <colgroup>{visible.map((c) => <col key={c.key} style={fixed ? { width: layout.widths[c.key] } : undefined} />)}</colgroup>
           <thead>
@@ -181,7 +191,7 @@ export function DataGrid<T>({ id, columns, rows, rowKey, exportName }: { id: str
                 );
               })}
             </tr>
-            {showFilters && (
+            {showFilters && !collapsed && (
               <tr className="grid-filter-row">
                 {visible.map((c) => (
                   <th key={c.key} className={c.num ? 'num' : undefined}>
@@ -211,7 +221,7 @@ export function DataGrid<T>({ id, columns, rows, rowKey, exportName }: { id: str
             {shown.length === 0 && <tr><td colSpan={visible.length} className="muted">{tr("No rows match the filters.")}</td></tr>}
           </tbody>
         </table>
-      </div>
+      </TableWrap>
     </div>
   );
 }

@@ -11,7 +11,7 @@ import { ACTIVITY_TYPE, AGREEMENT_STATUS, CLIENT_STATUS, CREDIT_STATUS, formatDa
 import { EmptyState, ViewFrame } from '../Layout';
 import { navigate, type Route, withParams } from '../router';
 import { useShell } from '../shell';
-import { DetailList, Drawer, ErrorText, Field, FilterChips, FormActions, includesText, Loading, SearchInput, StatusBadge, Tabs, useAction, useLoad } from '../ui';
+import { DetailList, Drawer, ErrorText, Field, FilterChips, FormActions, includesText, Loading, SearchInput, StatusBadge, Tabs, useAction, useLoad, TableWrap } from '../ui';
 import { ClientImportDrawer } from './ClientImport';
 import { categoryLabel, COMPANY_SIZES, ENTITY_CATEGORY, isClientCategory, ORGANIZATION_TYPE, organizationLabel, PhoneLink } from './ThirdParties';
 import { userContext } from '../context';
@@ -67,7 +67,7 @@ export function ClientsView({ route }: { route: Route }) {
         />
       )}
       {filtered.length > 0 && (
-        <table className="grid clickable">
+        <TableWrap><table className="grid clickable">
           <thead>
             <tr>
               <th>{tr("Client")}</th>
@@ -97,7 +97,7 @@ export function ClientsView({ route }: { route: Route }) {
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></TableWrap>
       )}
     </ViewFrame>
   );
@@ -449,7 +449,7 @@ export function ClientDossier({ id, route }: { id: string; route: Route }) {
           {contacts.length === 0 ? (
             <p className="muted">{tr("No contacts yet.")}</p>
           ) : (
-            <table className="grid">
+            <TableWrap><table className="grid">
               <thead>
                 <tr><th>{tr("Name")}</th><th>{tr("Job title")}</th><th>{tr("E-mail")}</th><th>{tr("Phone")}</th><th /></tr>
               </thead>
@@ -464,7 +464,7 @@ export function ClientDossier({ id, route }: { id: string; route: Route }) {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></TableWrap>
           )}
         </div>
       )}
@@ -475,7 +475,7 @@ export function ClientDossier({ id, route }: { id: string; route: Route }) {
             {client.status === 'active' && <button className="primary" onClick={() => openNew('agreement', { clientId: id })}>{tr("+ New agreement")}</button>}
           </div>
           {agreements.length === 0 ? <p className="muted">{tr("No agreements yet.")}</p> : (
-            <table className="grid clickable">
+            <TableWrap><table className="grid clickable">
               <thead><tr><th>{tr("Title")}</th><th>{tr("Status")}</th><th>{tr("Created")}</th></tr></thead>
               <tbody>
                 {agreements.map((a) => (
@@ -486,7 +486,7 @@ export function ClientDossier({ id, route }: { id: string; route: Route }) {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></TableWrap>
           )}
         </div>
       )}
@@ -497,7 +497,7 @@ export function ClientDossier({ id, route }: { id: string; route: Route }) {
             {client.status === 'active' && <button className="primary" onClick={() => openNew('client_room', { clientId: id })}>{tr("+ New client room")}</button>}
           </div>
           {rooms.length === 0 ? <p className="muted">{tr("No client rooms yet.")}</p> : (
-            <table className="grid clickable">
+            <TableWrap><table className="grid clickable">
               <thead><tr><th>{tr("Room")}</th><th>{tr("Status")}</th><th>{tr("Opened")}</th></tr></thead>
               <tbody>
                 {rooms.map((r) => (
@@ -508,7 +508,7 @@ export function ClientDossier({ id, route }: { id: string; route: Route }) {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></TableWrap>
           )}
         </div>
       )}
@@ -520,7 +520,7 @@ export function ClientDossier({ id, route }: { id: string; route: Route }) {
             <button className="primary" onClick={() => openNew('financial_plan', { clientId: id })}>{tr("+ New financial plan")}</button>
           </div>
           {plans.length === 0 ? <p className="muted">{tr("No financial plans yet.")}</p> : (
-            <table className="grid clickable">
+            <TableWrap><table className="grid clickable">
               <thead><tr><th>{tr("Plan")}</th><th>{tr("Fiscal year")}</th><th>{tr("Status")}</th></tr></thead>
               <tbody>
                 {plans.map((p) => (
@@ -531,7 +531,7 @@ export function ClientDossier({ id, route }: { id: string; route: Route }) {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></TableWrap>
           )}
         </div>
       )}
@@ -547,7 +547,7 @@ export function ClientDossier({ id, route }: { id: string; route: Route }) {
             <h2>{tr("Stores of this client")}</h2>
           </div>
           {stores.length === 0 ? <p className="muted">{tr("No stores linked yet. Link a store to this client from the store's Edit panel in RetailPower.")}</p> : (
-            <table className="grid clickable">
+            <TableWrap><table className="grid clickable">
               <thead><tr><th>{tr("Store")}</th><th>{tr("Code")}</th><th>{tr("City")}</th><th>{tr("Status")}</th></tr></thead>
               <tbody>
                 {stores.map((s) => (
@@ -559,7 +559,7 @@ export function ClientDossier({ id, route }: { id: string; route: Route }) {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></TableWrap>
           )}
         </div>
       )}

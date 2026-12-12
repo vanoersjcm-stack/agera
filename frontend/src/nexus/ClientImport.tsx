@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { api, type ClientImportResult, type ImportAction } from '../api';
 import { t as tr, tf } from '../i18n';
-import { Drawer, ErrorText, Field, StatusBadge, useAction } from '../ui';
+import { Drawer, ErrorText, Field, StatusBadge, useAction, TableWrap } from '../ui';
 
 const ACTION_LABEL: Record<ImportAction, () => string> = {
   create: () => tr("New client"),
@@ -45,7 +45,7 @@ export function ClientImportDrawer({ onClose, onImported }: { onClose: () => voi
             })}
           </p>
           {preview.ignoredColumns.length > 0 && <p className="muted small">{tr("Ignored columns")}: {preview.ignoredColumns.join(', ')}</p>}
-          <table className="grid">
+          <TableWrap><table className="grid">
             <thead><tr><th>{tr("Row")}</th><th>{tr("Result")}</th><th>{tr("Client")}</th><th>{tr("KvK")}</th><th>{tr("ERP ID")}</th><th>{tr("Contact e-mail")}</th><th>{tr("Notes")}</th></tr></thead>
             <tbody>
               {preview.rows.map((r) => (
@@ -57,7 +57,7 @@ export function ClientImportDrawer({ onClose, onImported }: { onClose: () => voi
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></TableWrap>
         </>
       )}
       <div className="form-actions">

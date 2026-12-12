@@ -1610,6 +1610,11 @@ const NL: Record<string, string> = {
   "(empty)": "(leeg)",
   "Contains…": "Bevat…",
   "No rows match the filters.": "Geen regels voldoen aan de filters.",
+  "Show search and filters": "Zoeken en filters tonen",
+  "Hide search and filters": "Zoeken en filters verbergen",
+  "Search and filters": "Zoeken en filters",
+  "filtered": "gefilterd",
+  "Click a header to sort. Drag a header's edge to resize it; double-click an edge to reset the widths.": "Klik op een kolomkop om te sorteren. Sleep de rand van een kolomkop om de breedte aan te passen; dubbelklik op een rand om de breedtes te herstellen.",
 };
 const DICTIONARIES: Partial<Record<Language, Record<string, string>>> = { nl: NL };
 

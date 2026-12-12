@@ -4,7 +4,7 @@ import { formatAmount, formatPercent, varianceTone } from '../format';
 import { CATEGORY } from '../labels';
 import { EmptyState, ViewFrame } from '../Layout';
 import { navigate, type Route, withParams } from '../router';
-import { Loading, useLoad } from '../ui';
+import { Loading, useLoad, TableWrap } from '../ui';
 import { useClientFilter } from '../clientFilter';
 import { periodLabel } from './FinancialPlans';
 import { numberLocale, t, tf } from '../i18n';
@@ -114,7 +114,7 @@ function LedgerSection({ year, onYear }: { year: number; onYear: (y: number) => 
       <p className="hint">{t("Every amount is the sum of the documents behind it: click it to see them. Excl. VAT unless stated.")}</p>
       {!data && <Loading error={error} />}
       {data && (
-        <table className="grid">
+        <TableWrap><table className="grid">
           <thead><tr><th />{cols.map((p) => <th key={p.period} className="num">{p.period === String(year) ? t("Year") : periodLabel(p.period)}</th>)}</tr></thead>
           <tbody>
             <tr><td>{t("Invoiced")}</td>{cols.map((p) => cell(p.invoiced, inv(p)))}</tr>
@@ -126,12 +126,12 @@ function LedgerSection({ year, onYear }: { year: number; onYear: (y: number) => 
             <tr><td>− {t("Operating costs")}</td>{cols.map((p) => cell(p.opex, pur(p, 'opex')))}</tr>
             <tr className="result-row"><td><strong>{t("Result")}</strong></td>{cols.map((p) => cell(p.result, undefined, tone(p.result)))}</tr>
           </tbody>
-        </table>
+        </table></TableWrap>
       )}
       {data && (
         <>
           <h3>{t("VAT overview")}</h3>
-          <table className="grid">
+          <TableWrap><table className="grid">
             <thead><tr><th />{cols.map((p) => <th key={p.period} className="num">{p.period === String(year) ? t("Year") : periodLabel(p.period)}</th>)}</tr></thead>
             <tbody>
               <tr><td>{t("VAT charged on sales (after credit notes)")}</td>{cols.map((p) => cell(p.vatCharged, inv(p)))}</tr>
@@ -139,7 +139,7 @@ function LedgerSection({ year, onYear }: { year: number; onYear: (y: number) => 
               <tr className="result-row"><td><strong>{t("VAT to pay")}</strong></td>{cols.map((p) => cell(p.vatPayable))}</tr>
               <tr><td className="muted">{t("Documents")}</td>{cols.map((p) => <td key={p.period} className="num muted">{tf("{i} inv. · {c} CN · {p} purch.", { i: p.invoiceCount, c: p.creditNoteCount, p: p.purchaseCount })}</td>)}</tr>
             </tbody>
-          </table>
+          </table></TableWrap>
         </>
       )}
     </section>
@@ -198,7 +198,7 @@ export function ProfitLossView({ route }: { route: Route }) {
       )}
       {pnl.data && pnl.data.rows.length > 0 && <PnlChart rows={pnl.data.rows} />}
       {pnl.data && pnl.data.rows.length > 0 && (
-        <table className="grid">
+        <TableWrap><table className="grid">
           <thead>
             <tr>
               <th>{t("Period")}</th>
@@ -223,7 +223,7 @@ export function ProfitLossView({ route }: { route: Route }) {
             ))}
             <ResultRow rows={pnl.data.totals} label={t("Total")} />
           </tfoot>
-        </table>
+        </table></TableWrap>
       )}
       <p className="hint">{t("Difference = actual − plan, only for lines that already have an actual amount. Plans linked to a client take their actuals from the books (invoices − credit notes, purchase invoices); other plans use the amounts typed on their lines.")}</p>
       <LedgerSection year={ledgerYear} onYear={(y) => navigate(withParams(route, { year: String(y) }))} />

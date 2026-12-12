@@ -6,7 +6,7 @@ import { formatDateTime } from '../labels';
 import { EmptyState, ViewFrame } from '../Layout';
 import { navigate, type Route, withParams } from '../router';
 import { useShell } from '../shell';
-import { Drawer, ErrorText, Field, FilterChips, FormActions, Loading, StatusBadge, useAction, useLoad } from '../ui';
+import { Drawer, ErrorText, Field, FilterChips, FormActions, Loading, StatusBadge, useAction, useLoad, TableWrap } from '../ui';
 import { live, t, tf } from '../i18n';
 import { money } from '../nexus/Clients';
 
@@ -22,7 +22,7 @@ function AgeingPanel() {
   return (
     <section className="card-panel">
       <h2>{t("Ageing of receivables")}</h2>
-      <table className="grid">
+      <TableWrap><table className="grid">
         <thead><tr><th>{t("Age")}</th><th className="num">{t("Invoices")}</th><th className="num">{t("Open (incl. VAT)")}</th><th className="num">{t("Share")}</th></tr></thead>
         <tbody>{data.ageing.map((b) => (
           <tr key={b.bucket}>
@@ -33,7 +33,7 @@ function AgeingPanel() {
           </tr>
         ))}</tbody>
         <tfoot><tr><td>{t("Total")}</td><td className="num">{data.ageing.reduce((s, b) => s + b.count, 0)}</td><td className="num">{money(total)}</td><td /></tr></tfoot>
-      </table>
+      </table></TableWrap>
     </section>
   );
 }
@@ -58,7 +58,7 @@ function ExposureTable() {
       {!data && <Loading error={error} />}
       {data && data.length === 0 && <p className="muted">{t("No open receivables.")}</p>}
       {data && data.length > 0 && (
-        <table className="grid">
+        <TableWrap><table className="grid">
           <thead><tr><th>{t("Client")}</th><th className="num">{t("Open")}</th><th className="num">{t("Overdue")}</th><th className="num">{t("Credit limit")}</th><th className="num">{t("Used")}</th></tr></thead>
           <tbody>{data.map((r) => (
             <tr key={r.id}>
@@ -69,7 +69,7 @@ function ExposureTable() {
               <td className="num">{r.usage === null ? '—' : <StatusBadge status={r.usage > 1 ? 'not_compliant' : r.usage > 0.8 ? 'pending' : 'active'} label={`${Math.round(r.usage * 100)}%`} />}</td>
             </tr>
           ))}</tbody>
-        </table>
+        </table></TableWrap>
       )}
     </div>
   );
@@ -137,7 +137,7 @@ export function CreditControlView({ route, user }: { route: Route; user: UserCon
       {!data && <Loading error={error} />}
       {data && holds.length === 0 && <EmptyState title={show === 'all' ? t("No credit locks yet") : t("No active credit locks")}>{t("Credit is open for all clients.")}</EmptyState>}
       {holds.length > 0 && (
-        <table className="grid">
+        <TableWrap><table className="grid">
           <thead><tr><th>{t("Applies to")}</th><th>{t("Reason")}</th><th>{t("Set")}</th><th>{t("Status")}</th><th /></tr></thead>
           <tbody>
             {holds.map((h) => {
@@ -156,7 +156,7 @@ export function CreditControlView({ route, user }: { route: Route; user: UserCon
               );
             })}
           </tbody>
-        </table>
+        </table></TableWrap>
       )}
       <AgeingPanel />
       <ExposureTable />

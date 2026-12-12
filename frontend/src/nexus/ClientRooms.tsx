@@ -11,7 +11,7 @@ import { userContext } from '../context';
 import { readOnlySuite } from '../suites';
 import { RoomActivityPanel, useRecordOpened } from './RoomActivity';
 import { RoomDocumentsPanel } from './Documents';
-import { DetailList, ErrorText, FilterChips, includesText, Loading, SearchInput, StatusBadge, Tabs, useAction, useLoad } from '../ui';
+import { DetailList, ErrorText, FilterChips, includesText, Loading, SearchInput, StatusBadge, Tabs, useAction, useLoad, TableWrap } from '../ui';
 import { t as tr, tf } from '../i18n';
 
 function crumbs(external: boolean) {
@@ -43,7 +43,7 @@ export function EngagementSummary({ status, roomIds = null }: { status: Engageme
 
 function EngagementTable({ room }: { room: RoomEngagement }) {
   return (
-    <table className="grid">
+    <TableWrap><table className="grid">
       <thead>
         <tr>
           <th>{tr("Client contact")}</th>
@@ -62,7 +62,7 @@ function EngagementTable({ room }: { room: RoomEngagement }) {
           </tr>
         ))}
       </tbody>
-    </table>
+    </table></TableWrap>
   );
 }
 
@@ -112,7 +112,7 @@ export function ClientRoomsView({ route, external }: { route: Route; external: b
         </EmptyState>
       )}
       {filtered.length > 0 && (
-        <table className="grid clickable">
+        <TableWrap><table className="grid clickable">
           <thead>
             <tr>
               <th>{tr("Room")}</th>
@@ -136,7 +136,7 @@ export function ClientRoomsView({ route, external }: { route: Route; external: b
               );
             })}
           </tbody>
-        </table>
+        </table></TableWrap>
       )}
     </ViewFrame>
   );

@@ -7,7 +7,7 @@ import { navigate, type Route } from '../router';
 import { useShell } from '../shell';
 import { currentTier } from '../suites';
 import { EnterpriseBadge } from '../symphony/Automations';
-import { Drawer, ErrorText, Field, FormActions, Loading, StatusBadge, Tabs, useAction, useLoad } from '../ui';
+import { Drawer, ErrorText, Field, FormActions, Loading, StatusBadge, Tabs, useAction, useLoad, TableWrap } from '../ui';
 import { t as tr, tf, live } from '../i18n';
 
 const SUITE = live(() => ({ label: tr("Nexus"), href: '#/nexus' }));
@@ -395,11 +395,11 @@ function SurveyAnalyticsView({ survey }: { survey: Survey }) {
                 ))}
               </div>
               <div className="analytics-grid">
-                <div className="card-panel"><h3>{tr("By sector")}</h3><table className="grid"><thead><tr><th>{tr("Sector")}</th><th className="num">{tr("Responses")}</th><th className="num">{tr("NPS")}</th></tr></thead><tbody>{a.bySector.map((r) => <tr key={r.name}><td>{tr(r.name)}</td><td className="num">{r.responses}</td><td className="num">{npsLabel(r.nps)}</td></tr>)}</tbody></table></div>
-                <div className="card-panel"><h3>{tr("By account manager")}</h3><table className="grid"><thead><tr><th>{tr("Account manager")}</th><th className="num">{tr("Responses")}</th><th className="num">{tr("NPS")}</th></tr></thead><tbody>{a.byAccountManager.map((r) => <tr key={r.name}><td>{tr(r.name)}</td><td className="num">{r.responses}</td><td className="num">{npsLabel(r.nps)}</td></tr>)}</tbody></table></div>
+                <div className="card-panel"><h3>{tr("By sector")}</h3><TableWrap><table className="grid"><thead><tr><th>{tr("Sector")}</th><th className="num">{tr("Responses")}</th><th className="num">{tr("NPS")}</th></tr></thead><tbody>{a.bySector.map((r) => <tr key={r.name}><td>{tr(r.name)}</td><td className="num">{r.responses}</td><td className="num">{npsLabel(r.nps)}</td></tr>)}</tbody></table></TableWrap></div>
+                <div className="card-panel"><h3>{tr("By account manager")}</h3><TableWrap><table className="grid"><thead><tr><th>{tr("Account manager")}</th><th className="num">{tr("Responses")}</th><th className="num">{tr("NPS")}</th></tr></thead><tbody>{a.byAccountManager.map((r) => <tr key={r.name}><td>{tr(r.name)}</td><td className="num">{r.responses}</td><td className="num">{npsLabel(r.nps)}</td></tr>)}</tbody></table></TableWrap></div>
               </div>
               <h2 className="section-title">{tr("Respondents")}</h2>
-              <table className="grid">
+              <TableWrap><table className="grid">
                 <thead><tr><th>{tr("Client")}</th><th>{tr("Contact")}</th><th>{tr("Submitted")}</th><th className="num">{tr("NPS")}</th></tr></thead>
                 <tbody>
                   {a.respondents.map((r) => (
@@ -411,7 +411,7 @@ function SurveyAnalyticsView({ survey }: { survey: Survey }) {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </table></TableWrap>
             </>
           )}
           <p className="muted small">{tr("Scheduled digest e-mails: not connected (needs an e-mail connection under Symphony › External systems).")}</p>
@@ -458,7 +458,7 @@ export function SurveysView({ route: _route }: { route: Route }) {
       {!l && <Loading error={list.error} />}
       {l?.items.length === 0 && <EmptyState title={tr("No surveys yet")} action={<button className="primary" onClick={() => openNew('survey')}>{tr("+ New survey")}</button>}>{tr("Create a survey, send it to one client or a group, and follow the answers here.")}</EmptyState>}
       {l && l.items.length > 0 && (
-        <table className="grid clickable">
+        <TableWrap><table className="grid clickable">
           <thead><tr><th>{tr("Survey")}</th><th>{tr("Status")}</th><th className="num">{tr("Questions")}</th><th className="num">{tr("Clients reached")}</th><th className="num">{tr("Responses")}</th><th className="num">{tr("NPS")}</th><th>{tr("Updated")}</th></tr></thead>
           <tbody>
             {l.items.map((s) => (
@@ -473,7 +473,7 @@ export function SurveysView({ route: _route }: { route: Route }) {
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></TableWrap>
       )}
     </ViewFrame>
   );
@@ -503,7 +503,7 @@ export function SurveyDossier({ id, route }: { id: string; route: Route }) {
       {tab === 'dispatches' && (
         (s.dispatches ?? []).length === 0
           ? <EmptyState title={tr("Not sent yet")} action={s.status === 'active' ? <button className="primary" onClick={() => setSending(true)}>{tr("Send survey…")}</button> : undefined}>{s.status === 'draft' ? tr("Activate the survey on the Questions tab, then send it.") : tr("Send it to one client, a client room or a group of clients.")}</EmptyState>
-          : <table className="grid">
+          : <TableWrap><table className="grid">
               <thead><tr><th>{tr("Sent")}</th><th>{tr("To")}</th><th className="num">{tr("Client companies")}</th><th className="num">{tr("Contacts")}</th><th className="num">{tr("Responses")}</th><th>{tr("By")}</th></tr></thead>
               <tbody>
                 {s.dispatches!.map((d) => (
@@ -514,7 +514,7 @@ export function SurveyDossier({ id, route }: { id: string; route: Route }) {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></TableWrap>
       )}
       {tab === 'analytics' && <SurveyAnalyticsView key={`${s.updatedAt}-${s.dispatches?.length ?? 0}-${s.responseCount}`} survey={s} />}
       {sending && <SurveyDispatchModal survey={s} onClose={() => setSending(false)} onSent={() => { setSending(false); survey.reload(); }} />}
@@ -542,19 +542,19 @@ export function FeedbackView() {
           {f.clients.length > 0 && (
             <>
               <h2 className="section-title">{tr("Clients, lowest score first")}</h2>
-              <table className="grid">
+              <TableWrap><table className="grid">
                 <thead><tr><th>{tr("Client")}</th><th className="num">{tr("Responses")}</th><th className="num">{tr("NPS")}</th><th className="num">{tr("Average score")}</th><th>{tr("Last answer")}</th></tr></thead>
                 <tbody>{f.clients.map((c) => <tr key={c.clientId}><td><a href={`#/symphony/clients/${c.clientId}`}>{c.name}</a></td><td className="num">{c.responses}</td><td className="num">{npsLabel(c.nps)}</td><td className="num">{c.averageScore ?? '—'}</td><td>{formatDateTime(c.lastAt)}</td></tr>)}</tbody>
-              </table>
+              </table></TableWrap>
             </>
           )}
           {f.surveys.length > 0 && (
             <>
               <h2 className="section-title">{tr("Surveys")}</h2>
-              <table className="grid clickable">
+              <TableWrap><table className="grid clickable">
                 <thead><tr><th>{tr("Survey")}</th><th>{tr("Status")}</th><th className="num">{tr("Responses")}</th><th className="num">{tr("NPS")}</th></tr></thead>
                 <tbody>{f.surveys.map((s) => <tr key={s.id} onClick={() => navigate(`/nexus/surveys/${s.id}?tab=analytics`)}><td><a href={`#/nexus/surveys/${s.id}?tab=analytics`}>{s.title}</a></td><td><StatusBadge status={STATUS_TONE[s.status]} label={SURVEY_STATUS[s.status]} /></td><td className="num">{s.responseCount}</td><td className="num">{npsLabel(s.nps)}</td></tr>)}</tbody>
-              </table>
+              </table></TableWrap>
             </>
           )}
         </>

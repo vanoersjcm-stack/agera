@@ -7,7 +7,7 @@ import { navigate, type Route, withParams } from '../router';
 import { editionName } from '../suites';
 import { useShell } from '../shell';
 import { userContext } from '../context';
-import { DetailList, Drawer, ErrorText, Loading, useAction, useLoad } from '../ui';
+import { DetailList, Drawer, ErrorText, Loading, useAction, useLoad, TableWrap } from '../ui';
 import { locale, numberLocale, t as tr, tf, live } from '../i18n';
 
 const SUITE_CRUMB = live(() => ({ label: tr("Symphony"), href: '#/symphony' }));
@@ -120,7 +120,7 @@ export function ActivityLogView({ route }: { route: Route }) {
       {data?.items.length === 0 && <EmptyState title={tr("No activity recorded yet")} />}
       {data && data.items.length > 0 && (
         <>
-          <table className="grid">
+          <TableWrap><table className="grid">
             <thead>
               <tr>
                 <th className="col-when">{tr("When")}</th>
@@ -141,7 +141,7 @@ export function ActivityLogView({ route }: { route: Route }) {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></TableWrap>
           {open && <AuditEntryDrawer log={open} who={userName(users, open.userId, 'System')} onClose={() => setOpen(null)} />}
           <div className="pager">
             <button className="secondary" disabled={page <= 1} onClick={() => navigate(withParams(route, { page: page > 2 ? String(page - 1) : null }))}>{tr("← Newer")}</button>
@@ -296,7 +296,7 @@ function EditionTable({ tenants, currentId, onChanged }: { tenants: Tenant[]; cu
   return (
     <>
       <ErrorText error={error} />
-      <table className="grid">
+      <TableWrap><table className="grid">
         <thead><tr><th>{tr("Organisation")}</th><th>{tr("Edition")}</th><th>{tr("Seat limit")}</th><th /></tr></thead>
         <tbody>
           {tenants.map((t) => (
@@ -312,7 +312,7 @@ function EditionTable({ tenants, currentId, onChanged }: { tenants: Tenant[]; cu
             </tr>
           ))}
         </tbody>
-      </table>
+      </table></TableWrap>
     </>
   );
 }
@@ -356,7 +356,7 @@ export function IntegrationsView({ route, canManage }: { route: Route; canManage
           {tr("Create a key for each external portal or system that needs read access.")}</EmptyState>
       )}
       {data && data.items.length > 0 && (
-        <table className="grid">
+        <TableWrap><table className="grid">
           <thead>
             <tr>
               <th>{tr("Integrated party")}</th>
@@ -372,7 +372,7 @@ export function IntegrationsView({ route, canManage }: { route: Route; canManage
               <KeyRow key={k.id} apiKey={k} onRevoked={reload} canManage={canManage} />
             ))}
           </tbody>
-        </table>
+        </table></TableWrap>
       )}
       <ErrorText error={null} />
     </ViewFrame>

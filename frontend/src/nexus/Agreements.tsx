@@ -11,7 +11,7 @@ import { SignaturePanel } from './Documents';
 import { ApprovalPanel } from '../symphony/Workflow';
 import { EditAgreementDrawer } from '../EditForms';
 import { money } from './Clients';
-import { DetailList, ErrorText, FilterChips, includesText, Loading, SearchInput, StatusBadge, useAction, useLoad } from '../ui';
+import { DetailList, ErrorText, FilterChips, includesText, Loading, SearchInput, StatusBadge, useAction, useLoad, TableWrap } from '../ui';
 import { t, tf, live } from '../i18n';
 import { IdmsBadge, IdmsControl, isLocked } from '../Idms';
 
@@ -71,7 +71,7 @@ export function AgreementsView({ route, external }: { route: Route; external: bo
         </EmptyState>
       )}
       {filtered.length > 0 && (
-        <table className="grid clickable">
+        <TableWrap><table className="grid clickable">
           <thead>
             <tr>
               <th>{t("Title")}</th>
@@ -94,7 +94,7 @@ export function AgreementsView({ route, external }: { route: Route; external: bo
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></TableWrap>
       )}
     </ViewFrame>
   );

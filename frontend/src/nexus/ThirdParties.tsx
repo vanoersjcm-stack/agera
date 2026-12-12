@@ -4,7 +4,7 @@ import { api, type Client, type CompanySize, type EntityCategory, type Organizat
 import { EmptyState, ViewFrame } from '../Layout';
 import { navigate, type Route, withParams } from '../router';
 import { useShell } from '../shell';
-import { includesText, Loading, SearchInput, useLoad } from '../ui';
+import { includesText, Loading, SearchInput, useLoad, TableWrap } from '../ui';
 import { getLanguage, t as tr, tf, live } from '../i18n';
 
 export const ENTITY_CATEGORY: Record<EntityCategory, string> = live(() => ({
@@ -165,7 +165,7 @@ export function ThirdPartiesView({ route }: { route: Route }) {
       {!data && <Loading error={error} />}
       {data && filtered.length === 0 && <EmptyState title={tr("No third parties match this filter")} action={<button className="primary" onClick={() => openNew('client', { thirdParty: '1' })}>{tr("+ New third party")}</button>} />}
       {filtered.length > 0 && (
-        <table className="grid clickable">
+        <TableWrap><table className="grid clickable">
           <thead>
             <tr>
               <th>{tr("Name")}</th>
@@ -186,7 +186,7 @@ export function ThirdPartiesView({ route }: { route: Route }) {
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></TableWrap>
       )}
     </ViewFrame>
   );

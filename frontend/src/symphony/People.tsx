@@ -5,7 +5,7 @@ import { activeClients, useClients } from '../directory';
 import { formatDate, JOB_ROLE_LABEL } from '../labels';
 import { EmptyState, ViewFrame } from '../Layout';
 import { navigate, type Route, withParams } from '../router';
-import { Drawer, ErrorText, Field, FilterChips, FormActions, Loading, SearchInput, StatusBadge, useAction, useLoad } from '../ui';
+import { Drawer, ErrorText, Field, FilterChips, FormActions, Loading, SearchInput, StatusBadge, useAction, useLoad, TableWrap } from '../ui';
 import { t, tf } from '../i18n';
 
 const ROLE_LABEL: Record<AccountRole, string> = JOB_ROLE_LABEL;
@@ -181,14 +181,14 @@ export function PeopleView({ route, user }: { route: Route; user: UserContext })
       {!data && <Loading error={error} />}
       {data && data.items.length === 0 && <EmptyState title={t("Nobody matches this filter")} />}
       {data && data.items.length > 0 && (
-        <table className="grid">
+        <TableWrap><table className="grid">
           <thead><tr><th>{t("Person")}</th><th>{t("Security role")}</th><th>{t("Job title / function · region")}</th><th>{t("Status")}</th><th>{t("Added")}</th><th /></tr></thead>
           <tbody>
             {data.items.map((a) => (
               <AccountRow key={`${a.id}-${a.role}-${a.isActive}-${a.title}-${a.zone}`} account={a} self={a.id === me.data?.id} canGrantPlatformAdmin={canGrant} onChanged={(m) => (setMessage(m), reload())} />
             ))}
           </tbody>
-        </table>
+        </table></TableWrap>
       )}
       {pages > 1 && (
         <div className="pager">

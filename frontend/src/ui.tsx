@@ -204,3 +204,5 @@ export function includesText(haystack: (string | null | undefined)[], needle: st
   const n = needle.trim().toLowerCase();
   return !n || haystack.some((h) => h?.toLowerCase().includes(n));
 }
+
+export { TableWrap } from './TableWrap';

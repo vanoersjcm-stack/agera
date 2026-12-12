@@ -14,7 +14,7 @@ import { api, type Agreement, type BillableSources, type CompanySize, type Gener
 import { activeClients, chainRelations, partnerRelations, clientName, invalidateDirectory, useClients, useUsers } from './directory';
 import { navigate } from './router';
 import type { NewDefaults, NewKind } from './shell';
-import { Drawer, ErrorText, Field, FormActions, useAction } from './ui';
+import { Drawer, ErrorText, Field, FormActions, useAction, TableWrap } from './ui';
 import { t as tr, tf, live } from './i18n';
 
 export interface NewItem {
@@ -771,13 +771,13 @@ function InvoiceForm({ defaults, onDone, onCancel, onSwitch }: FormProps & { onS
           <option value="0">{tr("0% / reverse charge")}</option>
         </select>
       </Field>
-      <table className="grid totals">
+      <TableWrap><table className="grid totals">
         <tbody>
           <tr><td>{tr("Subtotal")}</td><td className="num">€ {formatNumber(subtotal)}</td></tr>
           <tr><td>{tr("VAT")}</td><td className="num">€ {formatNumber(vat)}</td></tr>
           <tr><th>{tr("Total")}</th><th className="num">€ {formatNumber(subtotal + vat)}</th></tr>
         </tbody>
-      </table>
+      </table></TableWrap>
       <ErrorText error={error} />
       <FormActions busy={busy} submitLabel={tr("Create draft invoice")} onCancel={onCancel} />
     </form>

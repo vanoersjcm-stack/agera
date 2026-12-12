@@ -5,7 +5,7 @@ import { EmptyState, ViewFrame } from '../Layout';
 import { navigate } from '../router';
 import { useShell } from '../shell';
 import { currentTier } from '../suites';
-import { Drawer, ErrorText, Field, FormActions, Loading, StatusBadge, useAction, useLoad } from '../ui';
+import { Drawer, ErrorText, Field, FormActions, Loading, StatusBadge, useAction, useLoad, TableWrap } from '../ui';
 import { t as tr, tf, live } from '../i18n';
 
 const SUITE = live(() => ({ label: tr("Symphony"), href: '#/symphony' }));
@@ -117,7 +117,7 @@ export function AutomationsView({ startNew = false }: { startNew?: boolean }) {
       {!l && <Loading error={list.error} />}
       {l?.items.length === 0 && <EmptyState title={tr("No automations yet")}>{tr("Create one with “+ New automation”.")}</EmptyState>}
       {l && l.items.length > 0 && (
-        <table className="grid clickable">
+        <TableWrap><table className="grid clickable">
           <thead><tr><th>{tr("Automation")}</th><th>{tr("Rule")}</th><th className="num">{tr("Runs")}</th><th>{tr("Last run")}</th><th>{tr("Status")}</th><th /></tr></thead>
           <tbody>
             {l.items.map((a) => (
@@ -133,7 +133,7 @@ export function AutomationsView({ startNew = false }: { startNew?: boolean }) {
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></TableWrap>
       )}
       {creating && catalog.data && (
         <Drawer title={tr("New automation")} onClose={() => setCreating(false)}>
@@ -233,10 +233,10 @@ export function AutomationDossier({ id }: { id: string }) {
       <div className="card-panel">
         <h2>{tr("Recent runs")}</h2>
         {x.runs?.length === 0 ? <p className="muted">{tr("Not triggered yet.")}</p> : (
-          <table className="grid">
+          <TableWrap><table className="grid">
             <thead><tr><th>{tr("When")}</th><th>{tr("Step")}</th><th>{tr("Result")}</th><th>{tr("Detail")}</th></tr></thead>
             <tbody>{x.runs?.map((r) => <tr key={r.id}><td>{formatDateTime(r.status === 'scheduled' ? r.runAt : r.createdAt)}</td><td>{r.stepIndex + 1}</td><td><StatusBadge status={r.status === 'done' ? 'active' : r.status === 'failed' ? 'rejected' : 'draft'} label={r.status} /></td><td className="muted">{r.detail}</td></tr>)}</tbody>
-          </table>
+          </table></TableWrap>
         )}
       </div>
       {editing && catalog.data && (

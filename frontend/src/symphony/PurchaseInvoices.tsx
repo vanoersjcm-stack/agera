@@ -6,7 +6,7 @@ import { EmptyState, ViewFrame } from '../Layout';
 import { money } from '../nexus/Clients';
 import { navigate, type Route, withParams } from '../router';
 import { useShell } from '../shell';
-import { Drawer, ErrorText, Field, FilterChips, FormActions, includesText, Loading, SearchInput, StatusBadge, useAction, useLoad } from '../ui';
+import { Drawer, ErrorText, Field, FilterChips, FormActions, includesText, Loading, SearchInput, StatusBadge, useAction, useLoad, TableWrap } from '../ui';
 import { live, t, tf } from '../i18n';
 
 const CATEGORY: Record<PurchaseCategory, string> = live(() => ({ cogs: t("Cost of goods"), opex: t("Operating costs") }));
@@ -108,7 +108,7 @@ export function PurchaseInvoicesView({ route }: { route: Route }) {
         </EmptyState>
       )}
       {filtered.length > 0 && (
-        <table className="grid">
+        <TableWrap><table className="grid">
           <thead><tr><th>{t("Supplier")}</th><th>{t("Number")}</th><th>{t("Invoice date")}</th><th>{t("Category")}</th><th>{t("Client")}</th><th>{t("Status")}</th><th className="num">{t("Excl. VAT")}</th><th className="num">{t("VAT")}</th><th className="num">{t("Total")}</th><th /></tr></thead>
           <tbody>{filtered.map((p) => (
             <tr key={p.id}>
@@ -124,7 +124,7 @@ export function PurchaseInvoicesView({ route }: { route: Route }) {
               <td>{p.status === 'open' && <button className="link-button" disabled={action.busy} onClick={() => markPaid(p)}>{t("Mark as paid")}</button>}</td>
             </tr>
           ))}</tbody>
-        </table>
+        </table></TableWrap>
       )}
       {adding && <NewPurchaseDrawer onClose={() => setAdding(false)} onDone={(p) => (setAdding(false), notify(tf("Purchase invoice {n} booked", { n: p.invoiceNumber })), reload())} />}
     </ViewFrame>

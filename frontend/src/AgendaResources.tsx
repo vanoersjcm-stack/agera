@@ -5,7 +5,7 @@ import { userContext, type UserContext } from './context';
 import { live, locale, t, tf } from './i18n';
 import { formatDateTime } from './labels';
 import { navigate, type Route, withParams } from './router';
-import { Drawer, ErrorText, Field, FormActions, Loading, StatusBadge, useAction, useLoad } from './ui';
+import { Drawer, ErrorText, Field, FormActions, Loading, StatusBadge, useAction, useLoad, TableWrap } from './ui';
 
 export const ASSET_CATEGORY: Record<AssetCategory, string> = live(() => ({ meeting_room: t("Meeting room"), av_equipment: t("AV equipment"), other: t("Other") }));
 export const BOOKING_MODE: Record<BookingMode, string> = live(() => ({ self_service: t("Self-service"), coordinator_only: t("Assigned by HQ admins") }));
@@ -81,7 +81,7 @@ export function RoomsPanel({ from, to, days, reload: outer, onCreate }: { from: 
       )}
       <h2>{t("Bookings in this period")}</h2>
       {!bookings.data ? <Loading error={bookings.error} /> : bookings.data.length === 0 ? <p className="muted">{t("No rooms or equipment booked in this period.")}</p> : (
-        <table className="grid">
+        <TableWrap><table className="grid">
           <thead><tr><th>{t("Room or equipment")}</th><th>{t("When")}</th><th>{t("Meeting")}</th><th>{t("Booked by")}</th><th>{t("Buffer")}</th></tr></thead>
           <tbody>
             {bookings.data.map((b) => (
@@ -94,12 +94,12 @@ export function RoomsPanel({ from, to, days, reload: outer, onCreate }: { from: 
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></TableWrap>
       )}
       <h2>{t("Rooms & equipment")}</h2>
       {admin && <p><button className="primary" onClick={() => setEditing('new')}>{t("+ Add room or equipment")}</button></p>}
       {!assets.data ? <Loading error={assets.error} /> : (
-        <table className="grid">
+        <TableWrap><table className="grid">
           <thead><tr><th>{t("Name")}</th><th>{t("Kind")}</th><th>{t("Booking")}</th><th>{t("Status")}</th>{admin && <th />}</tr></thead>
           <tbody>
             {assets.data.map((a) => (
@@ -117,7 +117,7 @@ export function RoomsPanel({ from, to, days, reload: outer, onCreate }: { from: 
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></TableWrap>
       )}
       <ErrorText error={error} />
       {editing && <AssetForm asset={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); setReload((n) => n + 1); }} />}
@@ -215,7 +215,7 @@ export function LeaveGrid({ route, anchor }: { route: Route; anchor: Date }) {
       {data.data && pending.length > 0 && (
         <>
           <h2>{data.data.canApprove ? t("Waiting for your approval") : t("Your requests waiting for approval")}</h2>
-          <table className="grid">
+          <TableWrap><table className="grid">
             <thead><tr><th>{t("Employee")}</th><th>{t("Type")}</th><th>{t("From")}</th><th>{t("Until")}</th><th>{t("Note")}</th><th>{t("Workflow")}</th><th /></tr></thead>
             <tbody>
               {pending.map((l) => (
@@ -241,7 +241,7 @@ export function LeaveGrid({ route, anchor }: { route: Route; anchor: Date }) {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></TableWrap>
         </>
       )}
       <p className="muted small">{t("Leave appears on the grid and in the team agenda once an HQ or platform admin approves it.")}</p>

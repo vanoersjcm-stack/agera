@@ -4,7 +4,7 @@ import { formatAmount } from '../format';
 import { ALERT_TYPE, CATEGORY, COMPLIANCE, formatDateTime } from '../labels';
 import { EmptyState, ViewFrame } from '../Layout';
 import { navigate, type Route, withParams } from '../router';
-import { FilterChips, Loading, useLoad } from '../ui';
+import { FilterChips, Loading, useLoad, TableWrap } from '../ui';
 import { useClientFilter } from '../clientFilter';
 import { periodLabel } from './FinancialPlans';
 import { t as tr, tf, locale } from '../i18n';
@@ -64,7 +64,7 @@ export function AlertsView({ route }: { route: Route }) {
           {tr("All approved plan lines are within 10% of plan, every active client room had client activity in the last 7 days, and no store report is flagged.")}</EmptyState>
       )}
       {filtered.length > 0 && (
-        <table className="grid">
+        <TableWrap><table className="grid">
           <thead>
             <tr>
               <th>{tr("Alert")}</th>
@@ -86,7 +86,7 @@ export function AlertsView({ route }: { route: Route }) {
               );
             })}
           </tbody>
-        </table>
+        </table></TableWrap>
       )}
       {data && <p className="muted">{tr("Updated")} {new Date(data.generatedAt).toLocaleTimeString(locale())}  {tr("· refreshes every minute")}</p>}
     </ViewFrame>

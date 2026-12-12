@@ -7,7 +7,7 @@ import { formatDate, STORE_STATUS, VISIT_STATUS } from '../labels';
 import { EmptyState, ViewFrame } from '../Layout';
 import { navigate, type Route, withParams } from '../router';
 import { useShell } from '../shell';
-import { DetailList, FilterChips, includesText, Loading, SearchInput, StatusBadge, useLoad } from '../ui';
+import { DetailList, FilterChips, includesText, Loading, SearchInput, StatusBadge, useLoad, TableWrap } from '../ui';
 import { t, live } from '../i18n';
 import { addressText, postcodeStarts } from '../address';
 
@@ -66,7 +66,7 @@ export function StoresView({ route }: { route: Route }) {
         </EmptyState>
       )}
       {filtered.length > 0 && (
-        <table className="grid clickable">
+        <TableWrap><table className="grid clickable">
           <thead>
             <tr>
               <th>{t("Store")}</th>
@@ -93,7 +93,7 @@ export function StoresView({ route }: { route: Route }) {
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></TableWrap>
       )}
     </ViewFrame>
   );
@@ -177,7 +177,7 @@ export function StoreDossier({ id }: { id: string }) {
       {!visits.data && <Loading error={visits.error} />}
       {visits.data?.items.length === 0 && <p className="muted">{t("No visits for this store yet.")}</p>}
       {visits.data && visits.data.items.length > 0 && (
-        <table className="grid clickable">
+        <TableWrap><table className="grid clickable">
           <thead>
             <tr>
               <th>{t("Date")}</th>
@@ -194,7 +194,7 @@ export function StoreDossier({ id }: { id: string }) {
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></TableWrap>
       )}
       {editing && (
         <EditStoreDrawer

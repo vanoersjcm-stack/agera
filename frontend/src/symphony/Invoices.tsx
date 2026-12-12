@@ -6,7 +6,7 @@ import { EmptyState, ViewFrame } from '../Layout';
 import { money } from '../nexus/Clients';
 import { navigate, type Route, withParams } from '../router';
 import { useShell } from '../shell';
-import { ErrorText, Field, FilterChips, FormActions, includesText, Loading, SearchInput, StatusBadge, useAction, useLoad } from '../ui';
+import { ErrorText, Field, FilterChips, FormActions, includesText, Loading, SearchInput, StatusBadge, useAction, useLoad, TableWrap } from '../ui';
 import { t, tf, live } from '../i18n';
 import { IdmsBadge, IdmsControl } from '../Idms';
 import { useState } from 'react';
@@ -92,13 +92,13 @@ function CreditNoteDrawer({ invoice, onClose, onDone }: { invoice: Invoice; onCl
         </Field>
         {!lines && <Loading error={error} />}
         {mode === 'lines' && lines && (
-          <table className="grid">
+          <TableWrap><table className="grid">
             <thead><tr><th>{t("Line")}</th><th className="num">{t("Invoiced")}</th><th className="num">{t("Credit qty")}</th></tr></thead>
             <tbody>{lines.filter((l: InvoiceLine) => l.sourceType !== 'credit').map((l) => (
               <tr key={l.id}><td>{l.description}</td><td className="num">{formatNumber(Number(l.quantity))} × {money(l.unitPrice)}</td>
                 <td className="num"><input type="number" min="0" max={l.quantity} step="0.01" style={{ width: '6em' }} value={qty[l.id] ?? ''} onChange={(e) => setQty({ ...qty, [l.id]: e.target.value })} /></td></tr>
             ))}</tbody>
-          </table>
+          </table></TableWrap>
         )}
         {mode === 'amount' && <Field label={t("Amount excl. VAT")}><input type="number" step="0.01" min="0.01" required value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>}
         <ErrorText error={action.error} />
@@ -114,10 +114,10 @@ function PaymentsList({ invoice }: { invoice: Invoice }) {
   return (
     <>
       <h3>{t("Payments")}</h3>
-      <table className="grid">
+      <TableWrap><table className="grid">
         <thead><tr><th>{t("Date")}</th><th>{t("Method")}</th><th>{t("Reference")}</th><th className="num">{t("Amount")}</th></tr></thead>
         <tbody>{data.map((p) => <tr key={p.id}><td>{formatDate(p.paidOn)}</td><td>{PAYMENT_METHOD[p.method]}</td><td>{p.reference ?? '—'}</td><td className="num">{money(p.amount)}</td></tr>)}</tbody>
-      </table>
+      </table></TableWrap>
     </>
   );
 }
@@ -134,7 +134,7 @@ function InvoiceDrawer({ invoice, onClose, onChanged, approve = false }: { invoi
       {!data && <Loading error={error} />}
       {data && data.length === 0 && <p className="muted">{t("This invoice was recorded with one amount, without lines.")}</p>}
       {data && data.length > 0 && (
-        <table className="grid">
+        <TableWrap><table className="grid">
           <thead><tr><th>{t("Line")}</th><th className="num">{t("Qty")}</th><th className="num">{t("VAT %")}</th><th className="num">{t("Amount")}</th></tr></thead>
           <tbody>
             {data.map((l) => {
@@ -149,9 +149,9 @@ function InvoiceDrawer({ invoice, onClose, onChanged, approve = false }: { invoi
               );
             })}
           </tbody>
-        </table>
+        </table></TableWrap>
       )}
-      <table className="grid totals">
+      <TableWrap><table className="grid totals">
         <tbody>
           <tr><td>{t("Subtotal")}</td><td className="num">{money(invoice.amountExclVat)}</td></tr>
           <tr><td>{t("VAT")}{invoice.vatRate ? ` (${formatNumber(Number(invoice.vatRate), 0)}%)` : ''}</td><td className="num">{money(invoice.vatAmount)}</td></tr>
@@ -160,7 +160,7 @@ function InvoiceDrawer({ invoice, onClose, onChanged, approve = false }: { invoi
           {!isCredit(invoice) && Number(invoice.paidAmount) !== 0 && <tr><td>{t("Paid")}</td><td className="num">− {money(invoice.paidAmount)}</td></tr>}
           {!isCredit(invoice) && ['issued', 'paid', 'credited'].includes(invoice.status) && <tr><th>{Number(invoice.openAmount) < 0 ? t("Owed to the client") : t("Open")}</th><th className="num">{money(String(Math.abs(Number(invoice.openAmount))))}</th></tr>}
         </tbody>
-      </table>
+      </table></TableWrap>
       {!isCredit(invoice) && <PaymentsList invoice={invoice} />}
       <ApprovalPanel entityType="invoice" entityId={invoice.id} canRequest={invoice.status === 'draft' && invoice.idmsStatus === 'DRAFT'} onChanged={onChanged} startOpen={approve} />
     </Drawer>
@@ -181,7 +181,7 @@ export function InvoiceTable({ invoices, showClient, onChanged, approveId }: { i
   return (
     <>
       <ErrorText error={action.error} />
-      <table className="grid">
+      <TableWrap><table className="grid">
         <thead>
           <tr>
             <th>{t("Invoice number")}</th>
@@ -218,7 +218,7 @@ export function InvoiceTable({ invoices, showClient, onChanged, approveId }: { i
             </tr>
           ))}
         </tbody>
-      </table>
+      </table></TableWrap>
       {paying && <PaymentDrawer invoice={paying} onClose={() => setPaying(null)} onDone={() => (notify(tf("Payment recorded on {n}", { n: paying.invoiceNumber })), setPaying(null), onChanged())} />}
       {crediting && <CreditNoteDrawer invoice={crediting} onClose={() => setCrediting(null)} onDone={(cn) => (notify(tf("Credit note {n} drafted: send it for approval", { n: cn.invoiceNumber })), setCrediting(null), onChanged(), setOpen(cn))} />}
       {open && <InvoiceDrawer invoice={open} approve={open.id === approveId} onClose={() => setOpen(null)} onChanged={() => (setOpen(null), onChanged())} />}

@@ -9,7 +9,7 @@ import { money } from '../nexus/Clients';
 import { navigate, type Route, withParams } from '../router';
 import { type NewDefaults, useShell } from '../shell';
 import { userContext } from '../context';
-import { DetailList, Drawer, ErrorText, Field, FilterChips, FormActions, includesText, Loading, SearchInput, StatusBadge, useAction, useLoad } from '../ui';
+import { DetailList, Drawer, ErrorText, Field, FilterChips, FormActions, includesText, Loading, SearchInput, StatusBadge, useAction, useLoad, TableWrap } from '../ui';
 import { t, tf, locale, live } from '../i18n';
 
 const SUITE = live(() => ({ label: t("RetailPower"), href: '#/retailpower' }));
@@ -85,7 +85,7 @@ export function ProductsView({ route }: { route: Route }) {
       {!products.data && <Loading error={products.error} />}
       {products.data && items.length === 0 && <EmptyState title={t("No products")}>{t("Add your first product with “+ New product”.")}</EmptyState>}
       {items.length > 0 && (
-        <table className="grid">
+        <TableWrap><table className="grid">
           <thead><tr><th>{t("SKU")}</th><th>{t("Product")}</th><th>{t("Brand")}</th><th>{t("Category")}</th><th className="num">{t("Unit price")}</th><th>{t("Status")}</th><th /></tr></thead>
           <tbody>
             {items.map((p) => (
@@ -103,7 +103,7 @@ export function ProductsView({ route }: { route: Route }) {
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></TableWrap>
       )}
       {editing && (
         <Drawer title={t("Edit product")} onClose={() => setEditing(null)}>
@@ -180,7 +180,7 @@ export function PlanogramsView() {
       {!list.data && <Loading error={list.error} />}
       {list.data?.length === 0 && <EmptyState title={t("No planograms yet")}>{t("Create one to score shelf compliance in visit reports.")}</EmptyState>}
       {list.data && list.data.length > 0 && (
-        <table className="grid clickable">
+        <TableWrap><table className="grid clickable">
           <thead><tr><th>{t("Name")}</th><th>{t("Category")}</th><th>{t("Applies to")}</th><th className="num">{t("Products")}</th><th className="num">{t("Facings")}</th><th>{t("Status")}</th></tr></thead>
           <tbody>
             {list.data.map((g) => (
@@ -194,7 +194,7 @@ export function PlanogramsView() {
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></TableWrap>
       )}
     </ViewFrame>
   );
@@ -226,10 +226,10 @@ export function PlanogramDossier({ id }: { id: string }) {
       <div className="card-panel">
         <h2>{t("Shelf layout")}</h2>
         {p.items.length === 0 ? <p className="muted">{t("No products yet. Use Edit to add them.")}</p> : (
-          <table className="grid">
+          <TableWrap><table className="grid">
             <thead><tr><th>{t("Shelf")}</th><th>{t("Product")}</th><th>{t("SKU")}</th><th className="num">{t("Expected facings")}</th></tr></thead>
             <tbody>{p.items.map((i) => <tr key={i.id}><td>{i.shelf ?? '—'}</td><td>{i.productName}</td><td className="mono">{i.sku}</td><td className="num">{i.expectedFacings}</td></tr>)}</tbody>
-          </table>
+          </table></TableWrap>
         )}
       </div>
       {editing && (
@@ -321,7 +321,7 @@ export function FieldOrdersView({ route }: { route: Route }) {
       {!orders.data && <Loading error={orders.error} />}
       {orders.data?.length === 0 && <EmptyState title={t("No field orders")}>{t("Create one with “+ New field order”, or from a store visit.")}</EmptyState>}
       {orders.data && orders.data.length > 0 && (
-        <table className="grid clickable">
+        <TableWrap><table className="grid clickable">
           <thead><tr><th>{t("Created")}</th><th>{t("Store")}</th><th>{t("Client")}</th><th className="num">{t("Lines")}</th><th className="num">{t("Total")}</th><th>{t("Status")}</th></tr></thead>
           <tbody>
             {orders.data.filter((o) => matchesClient(clientFilter, o.clientId)).map((o) => (
@@ -335,7 +335,7 @@ export function FieldOrdersView({ route }: { route: Route }) {
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></TableWrap>
       )}
     </ViewFrame>
   );
@@ -398,13 +398,13 @@ export function FieldOrderDossier({ id }: { id: string }) {
         ) : (o.lines ?? []).length === 0 ? (
           <p className="muted">{t("No products yet.")}</p>
         ) : (
-          <table className="grid">
+          <TableWrap><table className="grid">
             <thead><tr><th>{t("Product")}</th><th>{t("SKU")}</th><th className="num">{t("Quantity")}</th><th className="num">{t("Unit price")}</th><th className="num">{t("Total")}</th></tr></thead>
             <tbody>
               {(o.lines ?? []).map((l) => <tr key={l.id}><td>{l.productName}</td><td className="mono">{l.sku}</td><td className="num">{l.quantity}</td><td className="num">{money(l.unitPrice)}</td><td className="num">{money(l.lineTotal)}</td></tr>)}
               <tr><td colSpan={4}><strong>{t("Total excl. VAT")}</strong></td><td className="num"><strong>{money(o.total)}</strong></td></tr>
             </tbody>
-          </table>
+          </table></TableWrap>
         )}
       </div>
     </ViewFrame>
@@ -573,7 +573,7 @@ export function AuditRoundsView() {
       {!rounds.data && <Loading error={rounds.error} />}
       {rounds.data?.length === 0 && <EmptyState title={t("No audit rounds yet")}>{t("Plan visits to many stores at once with “+ New audit round”.")}</EmptyState>}
       {rounds.data && rounds.data.length > 0 && (
-        <table className="grid clickable">
+        <TableWrap><table className="grid clickable">
           <thead><tr><th>{t("Round")}</th><th>{t("Due")}</th><th>{t("Progress")}</th><th className="num">{t("Issues")}</th><th>{t("Status")}</th></tr></thead>
           <tbody>
             {rounds.data.map((r) => (
@@ -586,7 +586,7 @@ export function AuditRoundsView() {
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></TableWrap>
       )}
     </ViewFrame>
   );
@@ -646,7 +646,7 @@ export function AuditRoundDossier({ id }: { id: string }) {
       </div>
       <div className="card-panel">
         <h2>{t("Store visits")}</h2>
-        <table className="grid clickable">
+        <TableWrap><table className="grid clickable">
           <thead><tr><th>{t("Store")}</th><th>{t("Planned")}</th><th>{t("Field rep")}</th><th>{t("Status")}</th><th>{t("Result")}</th><th className="num">{t("Planogram")}</th></tr></thead>
           <tbody>
             {visits.map((v) => (
@@ -660,7 +660,7 @@ export function AuditRoundDossier({ id }: { id: string }) {
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></TableWrap>
       </div>
     </ViewFrame>
   );

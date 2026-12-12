@@ -8,7 +8,7 @@ import { formatDate, formatDateTime } from '../labels';
 import { EmptyState, ViewFrame } from '../Layout';
 import { navigate, type Route, withParams } from '../router';
 import { type NewDefaults, useShell } from '../shell';
-import { DetailList, Drawer, ErrorText, Field, FilterChips, FormActions, includesText, Loading, SearchInput, StatusBadge, useAction, useLoad } from '../ui';
+import { DetailList, Drawer, ErrorText, Field, FilterChips, FormActions, includesText, Loading, SearchInput, StatusBadge, useAction, useLoad, TableWrap } from '../ui';
 import { t as tr, tf, live } from '../i18n';
 
 const APPROVAL_STATUS: Record<string, string> = live(() => ({ pending: tr("Pending"), approved: tr("Approved"), rejected: tr("Rejected"), cancelled: tr("Withdrawn") }));
@@ -108,7 +108,7 @@ export function ApprovalsView({ route }: { route: Route }) {
       {list.data?.length === 0 && <EmptyState title={show === 'mine' ? tr("Nothing waiting for you") : tr("No approval requests")}>{tr("Use “Send for approval” on a draft financial plan, an agreement awaiting approval or a draft invoice.")}</EmptyState>}
       {list.data && list.data.length > 0 && rows.length === 0 && <EmptyState title={tr("No approval requests match this filter")} />}
       {rows.length > 0 && (
-        <table className="grid clickable">
+        <TableWrap><table className="grid clickable">
           <thead><tr><th>{tr("Record")}</th><th>{tr("Client / relation")}</th><th>{tr("Type")}</th><th>{tr("Requested")}</th><th>{tr("Next approver")}</th><th>{tr("Status")}</th></tr></thead>
           <tbody>
             {rows.map((a) => (
@@ -122,7 +122,7 @@ export function ApprovalsView({ route }: { route: Route }) {
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></TableWrap>
       )}
     </ViewFrame>
   );
@@ -235,7 +235,7 @@ export function ExceptionsView({ route }: { route: Route }) {
       {!list.data && <Loading error={list.error} />}
       {list.data?.length === 0 && <EmptyState title={tr("No exceptions")}>{tr("Log one with “+ New exception”, or from an alert.")}</EmptyState>}
       {list.data && list.data.length > 0 && (
-        <table className="grid clickable">
+        <TableWrap><table className="grid clickable">
           <thead><tr><th>{tr("Issue")}</th><th>{tr("Severity")}</th><th>{tr("Routed to")}</th><th>{tr("Store / client")}</th><th>{tr("Status")}</th></tr></thead>
           <tbody>
             {list.data.filter((e) => matchesClient(clientFilter, e.clientId)).map((e) => (
@@ -248,7 +248,7 @@ export function ExceptionsView({ route }: { route: Route }) {
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></TableWrap>
       )}
     </ViewFrame>
   );
@@ -368,7 +368,7 @@ export function HealthView() {
             <div className="kpi kpi-blue"><span>{tr("Watch")}</span><strong>{rows.filter((r) => r.band === 'watch').length}</strong></div>
             <div className="kpi kpi-purple"><span>{tr("At risk")}</span><strong>{rows.filter((r) => r.band === 'at_risk').length}</strong></div>
           </div>
-          <table className="grid">
+          <TableWrap><table className="grid">
             <thead><tr><th>{tr("Client")}</th><th className="num">{tr("Health")}</th><th>{tr("Band")}</th><th className="num">{tr("Engagement (30 days)")}</th><th>{tr("Why")}</th></tr></thead>
             <tbody>
               {rows.map((r) => (
@@ -381,7 +381,7 @@ export function HealthView() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></TableWrap>
           <p className="muted small">{tr("Score: 100 minus 40 for a credit lock (15 under review), 10 per overdue invoice (max 30), 15 for churn risk on an active agreement, 10 per open exception (max 20), 15 when active rooms had no client activity in 30 days. Engagement: opened 5, viewed 3, download 10, comment 10, terms accepted 30 points (max 100).")}</p>
         </>
       )}

@@ -7,7 +7,7 @@ import { formatDate, formatDateTime, VISIT_STATUS, WORK_ORDER_PRIORITY, WORK_ORD
 import { EmptyState, ViewFrame } from '../Layout';
 import { navigate, type Route, withParams } from '../router';
 import { useShell } from '../shell';
-import { DetailList, ErrorText, FilterChips, includesText, Loading, SearchInput, StatusBadge, Tabs, useAction, useLoad } from '../ui';
+import { DetailList, ErrorText, FilterChips, includesText, Loading, SearchInput, StatusBadge, Tabs, useAction, useLoad, TableWrap } from '../ui';
 import { t, tf, live } from '../i18n';
 
 const SUITE_CRUMB = live(() => ({ label: t("RetailPower"), href: '#/retailpower' }));
@@ -77,7 +77,7 @@ export function WorkOrdersView({ route }: { route: Route }) {
         </EmptyState>
       )}
       {filtered.length > 0 && (
-        <table className="grid clickable">
+        <TableWrap><table className="grid clickable">
           <thead>
             <tr>
               <th>{t("Title")}</th>
@@ -96,7 +96,7 @@ export function WorkOrdersView({ route }: { route: Route }) {
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></TableWrap>
       )}
     </ViewFrame>
   );
@@ -205,7 +205,7 @@ export function WorkOrderDossier({ id }: { id: string }) {
           )}
           {visits.data && linked.length === 0 && <p className="muted">{t("No store visits linked to this work order yet.")}</p>}
           {linked.length > 0 && (
-            <table className="grid clickable">
+            <TableWrap><table className="grid clickable">
               <thead>
                 <tr>
                   <th>{t("Store")}</th>
@@ -224,7 +224,7 @@ export function WorkOrderDossier({ id }: { id: string }) {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></TableWrap>
           )}
         </>
       )}

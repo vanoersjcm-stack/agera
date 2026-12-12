@@ -8,7 +8,7 @@ import { formatNumber } from '../format';
 import { EmptyState, ViewFrame } from '../Layout';
 import { navigate, type Route, withParams } from '../router';
 import { type NewDefaults, useShell } from '../shell';
-import { Drawer, ErrorText, Field, FilterChips, FormActions, Loading, StatusBadge, useAction, useLoad } from '../ui';
+import { Drawer, ErrorText, Field, FilterChips, FormActions, Loading, StatusBadge, useAction, useLoad, TableWrap } from '../ui';
 import { money } from './Clients';
 import { t as tr, tf, live } from '../i18n';
 
@@ -121,7 +121,7 @@ export function PriceListsView({ route }: { route: Route }) {
       {!lists.data && <Loading error={lists.error} />}
       {lists.data && items.length === 0 && <EmptyState title={tr("No price lists")}>{tr("Create one with “+ New price list”. Without a price list, field orders use catalogue prices.")}</EmptyState>}
       {items.length > 0 && (
-        <table className="grid clickable">
+        <TableWrap><table className="grid clickable">
           <thead><tr><th>{tr("Price list")}</th><th>{tr("Client")}</th><th>{tr("Valid")}</th><th className="num">{tr("Prices")}</th><th>{tr("Status")}</th></tr></thead>
           <tbody>
             {items.map((l) => (
@@ -134,7 +134,7 @@ export function PriceListsView({ route }: { route: Route }) {
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></TableWrap>
       )}
     </ViewFrame>
   );
@@ -262,7 +262,7 @@ export function TemplatesView() {
       {!data.data && <Loading error={data.error} />}
       {data.data?.items.length === 0 && <EmptyState title={tr("No templates")}>{tr("Create one with “+ New template”, then use “Generate from template” in a client room's Documents tab.")}</EmptyState>}
       {data.data && data.data.items.length > 0 && (
-        <table className="grid">
+        <TableWrap><table className="grid">
           <thead><tr><th>{tr("Template")}</th><th>{tr("Type")}</th><th>{tr("Updated")}</th><th>{tr("Status")}</th><th /></tr></thead>
           <tbody>
             {data.data.items.map((t) => (
@@ -278,7 +278,7 @@ export function TemplatesView() {
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></TableWrap>
       )}
       {editing && data.data && (
         <Drawer title={tr("Edit template")} onClose={() => setEditing(null)}>
@@ -474,7 +474,7 @@ function PriceImport({ list, onClose, onDone }: { list: PriceList; onClose: () =
           </div>
           <h3>{tf("Preview: {ok} of {total} rows can be imported", { ok: ok.length, total: lines.length })}</h3>
           {newSkus.size > 0 && <p className="muted">{tf("{count} new products will be added to the catalogue with the imported price.", { count: newSkus.size })}</p>}
-          <div className="table-wrap">
+          <TableWrap>
           <table className="grid">
             <thead><tr><th>{tr("SKU")}</th><th>{tr("Product")}</th><th className="num">{tr("From quantity")}</th><th>{tr("Unit")}</th><th className="num">{tr("Price")}</th><th className="num">{tr("VAT %")}</th><th>{tr("Check")}</th></tr></thead>
             <tbody>
@@ -486,7 +486,7 @@ function PriceImport({ list, onClose, onDone }: { list: PriceList; onClose: () =
               ))}
             </tbody>
           </table>
-          </div>
+          </TableWrap>
           {lines.length > 50 && <p className="muted">{tf("And {count} more rows", { count: lines.length - 50 })}</p>}
           <div className="form-actions">
             <button type="button" className="primary" disabled={action.busy || ok.length === 0} onClick={save}>{tf("Import {count} prices", { count: ok.length })}</button>

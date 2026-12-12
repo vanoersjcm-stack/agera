@@ -10,7 +10,7 @@ import { EmptyState, ViewFrame } from '../Layout';
 import { money } from '../nexus/Clients';
 import { navigate, type Route, withParams } from '../router';
 import { useShell } from '../shell';
-import { DetailList, Drawer, ErrorText, Field, FilterChips, FormActions, includesText, Loading, SearchInput, useAction, useLoad } from '../ui';
+import { DetailList, Drawer, ErrorText, Field, FilterChips, FormActions, includesText, Loading, SearchInput, useAction, useLoad, TableWrap } from '../ui';
 import { t, tf, live } from '../i18n';
 
 export const STAGES: DealStage[] = ['lead_ingest', 'proposal_sent', 'contract_negotiation', 'ops_handoff'];
@@ -119,7 +119,7 @@ export function DealsView({ route }: { route: Route }) {
       {!data && <Loading error={error} />}
       {data && filtered.length === 0 && <EmptyState title={items.length === 0 ? t("No deals yet") : t("No deals match this filter")} />}
       {filtered.length > 0 && (
-        <table className="grid clickable">
+        <TableWrap><table className="grid clickable">
           <thead><tr><th>{t("Deal")}</th><th>{t("Client")}</th><th>{t("Stage")}</th><th>{t("Owner")}</th><th>{t("Priority")}</th><th>{t("Expected close")}</th><th className="num">{t("Value")}</th></tr></thead>
           <tbody>
             {filtered.map((d) => (
@@ -134,7 +134,7 @@ export function DealsView({ route }: { route: Route }) {
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></TableWrap>
       )}
     </ViewFrame>
   );

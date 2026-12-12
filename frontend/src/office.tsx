@@ -6,7 +6,7 @@ import { ClientSelect, csvOf, DocIcon, type DocIconKind, initialClient, RoomSele
 import { formatDateTime } from './labels';
 import { getLanguage, t as tr, tf } from './i18n';
 import type { NewDefaults, NewKind } from './shell';
-import { ErrorText, Field, Tabs, useAction } from './ui';
+import { ErrorText, Field, Tabs, useAction, TableWrap } from './ui';
 import { ViewFrame } from './Layout';
 import { IdmsControl } from './Idms';
 import { PrintButton } from './Print';
@@ -382,14 +382,14 @@ export function ClientOfficeDocuments({ clientId, canCreate, openNew }: { client
       <Tabs tabs={GROUPS.filter((g) => g.id !== 'other' || count('other') > 0).map((g) => ({ id: g.id, label: `${tr(g.label)} (${count(g.id)})` }))} active={group} onChange={setGroup} />
       <ErrorText error={error} />
       {docs === null ? <p className="muted">{tr("Loading…")}</p> : shown.length === 0 ? <p className="muted">{tr("No documents of this type yet.")}</p> : (
-        <table className="grid">
+        <TableWrap><table className="grid">
           <thead><tr><th>{tr("Document")}</th><th>{tr("Linked to")}</th><th>{tr("Lifecycle")}</th><th>{tr("Version")}</th><th>{tr("Last edited")}</th><th /></tr></thead>
           <tbody>
             {shown.map((d) => (
               <DocRow key={d.id} doc={d} onChanged={() => void load()} canEdit={connected === true && d.editable && KNOWN.has(d.fileFormat ?? '')} showHistory={history === d.id} onHistory={() => setHistory(history === d.id ? null : d.id)} />
             ))}
           </tbody>
-        </table>
+        </table></TableWrap>
       )}
     </div>
   );
@@ -411,14 +411,14 @@ export function DraftDocumentsView() {
     <ViewFrame title={tr("Draft documents")} subtitle={tr("Office documents not yet shared in a client room, newest first")} crumbs={[{ label: tr("Nexus"), href: '#/nexus' }, { label: tr("Draft documents") }]}>
       <ErrorText error={error} />
       {docs === null ? <p className="muted">{tr("Loading…")}</p> : docs.length === 0 ? <p className="muted">{tr("No draft documents.")}</p> : (
-        <table className="grid">
+        <TableWrap><table className="grid">
           <thead><tr><th>{tr("Document")}</th><th>{tr("Linked to")}</th><th>{tr("Lifecycle")}</th><th>{tr("Version")}</th><th>{tr("Last edited")}</th><th /></tr></thead>
           <tbody>
             {docs.map((d) => (
               <DocRow key={d.id} doc={d} onChanged={() => void load()} showClient canEdit={connected === true && d.editable && KNOWN.has(d.fileFormat ?? '')} showHistory={history === d.id} onHistory={() => setHistory(history === d.id ? null : d.id)} />
             ))}
           </tbody>
-        </table>
+        </table></TableWrap>
       )}
     </ViewFrame>
   );
@@ -452,7 +452,7 @@ function DocRow({ doc, canEdit, showHistory, onHistory, onChanged, showClient = 
         <tr className="history-row">
           <td colSpan={6}>
             {versions === null ? <p className="muted">{tr("Loading…")}</p> : (
-              <table className="grid compact">
+              <TableWrap><table className="grid compact">
                 <thead><tr><th>{tr("Version")}</th><th>{tr("Saved")}</th><th>{tr("By")}</th><th>{tr("Size")}</th><th>{tr("SHA-256 fingerprint")}</th><th /></tr></thead>
                 <tbody>
                   {versions.map((v) => (
@@ -466,7 +466,7 @@ function DocRow({ doc, canEdit, showHistory, onHistory, onChanged, showClient = 
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </table></TableWrap>
             )}
           </td>
         </tr>

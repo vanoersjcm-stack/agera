@@ -8,7 +8,7 @@ import { EmptyState, ViewFrame } from '../Layout';
 import { navigate, type Route, withParams } from '../router';
 import { useShell } from '../shell';
 import { type ClientRef, useClients } from '../directory';
-import { DetailList, ErrorText, Field, FilterChips, includesText, Loading, SearchInput, StatusBadge, useAction, useLoad } from '../ui';
+import { DetailList, ErrorText, Field, FilterChips, includesText, Loading, SearchInput, StatusBadge, useAction, useLoad, TableWrap } from '../ui';
 import { t as tr, locale, live } from '../i18n';
 
 const SUITE_CRUMB = live(() => ({ label: tr("Nexus"), href: '#/nexus' }));
@@ -50,7 +50,7 @@ export function FinancialPlansView({ route }: { route: Route }) {
         </EmptyState>
       )}
       {filtered.length > 0 && (
-        <table className="grid clickable">
+        <TableWrap><table className="grid clickable">
           <thead>
             <tr>
               <th>{tr("Plan")}</th>
@@ -73,7 +73,7 @@ export function FinancialPlansView({ route }: { route: Route }) {
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></TableWrap>
       )}
     </ViewFrame>
   );
@@ -279,7 +279,7 @@ export function PlanDossier({ id }: { id: string }) {
       {!lines.data && <Loading error={lines.error} />}
       {lines.data?.length === 0 && !adding && <p className="muted">{tr("No plan lines yet. Add the expected revenue and costs per period.")}</p>}
       {lines.data && lines.data.length > 0 && (
-        <table className="grid">
+        <TableWrap><table className="grid">
           <thead>
             <tr>
               <th>{tr("Period")}</th>
@@ -317,7 +317,7 @@ export function PlanDossier({ id }: { id: string }) {
               </tr>
             ))}
           </tfoot>
-        </table>
+        </table></TableWrap>
       )}
     </ViewFrame>
   );

@@ -10,7 +10,7 @@ import { formatAmount } from '../format';
 import { useClients, useUsers } from '../directory';
 import { formatDate, formatDateTime } from '../labels';
 import { EmptyState, ViewFrame } from '../Layout';
-import { Drawer, ErrorText, Field, FilterChips, FormActions, includesText, Loading, SearchInput, StatusBadge, Tabs, useAction, useLoad } from '../ui';
+import { Drawer, ErrorText, Field, FilterChips, FormActions, includesText, Loading, SearchInput, StatusBadge, Tabs, useAction, useLoad, TableWrap } from '../ui';
 import { numberLocale, t, tf, live } from '../i18n';
 
 const SUITE = live(() => ({ label: t("RetailPower"), href: '#/retailpower' }));
@@ -94,7 +94,7 @@ export function BackOfficeView() {
             <h2>{t("Chain performance")}</h2>
             {(
 
-              <div className="table-wrap">
+              <TableWrap>
                 <table className="grid">
                   <thead><tr><th>{t("Chain")}</th><th>{t("Stores")}</th><th>{t("Visits")}</th><th>{t("Completed")}</th><th>{t("Compliant")}</th><th>{t("Not compliant")}</th><th>{t("Photos")}</th><th>{t("Last visit")}</th></tr></thead>
                   <tbody>
@@ -111,7 +111,7 @@ export function BackOfficeView() {
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </TableWrap>
             )}
           </section>
           <section className="card-panel">
@@ -224,7 +224,7 @@ export function CrewView() {
             <label>{t("Certification")} <select value={cert} onChange={(e) => setCert(e.target.value)}><option value="">{t("Any")}</option>{certs.map((l) => <option key={l}>{l}</option>)}</select></label>
           </div>
           {shown.length === 0 ? <EmptyState title={crew.length ? t("No crew members match these filters") : t("No crew members yet")} /> : (
-            <div className="table-wrap">
+            <TableWrap>
               <table className="grid">
                 <thead><tr><th>{t("Name")}</th><th>{t("Availability")}</th><th>{t("Contract")}</th><th>{t("Working days")}</th><th>{t("Languages")}</th><th>{t("Brand certifications")}</th><th>{t("Region")}</th><th>{t("Open visits")}</th><th>{t("Vehicle")}</th><th /></tr></thead>
                 <tbody>
@@ -244,7 +244,7 @@ export function CrewView() {
                   ))}
                 </tbody>
               </table>
-            </div>
+            </TableWrap>
           )}
         </>
       )}
@@ -369,7 +369,7 @@ export function HoursView() {
       {!list.data && <Loading error={list.error} />}
       {list.data?.length === 0 && <EmptyState title={t("No shifts here")} />}
       {list.data && list.data.length > 0 && (
-        <div className="table-wrap">
+        <TableWrap>
           <table className="grid">
             <thead><tr><th>{t("Person")}</th><th>{t("Store")}</th><th>{t("Clock in")}</th><th>{t("Clock out")}</th><th>{t("Hours")}</th><th>{t("Distance to store")}</th><th>{t("Status")}</th><th /></tr></thead>
             <tbody>
@@ -390,7 +390,7 @@ export function HoursView() {
               ))}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
       )}
       {recording && (
         <Drawer title={t("Record shift")} onClose={() => setRecording(false)}>
@@ -513,7 +513,7 @@ function ApparelTab() {
       {!list.data && <Loading error={list.error} />}
       {list.data?.length === 0 && <EmptyState title={t("No apparel issued yet")} />}
       {list.data && list.data.length > 0 && (
-        <div className="table-wrap"><table className="grid">
+        <TableWrap><table className="grid">
           <thead><tr><th>{t("Person")}</th><th>{t("Item")}</th><th>{t("Size")}</th><th>{t("Quantity")}</th><th>{t("Issued")}</th><th>{t("Returned")}</th><th /></tr></thead>
           <tbody>{list.data.map((a: ApparelAssignment) => (
             <tr key={a.id}>
@@ -521,7 +521,7 @@ function ApparelTab() {
               <td>{!a.returnedOn && <button disabled={busy} onClick={async () => { if (await run(() => api.returnApparel(a.id))) list.reload(); }}>{t("Register return")}</button>}</td>
             </tr>
           ))}</tbody>
-        </table></div>
+        </table></TableWrap>
       )}
     </>
   );
@@ -567,7 +567,7 @@ function RmaTab() {
       {!list.data && <Loading error={list.error} />}
       {list.data?.length === 0 && <EmptyState title={t("No return cases yet")} />}
       {list.data && list.data.length > 0 && (
-        <div className="table-wrap"><table className="grid">
+        <TableWrap><table className="grid">
           <thead><tr><th>{t("Case")}</th><th>{t("Store")}</th><th>{t("Product")}</th><th>{t("Client")}</th><th>{t("Quantity")}</th><th>{t("Reason")}</th><th>{t("Return channel")}</th><th>{t("Status")}</th><th>{t("Opened")}</th><th /></tr></thead>
           <tbody>{list.data.map((r: RmaCase) => (
             <tr key={r.id}>
@@ -578,7 +578,7 @@ function RmaTab() {
               <td>{RMA_NEXT[r.status].filter((s) => s === 'rejected').map((s) => <button key={s} disabled={busy} onClick={async () => { if (await run(() => api.setRmaStatus(r.id, s))) list.reload(); }}>{RMA_LABEL[s]}</button>)}</td>
             </tr>
           ))}</tbody>
-        </table></div>
+        </table></TableWrap>
       )}
     </>
   );
@@ -612,7 +612,7 @@ function ClaimsTab() {
       {!list.data && <Loading error={list.error} />}
       {list.data?.length === 0 && <EmptyState title={t("No stock-protection claims yet")} />}
       {list.data && list.data.length > 0 && (
-        <div className="table-wrap"><table className="grid">
+        <TableWrap><table className="grid">
           <thead><tr><th>{t("Store")}</th><th>{t("Product")}</th><th>{t("Client")}</th><th>{t("Type")}</th><th>{t("Quantity")}</th><th>{t("Amount")}</th><th>{t("Return channel")}</th><th>{t("Status")}</th><th>{t("Submitted")}</th><th /></tr></thead>
           <tbody>{list.data.map((c: StockClaim) => (
             <tr key={c.id}>
@@ -622,7 +622,7 @@ function ClaimsTab() {
               <td>{CLAIM_NEXT[c.status].map((s) => <button key={s} disabled={busy} onClick={async () => { if (await run(() => api.setClaimStatus(c.id, s))) list.reload(); }}>{CLAIM_LABEL[s]}</button>)}</td>
             </tr>
           ))}</tbody>
-        </table></div>
+        </table></TableWrap>
       )}
     </>
   );
@@ -717,7 +717,7 @@ function RackjobTab() {
       {!list.data && <Loading error={list.error} />}
       {list.data?.length === 0 && <EmptyState title={t("No rackjobbing checklists yet")} />}
       {list.data && list.data.length > 0 && (
-        <div className="table-wrap"><table className="grid">
+        <TableWrap><table className="grid">
           <thead><tr><th>{t("Store")}</th><th>{t("Product")}</th><th className="num">{t("Pick up")}</th><th className="num">{t("Drop off")}</th><th>{t("Rotation")}</th><th>{t("Price protection")}</th><th>{t("Instructions")}</th><th>{t("Status")}</th><th /></tr></thead>
           <tbody>{list.data.map((k) => (
             <tr key={k.id}>
@@ -733,7 +733,7 @@ function RackjobTab() {
               <td>{k.status === 'planned' && (coordinator || fieldRep) && <button onClick={() => setCompleting(k)}>{t("Record result")}</button>}</td>
             </tr>
           ))}</tbody>
-        </table></div>
+        </table></TableWrap>
       )}
       {adding && <Drawer title={t("New rackjobbing checklist")} onClose={() => setAdding(false)}><NewRackjobForm onCancel={() => setAdding(false)} onDone={() => { setAdding(false); list.reload(); }} /></Drawer>}
       {completing && <Drawer title={t("Record rackjobbing result")} onClose={() => setCompleting(null)}><CompleteRackjobForm check={completing} onCancel={() => setCompleting(null)} onDone={() => { setCompleting(null); list.reload(); }} /></Drawer>}
@@ -869,7 +869,7 @@ export function ProcurementView() {
       {!list.data && <Loading error={list.error} />}
       {list.data && shown.length === 0 && <EmptyState title={t("No purchase orders yet")}>{coordinator ? t("Create one with “+ New purchase order”.") : null}</EmptyState>}
       {shown.length > 0 && (
-        <div className="table-wrap"><table className="grid">
+        <TableWrap><table className="grid">
           <thead><tr><th>{t("PO")}</th><th>{t("Supplier")}</th><th>{t("Lines")}</th><th className="num">{t("Total")}</th><th className="num">{t("Billable to client")}</th><th className="num">{t("Included")}</th><th>{t("Supplier invoice")}</th><th>{t("Status")}</th><th /></tr></thead>
           <tbody>{shown.map((p) => (
             <tr key={p.id}>
@@ -886,7 +886,7 @@ export function ProcurementView() {
                 {coordinator && p.status === 'open' && <button disabled={busy} onClick={async () => { if (window.confirm(t("Cancel this purchase order?")) && (await run(() => api.cancelPurchaseOrder(p.id)))) list.reload(); }}>{t("Cancel")}</button>}</td>
             </tr>
           ))}</tbody>
-        </table></div>
+        </table></TableWrap>
       )}
       {adding && <Drawer title={t("New purchase order")} onClose={() => setAdding(false)}><NewPurchaseOrderForm onCancel={() => setAdding(false)} onDone={() => { setAdding(false); list.reload(); }} /></Drawer>}
       {matching && <Drawer title={t("Match supplier invoice")} onClose={() => setMatching(null)}><MatchInvoiceForm po={matching} onCancel={() => setMatching(null)} onDone={() => { setMatching(null); list.reload(); }} /></Drawer>}

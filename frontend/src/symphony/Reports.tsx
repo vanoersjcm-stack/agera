@@ -5,7 +5,7 @@ import { EmptyState, ViewFrame } from '../Layout';
 import { money } from '../nexus/Clients';
 import { useShell } from '../shell';
 import { currentTier } from '../suites';
-import { ErrorText, Loading, useAction, useLoad } from '../ui';
+import { ErrorText, Loading, useAction, useLoad, TableWrap } from '../ui';
 import { EnterpriseBadge } from './Automations';
 import { t, tf, locale, numberLocale, live } from '../i18n';
 
@@ -75,10 +75,10 @@ function ResultTable({ result }: { result: ReportResult }) {
   const fmt = (v: unknown, type: string) => (v === null || v === undefined ? '—' : type === 'date' ? formatDate(String(v)) : type === 'number' ? Number(v).toLocaleString(numberLocale(), { maximumFractionDigits: 2 }) : String(v));
   if (result.rows.length === 0) return <EmptyState title={t("No rows")}>{t("Change the filters.")}</EmptyState>;
   return (
-    <table className="grid">
+    <TableWrap><table className="grid">
       <thead><tr>{result.columns.map((c) => <th key={c.key} className={c.type === 'number' ? 'num' : undefined}>{c.label}</th>)}</tr></thead>
       <tbody>{result.rows.map((r, i) => <tr key={i}>{result.columns.map((c) => <td key={c.key} className={c.type === 'number' ? 'num' : undefined}>{fmt(r[c.key], c.type)}</td>)}</tr>)}</tbody>
-    </table>
+    </table></TableWrap>
   );
 }
 
@@ -206,7 +206,7 @@ export function ReportBuilderView() {
           {(saved.data?.length ?? 0) > 0 && (
             <div className="card-panel">
               <h2>{t("Saved reports")}</h2>
-              <table className="grid">
+              <TableWrap><table className="grid">
                 <thead><tr><th>{t("Report")}</th><th>{t("Source")}</th><th>{t("Updated")}</th><th /></tr></thead>
                 <tbody>
                   {saved.data!.map((s) => (
@@ -222,7 +222,7 @@ export function ReportBuilderView() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </table></TableWrap>
             </div>
           )}
         </>

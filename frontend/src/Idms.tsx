@@ -5,7 +5,7 @@ import { userContext, type UserContext } from './context';
 import { formatDateTime } from './labels';
 import { ViewFrame } from './Layout';
 import { useShell } from './shell';
-import { ErrorText, Loading, useAction, useLoad } from './ui';
+import { ErrorText, Loading, useAction, useLoad, TableWrap } from './ui';
 import { live, t, tf } from './i18n';
 
 export const IDMS_LABEL: Record<IdmsStatus, string> = live(() => ({
@@ -153,7 +153,7 @@ export function RetentionView() {
         <p className="muted small">{t("Final and archived records can't be edited, renamed or deleted, and open read-only in Agera Office. Only the retention job sets Expired.")}</p>
       </div>
       {!policies.data ? <Loading error={policies.error} /> : (
-        <table className="grid">
+        <TableWrap><table className="grid">
           <thead>
             <tr>
               <th>{t("Record type")}</th>
@@ -167,7 +167,7 @@ export function RetentionView() {
           <tbody>
             {policies.data.map((p) => <PolicyRow key={p.documentClass} policy={p} manage={manage} onSaved={policies.reload} />)}
           </tbody>
-        </table>
+        </table></TableWrap>
       )}
       {!manage && <p className="muted small">{t("Only HQ administrators can change these rules.")}</p>}
     </ViewFrame>
