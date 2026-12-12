@@ -60,7 +60,7 @@ h1 { margin: 0; font-size: 1.5rem; }
 .sidenav a { color: var(--text); text-decoration: none; padding: 0.5rem 0.6rem; border-radius: 6px; border-inline-start: 3px solid transparent; }
 .sidenav a:hover { background: var(--hover); }
 .sidenav a.active { background: var(--hover); border-inline-start-color: var(--accent); font-weight: 600; color: var(--accent); }
-main { flex: 1; padding: 1.25rem 1.75rem 3rem; max-width: 1150px; min-width: 0; }
+main { flex: 1; padding: 1.25rem 1.75rem 3rem; max-width: none; min-width: 0; }
 
 /* Page frame */
 .breadcrumbs { font-size: 0.85rem; color: var(--muted); margin-bottom: 0.35rem; }
@@ -316,7 +316,7 @@ textarea { resize: vertical; }
 .sidenav a { color: var(--text-2); font-size: 0.9rem; }
 .sidenav a:hover { background: var(--surface-3); }
 .sidenav a.active { background: color-mix(in srgb, var(--accent) 8%, var(--surface)); }
-main { max-width: 1280px; padding: 1.5rem; }
+main { padding: 1.5rem; }
 h1 { color: var(--text); font-size: 1.375rem; letter-spacing: -0.01em; }
 .grid, .details, .card-panel, .tile, .timeline, .empty-state, .callout, .next-step, .kpis div, .assistant-tip { border-color: var(--border); border-radius: 12px; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04); }
 .grid th { background: var(--surface-2); color: var(--text-muted); }
@@ -708,6 +708,8 @@ button.wide { width: 100%; }
 :root[data-theme='dark'] .flow-node.wait.delayed { background: var(--tint-blue); border-color: #1e5f86; }
 :root[data-theme='dark'] .tour-card button.primary { color: #1d2433; }
 :root[data-theme='dark'] .sheet-wrap { scrollbar-color: #3a4763 var(--surface); }
+:root[data-theme='dark'] * { scrollbar-color: #3a4763 var(--surface); }
+:root[data-theme='dark'] ::-webkit-scrollbar-thumb { background: #3a4763; }
 
 /* Office editor (Collabora Online / LibreOffice) */
 .office-overlay {
