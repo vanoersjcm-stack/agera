@@ -73,6 +73,7 @@ function PriceListEditor({ list, clientId, onDone, onCancel }: { list?: PriceLis
               <select aria-label={tr("Target suite")} value={l.targetSuite ?? ''} onChange={(e) => set(idx, { targetSuite: e.target.value || null })}>
                 <option value="">{tr("Target suite…")}</option>
                 {TARGET_SUITES.map((s) => <option key={s} value={s}>{tr(s)}</option>)}
+                {l.targetSuite && !TARGET_SUITES.includes(l.targetSuite) && <option value={l.targetSuite}>{l.targetSuite}</option>}
               </select>
               <input aria-label={tr("Unit")} placeholder={tr("Unit (e.g. user, hour, licence)")} maxLength={40} value={l.unit ?? ''} onChange={(e) => set(idx, { unit: e.target.value || null })} />
               <select aria-label={tr("Billing frequency")} value={l.billingFrequency ?? ''} onChange={(e) => set(idx, { billingFrequency: (e.target.value || null) as BillingFrequency | null })}>
@@ -337,11 +338,11 @@ const TEMPLATE_HEADERS: Record<PriceField, string> = {
   sku: 'SKU', name: 'Product / Service Name', model: 'Commercial Model', suite: 'Target Suite', unit: 'Unit', billing: 'Billing Frequency',
   price: 'Unit Price Excl. VAT', vat: 'VAT %', tier: 'Min Qty', validFrom: 'Valid From', description: 'Description',
 };
-/** Fuzzy fallbacks. Order matters: VAT and price are matched before Unit, and Unit only takes a column without “price”/“prijs”. */
+/** Fuzzy fallbacks. Order matters: price before VAT (“Unit Price Excl. VAT” is the price), both before Unit, and Unit only takes a column without “price”/“prijs”. */
 const GUESS: [PriceField, RegExp, RegExp?][] = [
   ['sku', /\b(sku|art(ikel)?(nr|nummer)?|ean|code)\b/i],
+  ['price', /price|prijs|tarief|amount|bedrag/i, /^\W*(vat|btw|tax)\b|\b(vat|btw|tax)\s*(%|rate|amount|bedrag|tarief|percentage)/i],
   ['vat', /\b(vat|btw|tax)\b/i],
-  ['price', /price|prijs|tarief|amount|bedrag/i, /vat|btw|tax/i],
   ['tier', /\b(min\.?\s*qty|tier|staffel|volume|qty|aantal|vanaf)\b/i],
   ['model', /model|licen[cs]e type/i],
   ['suite', /suite/i],
@@ -369,6 +370,24 @@ function guessColumns(headers: string[]): Record<PriceField, number> {
 const pickKey = <K extends string>(labels: Record<K, string>, raw: string): K | null => {
   const v = normal(raw);
   return (Object.keys(labels) as K[]).find((k) => k === v.replace(/[^a-z]+/g, '_') || normal(labels[k]) === v) ?? null;
+};
+/** Billing labels as price lists write them (“Monthly (Billed Annually)”, “One-Off Buyout”, “Annual Upfront”). */
+const billingOf = (raw: string): BillingFrequency | null => {
+  const exact = pickKey(TEMPLATE_HEADERS_BILLING, raw) ?? pickKey(BILLING_FREQUENCY, raw);
+  if (exact) return exact;
+  const v = raw.toLowerCase();
+  if (/month|maand/.test(v)) return 'monthly';
+  if (/quarter|kwartaal/.test(v)) return 'quarterly';
+  if (/annual|year|jaar/.test(v)) return 'yearly';
+  if (/one[\s-]?off|once|eenmalig|buyout|milestone|per (execution|visit|agreed)|ad[\s-]?hoc/.test(v)) return 'one_off';
+  return null;
+};
+/** Suite names as price lists write them (“Agera Nexus”, “Cross-Suite”); other text is kept as is. */
+const suiteOf = (raw: string): string => {
+  const v = raw.toLowerCase().replace(/^agera\s+/, '').trim();
+  if (/^(cross[\s-]?suite|all( suites)?)$/.test(v)) return 'All suites';
+  if (v === 'vanguard') return 'Vanguard edition';
+  return TARGET_SUITES.find((s) => s.toLowerCase() === v) ?? raw;
 };
 const isoDate = (v: string): string | null => {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(v) ?? /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/.exec(v);
@@ -414,12 +433,12 @@ function PriceImport({ list, onClose, onDone }: { list: PriceList; onClose: () =
     const problem = !cell('sku') ? tr("No SKU") : !product && !cell('name') ? tr("SKU not in the catalogue and no product name") : !(price >= 0) || cell('price') === '' ? tr("Price is not a number") : !Number.isInteger(tier) || tier < 1 ? tr("Tier must be a whole number of at least 1") : null;
     const vatNum = cell('vat') ? num(cell('vat').replace('%', '')) : null;
     const model = cell('model') ? pickKey(TEMPLATE_HEADERS_MODEL, cell('model')) ?? pickKey(COMMERCIAL_MODEL, cell('model')) : null;
-    const billing = cell('billing') ? pickKey(TEMPLATE_HEADERS_BILLING, cell('billing')) ?? pickKey(BILLING_FREQUENCY, cell('billing')) : null;
+    const billing = cell('billing') ? billingOf(cell('billing')) : null;
     const validFrom = cell('validFrom') ? isoDate(cell('validFrom')) : null;
     const extraProblem = vatNum !== null && !(vatNum >= 0 && vatNum <= 100) ? tr("VAT % must be between 0 and 100")
       : cell('model') && !model ? tr("Unknown commercial model") : cell('billing') && !billing ? tr("Unknown billing frequency")
       : cell('validFrom') && !validFrom ? tr("Valid from is not a date") : null;
-    const extra: PriceLineExtra = { commercialModel: model, targetSuite: cell('suite') || null, unit: cell('unit') || null, billingFrequency: billing, vatRate: vatNum === null ? null : String(vatNum), validFrom, description: cell('description') || null };
+    const extra: PriceLineExtra = { commercialModel: model, targetSuite: cell('suite') ? suiteOf(cell('suite')) : null, unit: cell('unit') || null, billingFrequency: billing, vatRate: vatNum === null ? null : String(vatNum), validFrom, description: cell('description') || null };
     return { sku: cell('sku'), name: product?.name ?? cell('name'), price, tier, vat: cell('vat'), unit: cell('unit'), product, extra, problem: problem ?? extraProblem };
   });
   const ok = lines.filter((x) => !x.problem);
