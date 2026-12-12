@@ -1067,5 +1067,6 @@ tr.row-error td { background: color-mix(in srgb, var(--danger, #c0392b) 12%, tra
 .grid-resize { position: absolute; top: 0; inset-inline-end: 0; width: 7px; height: 100%; cursor: col-resize; z-index: 1; touch-action: none; }
 .grid-resize:hover { background: color-mix(in srgb, var(--accent) 45%, transparent); }
 .grid-fixed th, .grid-fixed td { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.data-grid td.mono { white-space: nowrap; }
 .grid-filter-row th { padding: 0.3rem 0.5rem; text-transform: none; letter-spacing: normal; }
 .grid-filter-row input, .grid-filter-row select { width: 100%; padding: 0.3rem; font-size: 0.85rem; box-sizing: border-box; min-width: 0; }
