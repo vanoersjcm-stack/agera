@@ -1048,3 +1048,24 @@ tr.row-error td { background: color-mix(in srgb, var(--danger, #c0392b) 12%, tra
 .pnl-legend i { display: inline-block; width: 0.75rem; height: 0.75rem; border-radius: 2px; margin-inline-start: 0.5rem; }
 .pnl-legend i.plan { background: var(--accent); }
 .pnl-legend i.actual { background: #16a34a; }
+
+/* DataGrid: sortable, filterable, resizable tables */
+.data-grid .grid-toolbar { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; margin-top: 0.75rem; }
+.data-grid .grid-count { margin-inline-start: auto; }
+.data-grid .grid-hint { margin: 0.35rem 0 0; }
+.data-grid .grid-toolbar button[aria-pressed='true'] { border-color: var(--accent); color: var(--accent); }
+.grid-menu-anchor { position: relative; }
+.grid-columns-menu { max-height: 60vh; overflow: auto; min-width: 230px; }
+.grid-column-option { display: flex; gap: 0.5rem; align-items: center; padding: 0.3rem 0.6rem; cursor: pointer; font-size: 0.9rem; }
+.grid-columns-menu .menu-group { display: flex; flex-direction: column; align-items: flex-start; gap: 0.2rem; padding: 0.35rem 0.6rem 0.1rem; }
+.data-grid th { position: relative; user-select: none; }
+.data-grid th[draggable='true'] { cursor: grab; }
+.data-grid th.drop-target { box-shadow: inset 2px 0 0 var(--accent); }
+.grid-sort { background: none; border: 0; padding: 0; font: inherit; color: inherit; text-transform: inherit; letter-spacing: inherit; cursor: pointer; text-align: inherit; width: 100%; }
+.grid-sort:hover { color: var(--accent); }
+.grid-sort-mark { color: var(--accent); }
+.grid-resize { position: absolute; top: 0; inset-inline-end: 0; width: 7px; height: 100%; cursor: col-resize; z-index: 1; touch-action: none; }
+.grid-resize:hover { background: color-mix(in srgb, var(--accent) 45%, transparent); }
+.grid-fixed th, .grid-fixed td { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.grid-filter-row th { padding: 0.3rem 0.5rem; text-transform: none; letter-spacing: normal; }
+.grid-filter-row input, .grid-filter-row select { width: 100%; padding: 0.3rem; font-size: 0.85rem; box-sizing: border-box; min-width: 0; }

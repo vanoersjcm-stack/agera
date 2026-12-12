@@ -1598,6 +1598,18 @@ const NL: Record<string, string> = {
   "And {count} more rows": "En nog {count} regels",
   "Import {count} prices": "{count} prijzen importeren",
   "Show all client rooms with this status": "Alle klantruimtes met deze status tonen",
+  "Search in this list…": "Zoeken in deze lijst…",
+  "Show all columns": "Alle kolommen tonen",
+  "Reset layout": "Indeling herstellen",
+  "Export view (.xlsx)": "Weergave exporteren (.xlsx)",
+  "{shown} of {total} rows": "{shown} van {total} regels",
+  "Click a header to sort. Drag a header to move it, drag its edge to resize it; double-click the edge to reset the width.": "Klik op een kolomkop om te sorteren. Sleep een kolomkop om hem te verplaatsen, sleep de rand om de breedte aan te passen; dubbelklik op de rand om de breedte te herstellen.",
+  "Sort": "Sorteren",
+  "Resize {column}": "Breedte van {column} aanpassen",
+  "Filter {column}": "{column} filteren",
+  "(empty)": "(leeg)",
+  "Contains…": "Bevat…",
+  "No rows match the filters.": "Geen regels voldoen aan de filters.",
 };
 const DICTIONARIES: Partial<Record<Language, Record<string, string>>> = { nl: NL };
 

@@ -1,6 +1,7 @@
 import { type FormEvent, useRef, useState } from 'react';
-import { api, type BillingFrequency, type CommercialModel, type DocumentTemplate, type PriceLineExtra, type PriceList, type Product, type TemplateKind } from '../api';
+import { api, type BillingFrequency, type CommercialModel, type DocumentTemplate, type PriceLineExtra, type PriceList, type PriceListItem, type Product, type TemplateKind } from '../api';
 import { downloadXlsx } from '../xlsx';
+import { DataGrid, type GridColumn } from '../DataGrid';
 import { matchesClient, useClientFilter } from '../clientFilter';
 import { formatDate } from '../labels';
 import { formatNumber } from '../format';
@@ -139,6 +140,23 @@ export function PriceListsView({ route }: { route: Route }) {
   );
 }
 
+const priceDiff = (i: PriceListItem): number | null => (Number(i.catalogPrice) ? Math.round((Number(i.unitPrice) / Number(i.catalogPrice) - 1) * 1000) / 10 : null);
+const priceColumns = (): GridColumn<PriceListItem>[] => [
+  { key: 'sku', label: tr("SKU"), value: (i) => i.sku, mono: true },
+  { key: 'product', label: tr("Product"), value: (i) => i.productName },
+  { key: 'model', label: tr("Commercial model"), value: (i) => (i.commercialModel ? COMMERCIAL_MODEL[i.commercialModel] : ''), filter: 'select' },
+  { key: 'suite', label: tr("Target suite"), value: (i) => (i.targetSuite ? tr(i.targetSuite) : ''), filter: 'select' },
+  { key: 'unit', label: tr("Unit"), value: (i) => i.unit ?? '', filter: 'select' },
+  { key: 'billing', label: tr("Billing frequency"), value: (i) => (i.billingFrequency ? BILLING_FREQUENCY[i.billingFrequency] : ''), filter: 'select' },
+  { key: 'tier', label: tr("From quantity"), value: (i) => i.minQuantity, num: true },
+  { key: 'catalogue', label: tr("Catalogue"), value: (i) => Number(i.catalogPrice), render: (i) => money(i.catalogPrice), num: true },
+  { key: 'price', label: tr("Price"), value: (i) => Number(i.unitPrice), render: (i) => <strong>{money(i.unitPrice)}</strong>, num: true },
+  { key: 'vat', label: tr("VAT %"), value: (i) => (i.vatRate ? Number(i.vatRate) : null), num: true, hidden: true },
+  { key: 'diff', label: tr("Difference"), value: priceDiff, render: (i) => { const d = priceDiff(i); return !d ? '—' : `${d > 0 ? '+' : ''}${formatNumber(d, 1)}%`; }, num: true },
+  { key: 'validFrom', label: tr("Valid from"), value: (i) => i.validFrom ?? '', render: (i) => (i.validFrom ? formatDate(i.validFrom) : '—'), hidden: true },
+  { key: 'description', label: tr("Description"), value: (i) => i.description ?? '', hidden: true },
+];
+
 export function PriceListDossier({ id }: { id: string }) {
   const { notify } = useShell();
   const list = useLoad(() => api.priceList(id), [id]);
@@ -159,21 +177,7 @@ export function PriceListDossier({ id }: { id: string }) {
       <ErrorText error={action.error} />
       <p className="muted">{l.active ? tr("Active") : tr("Inactive")}  {tr("· valid")} {l.validFrom ? formatDate(l.validFrom) : 'always'} – {l.validTo ? formatDate(l.validTo) : 'open'}{l.clientId && <> · <a href={`#/nexus/clients/${l.clientId}`}>{tr("open client")}</a></>}</p>
       {l.items?.length === 0 ? <EmptyState title={tr("No prices")}>{tr("Use Edit to add products.")}</EmptyState> : (
-        <table className="grid">
-          <thead><tr><th>{tr("SKU")}</th><th>{tr("Product")}</th><th className="num">{tr("From quantity")}</th><th className="num">{tr("Catalogue")}</th><th className="num">{tr("Price")}</th><th className="num">{tr("Difference")}</th></tr></thead>
-          <tbody>
-            {l.items?.map((i) => {
-              const diff = Number(i.catalogPrice) ? (Number(i.unitPrice) / Number(i.catalogPrice) - 1) * 100 : 0;
-              return (
-                <tr key={i.id}>
-                  <td className="mono">{i.sku}</td><td>{i.productName}</td><td className="num">{i.minQuantity}</td>
-                  <td className="num">{money(i.catalogPrice)}</td><td className="num"><strong>{money(i.unitPrice)}</strong></td>
-                  <td className="num">{diff === 0 ? '—' : `${diff > 0 ? '+' : ''}${formatNumber(diff, 1)}%`}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+        <DataGrid id="price-list-items" rows={l.items ?? []} rowKey={(i) => i.id} columns={priceColumns()} exportName={l.name} />
       )}
       {importing && <PriceImport list={l} onClose={() => setImporting(false)} onDone={(n) => (setImporting(false), notify(tf("{count} prices imported", { count: n })), list.reload())} />}
       {editing && (
