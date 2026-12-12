@@ -60,6 +60,27 @@ describe('/v1/price-lists commercial columns (HUR-11)', () => {
   });
 });
 
+describe('/v1/price-lists import with SKUs not in the catalogue', () => {
+  it('adds an unknown SKU to the catalogue once and reuses an existing SKU', async () => {
+    const list = await api<{ id: string }>(alice, 'POST', '/v1/price-lists', { name: `Import ${stamp}`, clientId: null, items: [] });
+    assert.equal(list.status, 201, JSON.stringify(list.body));
+    const sku = `NEW-${stamp}`;
+    const r = await api<{ items: { productId: string; sku: string; productName: string; unitPrice: string; minQuantity: number }[] }>(alice, 'PATCH', `/v1/price-lists/${list.body.id}`, {
+      items: [{ sku, productName: 'Agera Symphony seat', unitPrice: 49.5, vatRate: 21 }, { sku, productName: 'Agera Symphony seat', unitPrice: 45, minQuantity: 10 }, { productId, unitPrice: 0.9 }],
+    });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(r.body.items.length, 3);
+    const added = r.body.items.filter((i) => i.sku === sku);
+    assert.equal(new Set(added.map((i) => i.productId)).size, 1);
+    const catalogue = (await api<{ sku: string; name: string; unitPrice: string }[]>(alice, 'GET', '/v1/field/products?includeInactive=true')).body.filter((p) => p.sku === sku);
+    assert.deepEqual(catalogue.map((p) => [p.name, p.unitPrice]), [['Agera Symphony seat', '49.50']]);
+    const again = await api<{ items: { productId: string }[] }>(alice, 'PATCH', `/v1/price-lists/${list.body.id}`, { items: [{ sku: sku.toLowerCase(), productName: 'Other name', unitPrice: 40 }] });
+    assert.equal(again.status, 200, JSON.stringify(again.body));
+    assert.equal(again.body.items[0].productId, added[0].productId);
+    assert.equal((await api(alice, 'PATCH', `/v1/price-lists/${list.body.id}`, { items: [{ sku: 'X' }] })).status, 400);
+  });
+});
+
 describe('/v1/document-templates', () => {
   it('renders placeholders and stores the result as a room document', async () => {
     const tpl = await api<{ id: string }>(alice, 'POST', '/v1/document-templates', { name: `Proposal ${stamp}`, kind: 'proposal', body: 'Dear {{client.name}},\nRoom: {{room.name}}\nVAT: {{client.vat}}' });

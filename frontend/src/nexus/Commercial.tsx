@@ -375,13 +375,15 @@ const isoDate = (v: string): string | null => {
   if (!m) return /^\d{5}$/.test(v) ? new Date(Date.UTC(1899, 11, 30) + Number(v) * 86400000).toISOString().slice(0, 10) : null;
   return m[1].length === 4 ? `${m[1]}-${m[2]}-${m[3]}` : `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
 };
-export function downloadPriceTemplate(list?: PriceList): void {
+/** The example row uses a catalogue product when there is one, so the untouched template imports as is. */
+export function downloadPriceTemplate(list?: PriceList, sample?: Product): void {
   const order = Object.keys(TEMPLATE_HEADERS) as PriceField[];
   const rows: (string | number)[][] = [order.map((f) => TEMPLATE_HEADERS[f])];
   for (const i of list?.items ?? []) {
     rows.push([i.sku, i.productName, i.commercialModel ? TEMPLATE_HEADERS_MODEL[i.commercialModel] : '', i.targetSuite ?? '', i.unit ?? '', i.billingFrequency ? TEMPLATE_HEADERS_BILLING[i.billingFrequency] : '',
       Number(i.unitPrice), i.vatRate ? Number(i.vatRate) : '', i.minQuantity, i.validFrom ?? '', i.description ?? '']);
   }
+  if (rows.length === 1 && sample) rows.push([sample.sku, sample.name, '', '', '', '', Number(sample.unitPrice), 21, 1, new Date().toISOString().slice(0, 10), 'Example row: replace or delete']);
   if (rows.length === 1) rows.push(['SKU-001', 'Agera Symphony seat', 'SaaS Subscription', 'Symphony', 'user', 'Monthly', 49.5, 21, 1, new Date().toISOString().slice(0, 10), 'Example row: replace or delete']);
   downloadXlsx(`${(list?.name ?? 'price-list-template').replace(/[^\w.-]+/g, '-')}.xlsx`, 'Prices', rows);
 }
@@ -409,7 +411,7 @@ function PriceImport({ list, onClose, onDone }: { list: PriceList; onClose: () =
     const product = bySku.get(cell('sku').toLowerCase());
     const price = num(cell('price'));
     const tier = cell('tier') ? num(cell('tier')) : 1;
-    const problem = !cell('sku') ? tr("No SKU") : !product ? tr("SKU not in the catalogue") : !(price >= 0) || cell('price') === '' ? tr("Price is not a number") : !Number.isInteger(tier) || tier < 1 ? tr("Tier must be a whole number of at least 1") : null;
+    const problem = !cell('sku') ? tr("No SKU") : !product && !cell('name') ? tr("SKU not in the catalogue and no product name") : !(price >= 0) || cell('price') === '' ? tr("Price is not a number") : !Number.isInteger(tier) || tier < 1 ? tr("Tier must be a whole number of at least 1") : null;
     const vatNum = cell('vat') ? num(cell('vat').replace('%', '')) : null;
     const model = cell('model') ? pickKey(TEMPLATE_HEADERS_MODEL, cell('model')) ?? pickKey(COMMERCIAL_MODEL, cell('model')) : null;
     const billing = cell('billing') ? pickKey(TEMPLATE_HEADERS_BILLING, cell('billing')) ?? pickKey(BILLING_FREQUENCY, cell('billing')) : null;
@@ -421,16 +423,17 @@ function PriceImport({ list, onClose, onDone }: { list: PriceList; onClose: () =
     return { sku: cell('sku'), name: product?.name ?? cell('name'), price, tier, vat: cell('vat'), unit: cell('unit'), product, extra, problem: problem ?? extraProblem };
   });
   const ok = lines.filter((x) => !x.problem);
+  const newSkus = new Set(ok.filter((x) => !x.product).map((x) => x.sku.toLowerCase()));
   const save = () => {
     const key = (p: string, q: number) => `${p}:${q}`;
-    const incoming = new Map(ok.map((x) => [key(x.product!.id, x.tier), { productId: x.product!.id, unitPrice: x.price.toFixed(2), minQuantity: x.tier, ...x.extra }]));
+    const incoming = new Map(ok.map((x) => [key(x.product?.id ?? `sku:${x.sku.toLowerCase()}`, x.tier), { ...(x.product ? { productId: x.product.id } : { sku: x.sku, productName: x.name }), unitPrice: x.price.toFixed(2), minQuantity: x.tier, ...x.extra }]));
     const kept = (list.items ?? []).filter((i) => !incoming.has(key(i.productId, i.minQuantity))).map((i) => ({ productId: i.productId, unitPrice: i.unitPrice, minQuantity: i.minQuantity, ...extraOf(i) }));
     void action.run(() => api.updatePriceList(list.id, { items: [...kept, ...incoming.values()] })).then((r) => r && onDone(incoming.size));
   };
   return (
     <Drawer title={tr("Import prices")} onClose={onClose}>
       <p className="muted">{tr("Upload a CSV, an Excel file (.xlsx) or an Agera.calc export (.json). Old .xls files: save them as .xlsx first. Imported prices are added; a price for the same product and tier is replaced.")}</p>
-      <p><button type="button" className="secondary small" onClick={() => downloadPriceTemplate()}>{tr("Download template (.xlsx)")}</button></p>
+      <p><button type="button" className="secondary small" onClick={() => downloadPriceTemplate(undefined, products.data?.find((p) => p.active))}>{tr("Download template (.xlsx)")}</button></p>
       <Field label={tr("File")}><input type="file" accept=".csv,.xlsx,.xls,.json,text/csv,application/json" onChange={(e) => pick(e.target.files?.[0])} /></Field>
       <ErrorText error={action.error ?? products.error} />
       {table && (
@@ -447,17 +450,20 @@ function PriceImport({ list, onClose, onDone }: { list: PriceList; onClose: () =
             ))}
           </div>
           <h3>{tf("Preview: {ok} of {total} rows can be imported", { ok: ok.length, total: lines.length })}</h3>
+          {newSkus.size > 0 && <p className="muted">{tf("{count} new products will be added to the catalogue with the imported price.", { count: newSkus.size })}</p>}
+          <div className="table-wrap">
           <table className="grid">
             <thead><tr><th>{tr("SKU")}</th><th>{tr("Product")}</th><th className="num">{tr("From quantity")}</th><th>{tr("Unit")}</th><th className="num">{tr("Price")}</th><th className="num">{tr("VAT %")}</th><th>{tr("Check")}</th></tr></thead>
             <tbody>
               {lines.slice(0, 50).map((x, i) => (
                 <tr key={i} className={x.problem ? 'row-error' : undefined}>
                   <td className="mono">{x.sku}</td><td>{x.name}</td><td className="num">{x.tier}</td><td>{x.unit || '—'}</td><td className="num">{Number.isFinite(x.price) ? money(x.price.toFixed(2)) : '—'}</td><td className="num">{x.vat || '—'}</td>
-                  <td>{x.problem ?? tr("OK")}</td>
+                  <td>{x.problem ?? (x.product ? tr("OK") : tr("New product: added to the catalogue"))}</td>
                 </tr>
               ))}
             </tbody>
           </table>
+          </div>
           {lines.length > 50 && <p className="muted">{tf("And {count} more rows", { count: lines.length - 50 })}</p>}
           <div className="form-actions">
             <button type="button" className="primary" disabled={action.busy || ok.length === 0} onClick={save}>{tf("Import {count} prices", { count: ok.length })}</button>

@@ -15,6 +15,8 @@ export const COMMERCIAL_MODELS = ['saas_subscription', 'on_premise_perpetual', '
 export const BILLING_FREQUENCIES = ['one_off', 'monthly', 'quarterly', 'yearly'] as const;
 export interface PriceListItemInput {
   productId: string; unitPrice: string; minQuantity: number;
+  /** Instead of productId (imports): the product by SKU, added to the catalogue when the SKU is unknown. */
+  newProduct?: { sku: string; name: string } | null;
   commercialModel?: (typeof COMMERCIAL_MODELS)[number] | null; targetSuite?: string | null; unit?: string | null;
   billingFrequency?: (typeof BILLING_FREQUENCIES)[number] | null; vatRate?: string | null; validFrom?: string | null; description?: string | null;
 }
@@ -87,6 +89,25 @@ export class CommercialService {
     }
   }
 
+  /** Resolves items given by SKU: an existing product is reused, an unknown SKU is added to the catalogue at the imported price. */
+  private async addNewProducts(m: EntityManager, items: PriceListItemInput[] | undefined): Promise<{ productId: string; sku: string; name: string }[]> {
+    const created: { productId: string; sku: string; name: string }[] = [];
+    for (const i of items ?? []) {
+      if (!i.newProduct) continue;
+      const { sku, name } = i.newProduct;
+      const [found] = await m.query('SELECT id FROM products WHERE tenant_id = $1 AND lower(sku) = lower($2)', [this.t, sku]);
+      if (found) { i.productId = found.id; continue; }
+      const [r] = await m.query('INSERT INTO products (tenant_id, sku, name, unit_price, active) VALUES ($1,$2,$3,$4,true) RETURNING id', [this.t, sku, name, i.unitPrice]);
+      i.productId = r.id;
+      created.push({ productId: r.id, sku, name });
+    }
+    return created;
+  }
+
+  private logNewProducts(actorId: string, created: { productId: string; sku: string; name: string }[]): void {
+    for (const p of created) this.audit.logAction(this.t, actorId, 'product.created', p);
+  }
+
   private async replaceItems(m: EntityManager, id: string, items: PriceListItemInput[]): Promise<void> {
     await m.query('DELETE FROM price_list_items WHERE price_list_id = $1', [id]);
     for (const i of items) {
@@ -100,7 +121,9 @@ export class CommercialService {
 
   async createPriceList(input: PriceListInput, identity: AuthenticatedUser): Promise<unknown> {
     const actor = await this.userService.resolveActor(identity);
+    let created: { productId: string; sku: string; name: string }[] = [];
     const row = await this.tx.run(async (m) => {
+      created = await this.addNewProducts(m, input.items);
       await this.check(m, input);
       const [l] = await m.query('INSERT INTO price_lists (tenant_id, name, client_id, valid_from, valid_to, active) VALUES ($1,$2,$3,$4,$5,COALESCE($6,true)) RETURNING id', [
         this.t, input.name, input.clientId, input.validFrom, input.validTo, input.active ?? null,
@@ -108,14 +131,17 @@ export class CommercialService {
       await this.replaceItems(m, l.id, input.items ?? []);
       return this.loadList(m, l.id);
     });
+    this.logNewProducts(actor.id, created);
     this.audit.logAction(this.t, actor.id, 'price_list.created', { priceListId: row.id });
     return row;
   }
 
   async updatePriceList(id: string, input: Partial<PriceListInput>, identity: AuthenticatedUser): Promise<unknown> {
     const actor = await this.userService.resolveActor(identity);
+    let created: { productId: string; sku: string; name: string }[] = [];
     const row = await this.tx.run(async (m) => {
       await this.loadList(m, id);
+      created = await this.addNewProducts(m, input.items);
       await this.check(m, input);
       const sets: string[] = [];
       const params: unknown[] = [this.t, id];
@@ -129,6 +155,7 @@ export class CommercialService {
       if (input.items) await this.replaceItems(m, id, input.items);
       return this.loadList(m, id);
     });
+    this.logNewProducts(actor.id, created);
     this.audit.logAction(this.t, actor.id, 'price_list.updated', { priceListId: id });
     return row;
   }

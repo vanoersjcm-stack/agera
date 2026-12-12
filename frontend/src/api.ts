@@ -223,7 +223,7 @@ export interface PriceList {
 }
 export type TemplateKind = 'proposal' | 'agreement' | 'letter' | 'mail';
 export interface DocumentTemplate { id: string; name: string; kind: TemplateKind; body: string; active: boolean; createdAt: string; updatedAt: string }
-export interface PriceListBody { name: string; clientId: string | null; validFrom: string | null; validTo: string | null; active?: boolean; items: ({ productId: string; unitPrice: string | number; minQuantity: number } & PriceLineExtra)[] }
+export interface PriceListBody { name: string; clientId: string | null; validFrom: string | null; validTo: string | null; active?: boolean; items: (({ productId: string } | { sku: string; productName: string }) & { unitPrice: string | number; minQuantity: number } & PriceLineExtra)[] }
 
 /* ---------- Workflow ---------- */
 

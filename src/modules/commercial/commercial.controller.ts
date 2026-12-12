@@ -21,14 +21,15 @@ function items(value: unknown): PriceListItemInput[] {
   return value.map((raw, i) => {
     const o = asObject(raw);
     const productId = optionalUuid(`items[${i}].productId`, o.productId);
-    if (!productId) throw new BadRequestException(`items[${i}].productId must be a uuid`);
+    if (!productId && o.sku === undefined) throw new BadRequestException(`items[${i}].productId must be a uuid`);
+    const newProduct = productId ? null : { sku: requiredString(`items[${i}].sku`, o.sku, 60), name: requiredString(`items[${i}].productName`, o.productName, 200) };
     const q = o.minQuantity ?? 1;
     if (typeof q !== 'number' || !Number.isInteger(q) || q < 1 || q > 1_000_000) throw new BadRequestException(`items[${i}].minQuantity must be a whole number of at least 1`);
     const text = (key: string, max: number) => optionalString(`items[${i}].${key}`, o[key], max) ?? null;
     const vat = o.vatRate === undefined || o.vatRate === null || o.vatRate === '' ? null : amount(`items[${i}].vatRate`, o.vatRate);
     if (vat !== null && Number(vat) > 100) throw new BadRequestException(`items[${i}].vatRate must be between 0 and 100`);
     return {
-      productId, unitPrice: amount(`items[${i}].unitPrice`, o.unitPrice), minQuantity: q,
+      productId: productId ?? '', newProduct, unitPrice: amount(`items[${i}].unitPrice`, o.unitPrice), minQuantity: q,
       commercialModel: o.commercialModel ? oneOf(`items[${i}].commercialModel`, o.commercialModel, COMMERCIAL_MODELS) : null,
       targetSuite: text('targetSuite', 40), unit: text('unit', 40),
       billingFrequency: o.billingFrequency ? oneOf(`items[${i}].billingFrequency`, o.billingFrequency, BILLING_FREQUENCIES) : null,
@@ -124,7 +125,7 @@ export class PriceListsController {
   }
 
   @Patch(':id')
-  @ApiOperation({ summary: 'Edit a price list; items replace all prices (audit: price_list.updated)' })
+  @ApiOperation({ summary: 'Edit a price list; items replace all prices. An item may give sku + productName instead of productId: an unknown SKU is added to the catalogue (audit: price_list.updated, product.created)' })
   @ApiParam({ name: 'id', format: 'uuid' })
   @ApiBody(OBJ)
   @ApiOkResponse(OBJ)
