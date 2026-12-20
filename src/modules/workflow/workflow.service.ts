@@ -3,6 +3,7 @@ import type { EntityManager } from 'typeorm';
 import type { AuthenticatedUser } from '../auth/authenticated-user.js';
 import { AuditService } from '../core/audit/audit.service.js';
 import { accountRole } from '../user/user-admin.service.js';
+import { jobRoleOf } from '../auth/job-roles.js';
 import { TenantContext } from '../core/tenancy/tenant-context.service.js';
 import { TenantTransaction } from '../core/tenancy/tenant-transaction.service.js';
 import { FinancialsService } from '../financials/financials.service.js';
@@ -30,6 +31,13 @@ export interface ExceptionInput {
   storeId: string | null;
   clientId: string | null;
   source: string | null;
+}
+
+/** Account managers only view financial plans: they can't send them for approval or approve them. */
+function assertMayChangePlans(type: ApprovalEntity, identity: AuthenticatedUser): void {
+  if (type === 'financial_plan' && jobRoleOf(identity.roles) === 'ACCOUNT_MANAGER') {
+    throw new ForbiddenException('Account managers can view financial plans but not send them for approval or approve them');
+  }
 }
 
 @Injectable()
@@ -123,6 +131,7 @@ export class WorkflowService {
   }
 
   async requestApproval(type: ApprovalEntity, entityId: string, approverIds: string[], note: string | null, identity: AuthenticatedUser): Promise<unknown> {
+    assertMayChangePlans(type, identity);
     const actor = await this.userService.resolveActor(identity);
     const row = await this.tx.run(async (m) => {
       const e = await this.entity(m, type, entityId);
@@ -155,6 +164,7 @@ export class WorkflowService {
       const r = await this.loadApproval(m, id);
       if (r.status !== 'pending') throw new ConflictException('This approval request is already decided');
       if (r.currentApproverId !== actor.id) throw new ForbiddenException('It is not your turn to decide on this request');
+      assertMayChangePlans(r.entityType as ApprovalEntity, identity);
       if (decision === 'rejected' && !comment) throw new BadRequestException('A comment is required when rejecting');
       await m.query(`UPDATE approval_steps SET decision = $2, comment = $3, decided_at = NOW() WHERE request_id = $1 AND approver_id = $4 AND decision = 'pending'`, [
         id, decision, comment, actor.id,

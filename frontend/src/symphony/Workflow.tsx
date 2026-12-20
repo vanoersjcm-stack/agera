@@ -10,6 +10,8 @@ import { navigate, type Route, withParams } from '../router';
 import { type NewDefaults, useShell } from '../shell';
 import { DetailList, Drawer, ErrorText, Field, FilterChips, FormActions, includesText, Loading, SearchInput, StatusBadge, useAction, useLoad, TableWrap } from '../ui';
 import { t as tr, tf, live } from '../i18n';
+import { userContext } from '../context';
+import { canEditFinancePlans } from '../suites';
 
 const APPROVAL_STATUS: Record<string, string> = live(() => ({ pending: tr("Pending"), approved: tr("Approved"), rejected: tr("Rejected"), cancelled: tr("Withdrawn") }));
 const SEVERITY: Record<ExceptionSeverity, string> = { low: 'Low', medium: 'Medium', high: 'High' };
@@ -139,7 +141,7 @@ export function ApprovalDossier({ id }: { id: string }) {
   const r = a.data;
   const link = r.entityType === 'agreement' ? `#/nexus/agreements/${r.entityId}` : r.entityType === 'invoice' ? `#/symphony/invoices?q=${encodeURIComponent(r.entityLabel)}` : `#/nexus/financial-plans/${r.entityId}`;
   const decide = (d: 'approved' | 'rejected') => void action.run(() => api.decideApproval(id, d, comment.trim())).then((x) => x && (notify(d === 'approved' ? tr("Approved") : tr("Rejected")), setComment(''), a.reload()));
-  const myTurn = r.status === 'pending' && r.currentApproverId === me;
+  const myTurn = r.status === 'pending' && r.currentApproverId === me && (r.entityType !== 'financial_plan' || canEditFinancePlans(userContext()));
   return (
     <ViewFrame
       title={r.entityLabel}

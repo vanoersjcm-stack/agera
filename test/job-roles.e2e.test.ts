@@ -43,6 +43,19 @@ describe('job roles (sec-2)', () => {
     assert.equal((await api(manager, 'POST', '/v1/operations/rma', {})).status, 403);
   });
 
+  it('ACCOUNT_MANAGER views financial plans but cannot send them for approval, approve them or move their lifecycle', async () => {
+    const plan = await api<{ id: string }>(hq, 'POST', '/v1/financials/models', { modelName: `HQ plan ${Date.now()}`, fiscalYear: 2027 });
+    assert.equal(plan.status, 201, JSON.stringify(plan.body));
+    assert.equal((await api(manager, 'GET', `/v1/financials/models/${plan.body.id}`)).status, 200);
+    const managerId = (await api<{ id: string }>(manager, 'GET', '/users/me')).body.id;
+    assert.equal((await api(manager, 'POST', '/v1/approvals', { entityType: 'financial_plan', entityId: plan.body.id, approverIds: [managerId] })).status, 403);
+    assert.equal((await api(manager, 'POST', `/v1/idms/financial_models/${plan.body.id}/transition`, { to: 'IN_REVIEW' })).status, 403);
+    const request = await api<{ id: string }>(hq, 'POST', '/v1/approvals', { entityType: 'financial_plan', entityId: plan.body.id, approverIds: [managerId] });
+    assert.equal(request.status, 201, JSON.stringify(request.body));
+    assert.equal((await api(manager, 'POST', `/v1/approvals/${request.body.id}/decision`, { decision: 'approved' })).status, 403);
+    assert.equal((await api(hq, 'POST', `/v1/approvals/${request.body.id}/cancel`)).status < 300, true);
+  });
+
   it('HQ_ADMIN runs Symphony, manages relations, reads the rest of Nexus and signs off RetailPower operations', async () => {
     for (const path of ['/audit-logs', '/v1/governance/credit-holds', '/users/accounts', '/v1/deals', '/stores']) {
       assert.equal((await api(hq, 'GET', path)).status, 200, path);
