@@ -14,12 +14,12 @@ const OTHER = '__other__';
 /** Standard values first, then values this organisation already uses, then “Other…” to type a new one. */
 export function ListSelect({ label, value, onChange, standard, inUse, sort }: { label: string; value: string; onChange: (v: string) => void; standard: string[]; inUse: (string | null)[]; sort?: boolean }) {
   const std = sort ? [...standard].sort((a, b) => a.localeCompare(b)) : standard;
-  const custom = [...new Set(inUse.filter((v): v is string => !!v && !standard.includes(v)))].sort((a, b) => a.localeCompare(b));
-  const known = value === '' || std.includes(value) || custom.includes(value);
-  const [typing, setTyping] = useState(!known);
+  const [typing, setTyping] = useState(false);
+  // The current value always stays selectable, also before the catalogue has loaded.
+  const custom = [...new Set([...inUse, typing ? null : value].filter((v): v is string => !!v && !standard.includes(v)))].sort((a, b) => a.localeCompare(b));
   return typing ? (
     <span className="inline-other">
-      <input aria-label={label} maxLength={100} value={value} onChange={(e) => onChange(e.target.value)} placeholder={t("Type a new value")} autoFocus={known} />
+      <input aria-label={label} maxLength={100} value={value} onChange={(e) => onChange(e.target.value)} placeholder={t("Type a new value")} autoFocus />
       <button type="button" className="link-button" onClick={() => (setTyping(false), onChange(''))}>{t("Choose from the list")}</button>
     </span>
   ) : (
