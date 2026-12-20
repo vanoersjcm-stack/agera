@@ -15,6 +15,7 @@ import { DetailList, Drawer, ErrorText, Field, FilterChips, FormActions, include
 import { ClientImportDrawer } from './ClientImport';
 import { categoryLabel, COMPANY_SIZES, ENTITY_CATEGORY, isClientCategory, ORGANIZATION_TYPE, organizationLabel, PhoneLink } from './ThirdParties';
 import { userContext } from '../context';
+import { readOnlySuite } from '../suites';
 import { t as tr, tf, numberLocale, live } from '../i18n';
 
 const SUITE = live(() => ({ label: tr("Nexus"), href: '#/nexus' }));
@@ -466,7 +467,7 @@ export function ClientDossier({ id, route }: { id: string; route: Route }) {
           {isClientCategory(client.entityCategory) && <StatusBadge status={client.lifecycle === 'prospect' ? 'pending' : 'active'} label={CLIENT_LIFECYCLE[client.lifecycle]} />}
           <StatusBadge status={client.status} label={CLIENT_STATUS[client.status]} />
           <button className="secondary" onClick={() => setEditing(true)}>{tr("Edit")}</button>
-          {client.lifecycle === 'prospect' && client.status === 'active' && <button className="primary" onClick={() => openNew('deal', { clientId: id })}>{tr("+ New deal")}</button>}
+          {client.lifecycle === 'prospect' && client.status === 'active' && !readOnlySuite('nexus', userContext()) && <button className="primary" onClick={() => openNew('deal', { clientId: id })}>{tr("+ New deal")}</button>}
           <button className="secondary" disabled={action.busy} onClick={toggleArchive}>{client.status === 'active' ? tr("Archive") : tr("Reactivate")}</button>
           {client.status === 'active' && client.lifecycle !== 'prospect' && <button className="primary" onClick={() => openNew('agreement', { clientId: id })}>{tr("+ New agreement")}</button>}
         </>

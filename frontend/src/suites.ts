@@ -59,7 +59,7 @@ const MANAGER_HIDDEN = new Set(['/symphony/credit-control', '/symphony/automatio
 /** Finance screens a field rep can't use (the backend refuses their data), also when the address is typed. */
 const FIELD_HIDDEN = new Set([
   '/symphony/prognosis', '/symphony/invoices', '/symphony/purchase-invoices', '/symphony/profit-loss', '/symphony/credit-control',
-  '/symphony/approvals', '/symphony/reports', '/nexus/financial-plans', '/retailpower/price-lists', ...MANAGER_HIDDEN,
+  '/symphony/approvals', '/symphony/reports', '/nexus/financial-plans', '/nexus/prospects', '/retailpower/price-lists', ...MANAGER_HIDDEN,
 ]);
 
 export function hiddenForRole(user: UserContext, path: string): boolean {
