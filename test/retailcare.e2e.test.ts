@@ -176,6 +176,18 @@ describe('visits', () => {
     assert.deepEqual(forSecond.map((v) => v.id), [b.id]);
   });
 
+  it('filters by field rep and visit date window', async () => {
+    const store = await createStore(alice, `W-${run}`);
+    const day = (d: number) => new Date(Date.now() + d * 86400000).toISOString();
+    const soon = await createVisit(alice, { storeId: store.id, visitDate: day(3) });
+    await createVisit(alice, { storeId: store.id, visitDate: day(30) });
+    await createVisit(alice, { storeId: store.id, visitDate: day(4), fieldRepId: bob.profile.id });
+
+    const mine = await listAll<Visit>(alice, '/visits', `storeId=${store.id}&fieldRepId=${alice.profile.id}&from=${day(-1)}&to=${day(14)}`);
+    assert.deepEqual(mine.map((v) => v.id), [soon.id]);
+    assert.equal((await api(alice.token, 'GET', '/visits?from=not-a-date')).status, 400);
+  });
+
   it('returns delta updates with updatedSince', async () => {
     const store = await createStore(alice, `D-${run}`);
     const first = await createVisit(alice, { storeId: store.id });

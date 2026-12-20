@@ -113,6 +113,9 @@ export class VisitsController {
   @ApiPagination()
   @ApiQuery({ name: 'storeId', required: false, schema: { type: 'string', format: 'uuid' }, description: 'Only visits of this store' })
   @ApiQuery({ name: 'clientId', required: false, schema: { type: 'string', format: 'uuid' }, description: "Only visits to this client's stores" })
+  @ApiQuery({ name: 'fieldRepId', required: false, schema: { type: 'string', format: 'uuid' }, description: 'Only visits of this field rep' })
+  @ApiQuery({ name: 'from', required: false, schema: { type: 'string', format: 'date-time' }, description: 'Only visits on or after this moment' })
+  @ApiQuery({ name: 'to', required: false, schema: { type: 'string', format: 'date-time' }, description: 'Only visits before this moment' })
   @ApiUpdatedSince()
   @ApiOkResponse({ type: VisitPageDto })
   @ApiErrors(400)
@@ -122,6 +125,9 @@ export class VisitsController {
     @Query('storeId') storeId?: string,
     @Query('updatedSince') updatedSince?: string,
     @Query('clientId') clientId?: string,
+    @Query('fieldRepId') fieldRepId?: string,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
   ): Promise<VisitPageDto> {
     assertPagination(page, limit);
     const result = await this.visits.list({
@@ -130,6 +136,9 @@ export class VisitsController {
       storeId: optionalUuid('storeId', storeId),
       updatedSince: parseTimestamp('updatedSince', updatedSince),
       clientId: optionalUuid('clientId', clientId),
+      fieldRepId: optionalUuid('fieldRepId', fieldRepId),
+      from: parseTimestamp('from', from),
+      to: parseTimestamp('to', to),
     });
     return { ...result, items: result.items.map(toVisitResponse) };
   }

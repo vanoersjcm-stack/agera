@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, type FindOptionsWhere, MoreThan, Raw, Repository } from 'typeorm';
+import { Between, DataSource, type FindOptionsWhere, LessThan, MoreThan, MoreThanOrEqual, Raw, Repository } from 'typeorm';
 import type { AuthenticatedUser } from '../auth/authenticated-user.js';
 import { AuditService } from '../core/audit/audit.service.js';
 import { User } from '../core/entities/index.js';
@@ -30,6 +30,11 @@ export interface ListVisitsQuery {
   updatedSince: Date | null;
   /** Only visits to this client's stores. */
   clientId?: string | null;
+  /** Only visits of this field rep. */
+  fieldRepId?: string | null;
+  /** Only visits on or after / before this moment. */
+  from?: Date | null;
+  to?: Date | null;
 }
 
 export interface VisitPage {
@@ -85,7 +90,7 @@ export class VisitsService {
     return visit;
   }
 
-  async list({ page, limit, storeId, updatedSince, clientId = null }: ListVisitsQuery): Promise<VisitPage> {
+  async list({ page, limit, storeId, updatedSince, clientId = null, fieldRepId = null, from = null, to = null }: ListVisitsQuery): Promise<VisitPage> {
     const where: FindOptionsWhere<MerchandisingVisit> = {};
     if (clientId) {
       const ofClient = (s: string) => `${s} IN (SELECT id FROM stores WHERE client_id = :clientId)`;
@@ -95,6 +100,12 @@ export class VisitsService {
     }
     if (updatedSince !== null) {
       where.updatedAt = MoreThan(updatedSince);
+    }
+    if (fieldRepId) {
+      where.fieldRepId = fieldRepId;
+    }
+    if (from || to) {
+      where.visitDate = from && to ? Between(from, to) : from ? MoreThanOrEqual(from) : LessThan(to as Date);
     }
     const direction = updatedSince ? 'ASC' : 'DESC';
     const [items, total] = await this.visits.findAndCount({

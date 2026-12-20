@@ -726,7 +726,7 @@ export function App() {
           ) : (
             <SideNav topics={topicsFor(suite.id, user)} path={route.path} heading={`${brand} · ${suite.tagline}`} />
           )}
-          <main className={!external && (viewOnlySuite || financeViewOnly) ? 'readonly-suite' : undefined}>
+          <main className={!external && viewOnlySuite ? 'readonly-suite' : undefined}>
             {preview && preview !== tenant?.licenseTier && (
               <p className="callout readonly-banner">
                 {tr("Previewing the interface of")} <strong>{editionName(preview)}</strong>{tr(". Server-side limits still follow this organisation’s real edition.")}{' '}

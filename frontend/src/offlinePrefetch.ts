@@ -14,9 +14,13 @@ const ASSIGNED = 'offline:assigned-visits';
  * visit's summary and checklist, so they can be opened and reported on without a connection.
  */
 export async function prefetchAssignedVisits(): Promise<number> {
-  const [me, visits, stores] = await Promise.all([api.me(), api.visits(), api.stores()]);
   const from = Date.now() - 86400000;
   const to = Date.now() + 14 * 86400000;
+  const me = await api.me();
+  const [visits, stores] = await Promise.all([
+    api.visits(undefined, undefined, { fieldRepId: me.id, from: new Date(from).toISOString(), to: new Date(to).toISOString() }),
+    api.stores(),
+  ]);
   const mine = visits.items
     .filter((v) => v.fieldRepId === me.id && (v.status === 'PLANNED' || v.status === 'IN_PROGRESS'))
     .filter((v) => {

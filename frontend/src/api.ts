@@ -1080,7 +1080,7 @@ export const api = {
   },
   createStore: (body: { storeCode: string; name: string; region?: string } & Partial<Pick<Store, 'street' | 'houseNumber' | 'suiteNumber' | 'city' | 'postalCode' | 'country' | 'clientId' | 'chainId' | 'partnerId'>>) =>
     request<Store>('POST', '/stores', body),
-  visits: (storeId?: string, clientId?: string) => request<Page<Visit>>('GET', `/visits${query({ limit: 100, storeId, clientId })}`),
+  visits: (storeId?: string, clientId?: string, filter: { fieldRepId?: string; from?: string; to?: string } = {}) => request<Page<Visit>>('GET', `/visits${query({ limit: 100, storeId, clientId, ...filter })}`),
   visitSummary: (id: string) => request<VisitSummary>('GET', `/visits/${id}/summary`),
   createVisit: (body: { storeId: string; visitDate: string; fieldRepId?: string | null; workOrderId?: string | null; notes?: string }) =>
     request<Visit>('POST', '/visits', body),
