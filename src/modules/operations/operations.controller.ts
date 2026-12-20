@@ -11,9 +11,11 @@ import { amount, asObject, oneOf, optionalDate, optionalString, optionalUuid, pa
 import { detectImageMimeType, IMAGE_MIME_TYPES, MAX_UPLOAD_BYTES } from '../retailcare/media/image-type.js';
 import { UploadExceptionFilter } from '../retailcare/media/upload-exception.filter.js';
 import {
-  APPAREL_ITEMS, AVAILABILITY, CLAIM_STATUSES, CLAIM_TYPES, CONTRACT_TYPES, type CrewInput, DEFAULT_BILLING, OperationsService, PO_BILLING, PO_CATEGORIES, type PoLineInput, type Position,
+  APPAREL_ITEMS, AVAILABILITY, CLAIM_STATUSES, CLAIM_TYPES, CONTRACT_TYPES, CREW_LANGUAGES, type CrewInput, GENDERS, MAX_CREW_LANGUAGES, NL_REGIONS, OPTIONAL_MODULES,
+  SECTOR_PRESETS, type SettingsInput, DEFAULT_BILLING, OperationsService, PO_BILLING, PO_CATEGORIES, type PoLineInput, type Position,
   RETURN_CHANNELS, type ReturnChannel, RMA_REASONS, RMA_STATUSES, ROTATION_RULES, SWAP_RATIOS, SHIFT_DECISIONS, VEHICLE_SIDES,
 } from './operations.service.js';
+import { ModuleSwitchInterceptor } from './module-switch.interceptor.js';
 
 /** Tracking/reference only applies to direct returns by the store. */
 function returnChannel(raw: Record<string, unknown>): { returnChannel: ReturnChannel; trackingReference: string | null } {
@@ -60,13 +62,50 @@ function crewFields(raw: Record<string, unknown>, partial: boolean): Partial<Cre
   const out: Partial<CrewInput> = {};
   if (!partial) out.userId = required('userId', optionalUuid('userId', raw.userId));
   if (!partial || raw.contractType !== undefined) out.contractType = oneOf('contractType', raw.contractType ?? 'fixed', CONTRACT_TYPES);
-  if (!partial || raw.languages !== undefined) out.languages = tags('languages', raw.languages);
+  if (!partial || raw.languages !== undefined) out.languages = crewLanguages(raw.languages);
   if (!partial || raw.brandCertifications !== undefined) out.brandCertifications = tags('brandCertifications', raw.brandCertifications);
   if (!partial || raw.availableDays !== undefined) out.availableDays = days(raw.availableDays ?? [1, 2, 3, 4, 5]);
   if (!partial || raw.availability !== undefined) out.availability = oneOf('availability', raw.availability ?? 'available', AVAILABILITY);
   if (!partial || raw.homeRegion !== undefined) out.homeRegion = optionalString('homeRegion', raw.homeRegion, 100);
   if (!partial || raw.phone !== undefined) out.phone = optionalString('phone', raw.phone, 40);
   if (!partial || raw.notes !== undefined) out.notes = optionalString('notes', raw.notes, 2000);
+  if (!partial || raw.gender !== undefined) out.gender = raw.gender == null || raw.gender === '' ? null : oneOf('gender', raw.gender, GENDERS);
+  if (!partial || raw.residenceCountry !== undefined) {
+    const country = optionalString('residenceCountry', raw.residenceCountry, 2)?.trim().toUpperCase() || null;
+    if (country && !/^[A-Z]{2}$/.test(country)) throw new BadRequestException('residenceCountry must be a two-letter country code, e.g. NL');
+    out.residenceCountry = country;
+  }
+  if (!partial || raw.residenceRegion !== undefined) {
+    out.residenceRegion = raw.residenceRegion == null || raw.residenceRegion === '' ? null : oneOf('residenceRegion', raw.residenceRegion, NL_REGIONS);
+  }
+  if (out.residenceRegion && out.residenceCountry !== undefined && out.residenceCountry !== 'NL') {
+    throw new BadRequestException('residenceRegion (N/O/Z/W/M) only applies to residents of the Netherlands');
+  }
+  if (!partial || raw.drivingLicenceValid !== undefined) out.drivingLicenceValid = bool('drivingLicenceValid', raw.drivingLicenceValid, false);
+  return out;
+}
+
+function crewLanguages(value: unknown): string[] {
+  const list = tags('languages', value).map((l) => l.toLowerCase());
+  if (list.length > MAX_CREW_LANGUAGES) throw new BadRequestException(`languages: choose at most ${MAX_CREW_LANGUAGES}`);
+  const unknown = list.filter((l) => !(CREW_LANGUAGES as readonly string[]).includes(l));
+  if (unknown.length) throw new BadRequestException(`languages must be from ${CREW_LANGUAGES.join(', ')}`);
+  return list;
+}
+
+function settingsFields(raw: Record<string, unknown>): SettingsInput {
+  const out: SettingsInput = {};
+  if (raw.sectorPreset !== undefined) out.sectorPreset = oneOf('sectorPreset', raw.sectorPreset, SECTOR_PRESETS);
+  if (raw.disabledModules !== undefined) {
+    if (!Array.isArray(raw.disabledModules)) throw new BadRequestException(`disabledModules must be a list of ${OPTIONAL_MODULES.join(', ')}`);
+    out.disabledModules = [...new Set(raw.disabledModules.map((v, i) => oneOf(`disabledModules[${i}]`, v, OPTIONAL_MODULES)))];
+  }
+  for (const key of ['billHomeToFirst', 'billInterStore', 'billLastToHome', 'paidLunch'] as const) {
+    if (raw[key] !== undefined) out[key] = bool(key, raw[key], false);
+  }
+  if (raw.homeLegMinutes !== undefined) out.homeLegMinutes = int('homeLegMinutes', raw.homeLegMinutes, 0, 240);
+  if (raw.lunchMinutes !== undefined) out.lunchMinutes = int('lunchMinutes', raw.lunchMinutes, 0, 120);
+  if (Object.keys(out).length === 0) throw new BadRequestException('Nothing to change');
   return out;
 }
 
@@ -95,6 +134,7 @@ interface UploadedImage { buffer: Buffer; mimetype: string; size: number }
 @ApiBearerAuth(BEARER_AUTH)
 @ApiErrors(401, 403)
 @Controller({ path: 'operations', version: '1' })
+@UseInterceptors(ModuleSwitchInterceptor)
 export class OperationsController {
   constructor(private readonly ops: OperationsService) {}
 
@@ -141,6 +181,41 @@ export class OperationsController {
       to: parseTimestamp('to', to),
       userId: optionalUuid('userId', userId),
     });
+  }
+
+  @Get('settings')
+  @ApiOperation({ summary: 'Workspace setup: sector preset, turned-off modules and the billable hours & travel rule' })
+  @ApiOkResponse(OBJ)
+  settings(): Promise<unknown> {
+    return this.ops.settings();
+  }
+
+  @CoordinatorOnly()
+  @Patch('settings')
+  @ApiOperation({ summary: 'Change the workspace setup (HQ) (audit: workspace.settings_updated)' })
+  @ApiBody(OBJ)
+  @ApiErrors(400)
+  updateSettings(@Body() body: unknown, @CurrentUser() identity: AuthenticatedUser): Promise<unknown> {
+    return this.ops.updateSettings(settingsFields(asObject(body)), identity);
+  }
+
+  @Get('shifts/mine/round')
+  @ApiOperation({ summary: "Today's stops of the signed-in field rep in route order; the next stop is the first one not clocked out" })
+  @ApiOkResponse(OBJ)
+  myRound(@CurrentUser() identity: AuthenticatedUser): Promise<unknown[]> {
+    return this.ops.myRound(identity);
+  }
+
+  @CoordinatorOnly()
+  @Get('hours/billable')
+  @ApiOperation({ summary: 'Billable time per person per day under the hours & travel rule (on site + travel between stores + home legs − unpaid lunch)' })
+  @ApiOkResponse(OBJ)
+  @ApiErrors(400)
+  billableDays(@Query('from') from: string | undefined, @Query('to') to: string | undefined): Promise<unknown[]> {
+    const start = required('from', parseTimestamp('from', from));
+    const end = required('to', parseTimestamp('to', to));
+    if (end <= start) throw new BadRequestException('to must be after from');
+    return this.ops.billableDays(start, end);
   }
 
   @Get('shifts/mine/open')

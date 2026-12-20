@@ -1,5 +1,5 @@
 import { InvoicesService } from '../invoices/invoices.service.js';
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'node:crypto';
 import type { Readable } from 'node:stream';
@@ -13,6 +13,36 @@ import { IMAGE_EXTENSIONS, type ImageMimeType } from '../retailcare/media/image-
 import { UserService } from '../user/user.service.js';
 
 export const CONTRACT_TYPES = ['fixed', 'flex'] as const;
+export const GENDERS = ['female', 'male', 'other'] as const;
+/** Netherlands residence regions: Noord, Oost, Zuid, West, Midden. */
+export const NL_REGIONS = ['N', 'O', 'Z', 'W', 'M'] as const;
+/** The eight interface languages; a crew member lists at most three. */
+export const CREW_LANGUAGES = ['en', 'nl', 'de', 'fr', 'es', 'pl', 'tr', 'ar'] as const;
+export const MAX_CREW_LANGUAGES = 3;
+export const SECTOR_PRESETS = ['retail', 'b2b', 'cleaning'] as const;
+export const OPTIONAL_MODULES = ['rackjobbing', 'rma', 'apparel', 'fleet'] as const;
+export type OptionalModule = (typeof OPTIONAL_MODULES)[number];
+const MODULE_LABEL: Record<OptionalModule, string> = { rackjobbing: 'Rackjobbing', rma: 'RMA and stock claims', apparel: 'Apparel', fleet: 'Fleet' };
+
+export interface WorkspaceSettings {
+  sectorPreset: (typeof SECTOR_PRESETS)[number];
+  disabledModules: OptionalModule[];
+  billHomeToFirst: boolean;
+  billInterStore: boolean;
+  billLastToHome: boolean;
+  homeLegMinutes: number;
+  paidLunch: boolean;
+  lunchMinutes: number;
+  updatedAt: string | null;
+}
+export type SettingsInput = Partial<Omit<WorkspaceSettings, 'updatedAt'>>;
+const DEFAULT_SETTINGS: WorkspaceSettings = {
+  sectorPreset: 'retail', disabledModules: [], billHomeToFirst: false, billInterStore: true, billLastToHome: false,
+  homeLegMinutes: 30, paidLunch: false, lunchMinutes: 30, updatedAt: null,
+};
+/** An unpaid lunch break is deducted from working days of at least this many minutes. */
+export const LUNCH_AFTER_MINUTES = 300;
+const LOCAL_TZ = 'Europe/Amsterdam';
 export const AVAILABILITY = ['available', 'busy', 'on_leave', 'inactive'] as const;
 export const SHIFT_DECISIONS = ['approved', 'rejected'] as const;
 export const VEHICLE_SIDES = ['front', 'back', 'left', 'right'] as const;
@@ -65,6 +95,10 @@ export interface CrewInput {
   homeRegion: string | null;
   phone: string | null;
   notes: string | null;
+  gender: (typeof GENDERS)[number] | null;
+  residenceCountry: string | null;
+  residenceRegion: (typeof NL_REGIONS)[number] | null;
+  drivingLicenceValid: boolean;
 }
 export interface Position { lat: number; lng: number }
 export interface RackjobInput {
@@ -275,7 +309,8 @@ export class OperationsService {
       m.query(
         `SELECT m.id, m.user_id AS "userId", ${PERSON('u')} AS name, u.email, u.is_active AS "isActive", m.contract_type AS "contractType",
                 m.languages, m.brand_certifications AS "brandCertifications", m.available_days AS "availableDays", m.availability,
-                m.home_region AS "homeRegion", m.phone, m.notes,
+                m.home_region AS "homeRegion", m.phone, m.notes, u.first_name AS "firstName", u.last_name AS "lastName",
+       m.gender, m.residence_country AS "residenceCountry", m.residence_region AS "residenceRegion", m.driving_licence_valid AS "drivingLicenceValid", m.updated_at AS "updatedAt",
                 (SELECT count(*)::int FROM merchandising_visits v WHERE v.tenant_id = m.tenant_id AND v.field_rep_id = m.user_id
                     AND v.status IN ('PLANNED','IN_PROGRESS')) AS "openVisits",
                 (SELECT va.vehicle_id FROM vehicle_allocations va WHERE va.tenant_id = m.tenant_id AND va.user_id = m.user_id AND va.status <> 'returned'
@@ -294,9 +329,11 @@ export class OperationsService {
       const [exists] = await m.query('SELECT 1 FROM merchandisers WHERE tenant_id = $1 AND user_id = $2', [this.t, input.userId]);
       if (exists) throw new ConflictException('This person already has a crew profile');
       const [r] = await m.query(
-        `INSERT INTO merchandisers (tenant_id, user_id, contract_type, languages, brand_certifications, available_days, availability, home_region, phone, notes)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
-        [this.t, input.userId, input.contractType, input.languages, input.brandCertifications, input.availableDays, input.availability, input.homeRegion, input.phone, input.notes],
+        `INSERT INTO merchandisers (tenant_id, user_id, contract_type, languages, brand_certifications, available_days, availability, home_region, phone, notes,
+                                    gender, residence_country, residence_region, driving_licence_valid)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id`,
+        [this.t, input.userId, input.contractType, input.languages, input.brandCertifications, input.availableDays, input.availability, input.homeRegion, input.phone, input.notes,
+          input.gender, input.residenceCountry, input.residenceRegion, input.drivingLicenceValid],
       );
       return r as { id: string };
     });
@@ -315,6 +352,10 @@ export class OperationsService {
       home_region: input.homeRegion,
       phone: input.phone,
       notes: input.notes,
+      gender: input.gender,
+      residence_country: input.residenceCountry,
+      residence_region: input.residenceRegion,
+      driving_licence_valid: input.drivingLicenceValid,
     };
     const set = Object.entries(cols).filter(([, v]) => v !== undefined);
     if (set.length === 0) throw new BadRequestException('Nothing to change');
@@ -342,6 +383,102 @@ export class OperationsService {
         [this.t, filter.status, filter.from, filter.to, filter.userId],
       ),
     );
+  }
+
+  // Workspace setup: sector preset, optional modules and the hours & travel rule ---------------------------------------
+
+  async settings(manager?: EntityManager): Promise<WorkspaceSettings> {
+    const read = (m: EntityManager) =>
+      m.query(
+        `SELECT sector_preset AS "sectorPreset", disabled_modules AS "disabledModules", bill_home_to_first AS "billHomeToFirst",
+                bill_inter_store AS "billInterStore", bill_last_to_home AS "billLastToHome", home_leg_minutes AS "homeLegMinutes",
+                paid_lunch AS "paidLunch", lunch_minutes AS "lunchMinutes", updated_at AS "updatedAt"
+           FROM tenant_settings WHERE tenant_id = $1`,
+        [this.t],
+      ) as Promise<WorkspaceSettings[]>;
+    const [row] = manager ? await read(manager) : await this.tx.run(read);
+    return row ?? { ...DEFAULT_SETTINGS };
+  }
+
+  async updateSettings(input: SettingsInput, identity: AuthenticatedUser): Promise<WorkspaceSettings> {
+    const actor = await this.actorId(identity);
+    await this.tx.run(async (m) => {
+      const s = { ...(await this.settings(m)), ...input };
+      await m.query(
+        `INSERT INTO tenant_settings (tenant_id, sector_preset, disabled_modules, bill_home_to_first, bill_inter_store, bill_last_to_home,
+                                      home_leg_minutes, paid_lunch, lunch_minutes, updated_by, updated_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,now())
+         ON CONFLICT (tenant_id) DO UPDATE SET sector_preset = EXCLUDED.sector_preset, disabled_modules = EXCLUDED.disabled_modules,
+           bill_home_to_first = EXCLUDED.bill_home_to_first, bill_inter_store = EXCLUDED.bill_inter_store, bill_last_to_home = EXCLUDED.bill_last_to_home,
+           home_leg_minutes = EXCLUDED.home_leg_minutes, paid_lunch = EXCLUDED.paid_lunch, lunch_minutes = EXCLUDED.lunch_minutes,
+           updated_by = EXCLUDED.updated_by, updated_at = now()`,
+        [this.t, s.sectorPreset, s.disabledModules, s.billHomeToFirst, s.billInterStore, s.billLastToHome, s.homeLegMinutes, s.paidLunch, s.lunchMinutes, actor],
+      );
+    });
+    this.log(actor, 'workspace.settings_updated', { fields: Object.keys(input), ...input });
+    return this.settings();
+  }
+
+  /** Refuses changes in a module the organisation turned off under Workspace setup. */
+  async assertModule(module: OptionalModule): Promise<void> {
+    if ((await this.settings()).disabledModules.includes(module)) {
+      throw new ForbiddenException(`${MODULE_LABEL[module]} is turned off for this organisation (Symphony › Workspace setup)`);
+    }
+  }
+
+  /** Today's stops of the signed-in field rep, in route order (time window, then planned time). */
+  async myRound(identity: AuthenticatedUser): Promise<unknown[]> {
+    const actor = await this.actorId(identity);
+    return this.tx.run((m) =>
+      m.query(
+        `SELECT v.id, v.store_id AS "storeId", s.name AS "storeName", s.city, s.region, v.visit_model AS "visitModel",
+                to_char(v.window_start, 'HH24:MI') AS "windowStart", to_char(v.window_end, 'HH24:MI') AS "windowEnd",
+                v.planned_minutes AS "plannedMinutes", v.visit_date AS "visitDate", v.status,
+                EXISTS (SELECT 1 FROM shift_logs sl WHERE sl.tenant_id = v.tenant_id AND sl.visit_id = v.id AND sl.clock_out_at IS NOT NULL) AS "clockedOut",
+                EXISTS (SELECT 1 FROM shift_logs sl WHERE sl.tenant_id = v.tenant_id AND sl.visit_id = v.id AND sl.clock_out_at IS NULL) AS "clockedIn"
+           FROM merchandising_visits v JOIN stores s ON s.tenant_id = v.tenant_id AND s.id = v.store_id
+          WHERE v.tenant_id = $1 AND v.field_rep_id = $2 AND v.status <> 'CANCELLED'
+            AND (v.visit_date AT TIME ZONE '${LOCAL_TZ}')::date = (now() AT TIME ZONE '${LOCAL_TZ}')::date
+          ORDER BY v.window_start NULLS LAST, v.visit_date`,
+        [this.t, actor],
+      ),
+    );
+  }
+
+  /**
+   * Billable time per person per day under the organisation's hours & travel rule: time on site, plus travel between
+   * stores, plus the home legs that count, minus an unpaid lunch on long days. Rejected shifts don't count.
+   */
+  async billableDays(from: Date, to: Date): Promise<unknown[]> {
+    return this.tx.run(async (m) => {
+      const rule = await this.settings(m);
+      const rows: { userId: string; name: string; day: string; clockIn: Date; clockOut: Date; status: string }[] = await m.query(
+        `SELECT sl.user_id AS "userId", ${PERSON('u')} AS name, to_char(sl.clock_in_at AT TIME ZONE '${LOCAL_TZ}', 'YYYY-MM-DD') AS day,
+                sl.clock_in_at AS "clockIn", sl.clock_out_at AS "clockOut", sl.validation_status AS status
+           FROM shift_logs sl JOIN users u ON u.id = sl.user_id
+          WHERE sl.tenant_id = $1 AND sl.clock_out_at IS NOT NULL AND sl.validation_status <> 'rejected'
+            AND sl.clock_in_at >= $2 AND sl.clock_in_at < $3
+          ORDER BY sl.user_id, sl.clock_in_at`,
+        [this.t, from, to],
+      );
+      const days = new Map<string, typeof rows>();
+      for (const r of rows) days.set(`${r.userId}|${r.day}`, [...(days.get(`${r.userId}|${r.day}`) ?? []), r]);
+      const minutes = (a: Date, b: Date) => Math.max(0, Math.round((new Date(b).getTime() - new Date(a).getTime()) / 60000));
+      return [...days.values()].map((shifts) => {
+        const onSite = shifts.reduce((sum, s) => sum + minutes(s.clockIn, s.clockOut), 0);
+        const travel = shifts.slice(1).reduce((sum, s, i) => sum + minutes(shifts[i].clockOut, s.clockIn), 0);
+        const homeLegs = (rule.billHomeToFirst ? rule.homeLegMinutes : 0) + (rule.billLastToHome ? rule.homeLegMinutes : 0);
+        const interStore = rule.billInterStore ? travel : 0;
+        const lunch = !rule.paidLunch && onSite + travel >= LUNCH_AFTER_MINUTES ? Math.min(rule.lunchMinutes, onSite + interStore) : 0;
+        return {
+          userId: shifts[0].userId, name: shifts[0].name, day: shifts[0].day, stops: shifts.length,
+          firstIn: shifts[0].clockIn, lastOut: shifts[shifts.length - 1].clockOut,
+          onSiteMinutes: onSite, interStoreMinutes: interStore, homeLegMinutes: homeLegs, lunchDeductedMinutes: lunch,
+          billableMinutes: onSite + interStore + homeLegs - lunch,
+          pendingShifts: shifts.filter((s) => s.status === 'pending').length,
+        };
+      }).sort((a, b) => b.day.localeCompare(a.day) || a.name.localeCompare(b.name));
+    });
   }
 
   async myOpenShift(identity: AuthenticatedUser): Promise<unknown | null> {

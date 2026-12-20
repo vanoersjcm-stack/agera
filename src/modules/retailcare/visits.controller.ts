@@ -36,6 +36,7 @@ import {
 import { CreateVisitDto, MAX_NOTES_LENGTH, UpdateVisitDto, UpdateVisitStatusDto, VisitDto, VisitPageDto } from './dto/visit.dto.js';
 import type { MerchandisingVisit } from './entities/merchandising-visit.entity.js';
 import { VISIT_STATUSES, isVisitStatus } from './entities/visit-status.js';
+import { VISIT_MODELS, type VisitModel } from './entities/merchandising-visit.entity.js';
 import { type CreateVisitInput, type UpdateVisitInput, VisitsService } from './visits.service.js';
 
 export function toVisitResponse(visit: MerchandisingVisit): VisitDto {
@@ -47,6 +48,10 @@ export function toVisitResponse(visit: MerchandisingVisit): VisitDto {
     workOrderId: visit.workOrderId ?? null,
     visitDate: visit.visitDate,
     notes: visit.notes ?? null,
+    visitModel: visit.visitModel,
+    windowStart: visit.windowStart?.slice(0, 5) ?? null,
+    windowEnd: visit.windowEnd?.slice(0, 5) ?? null,
+    plannedMinutes: visit.plannedMinutes ?? null,
     status: visit.status,
     createdAt: visit.createdAt,
     updatedAt: visit.updatedAt,
@@ -62,6 +67,7 @@ function parseUpdateVisit(body: unknown): UpdateVisitInput {
     out.visitDate = date;
   }
   if (raw.notes !== undefined) out.notes = optionalString('notes', raw.notes, MAX_NOTES_LENGTH);
+  Object.assign(out, scheduling(raw, true));
   if (raw.fieldRepId !== undefined) {
     if (!isUuid(raw.fieldRepId)) throw new BadRequestException('fieldRepId must be a UUID');
     out.fieldRepId = raw.fieldRepId;
@@ -70,8 +76,37 @@ function parseUpdateVisit(body: unknown): UpdateVisitInput {
   return out;
 }
 
+const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+/** Scheduling model, time window (HH:MM) and planned duration of a visit. */
+function scheduling(raw: Record<string, unknown>, partial: boolean): Partial<Pick<CreateVisitInput, 'visitModel' | 'windowStart' | 'windowEnd' | 'plannedMinutes'>> {
+  const out: Partial<Pick<CreateVisitInput, 'visitModel' | 'windowStart' | 'windowEnd' | 'plannedMinutes'>> = {};
+  if (!partial || raw.visitModel !== undefined) {
+    const model = raw.visitModel ?? 'round';
+    if (!VISIT_MODELS.includes(model as VisitModel)) throw new BadRequestException(`visitModel must be one of ${VISIT_MODELS.join(', ')}`);
+    out.visitModel = model as VisitModel;
+  }
+  for (const key of ['windowStart', 'windowEnd'] as const) {
+    if (partial && raw[key] === undefined) continue;
+    const v = raw[key];
+    if (v === undefined || v === null || v === '') out[key] = null;
+    else if (typeof v === 'string' && TIME.test(v)) out[key] = v;
+    else throw new BadRequestException(`${key} must be a time like 09:30`);
+  }
+  if (!partial || raw.plannedMinutes !== undefined) {
+    const v = raw.plannedMinutes;
+    if (v === undefined || v === null) out.plannedMinutes = null;
+    else if (typeof v === 'number' && Number.isInteger(v) && v >= 5 && v <= 720) out.plannedMinutes = v;
+    else throw new BadRequestException('plannedMinutes must be a whole number between 5 and 720');
+  }
+  if (!partial && (out.windowStart === null) !== (out.windowEnd === null)) throw new BadRequestException('Give both windowStart and windowEnd, or neither');
+  if (out.windowStart && out.windowEnd && out.windowStart >= out.windowEnd) throw new BadRequestException('windowStart must be before windowEnd');
+  return out;
+}
+
 function parseCreateVisit(body: unknown): CreateVisitInput {
-  const { storeId, fieldRepId, workOrderId, visitDate, notes } = asObject(body);
+  const raw = asObject(body);
+  const { storeId, fieldRepId, workOrderId, visitDate, notes } = raw;
   if (!isUuid(storeId)) {
     throw new BadRequestException('storeId must be a UUID');
   }
@@ -85,6 +120,7 @@ function parseCreateVisit(body: unknown): CreateVisitInput {
     workOrderId: optionalUuid('workOrderId', workOrderId),
     visitDate: parsedVisitDate,
     notes: optionalString('notes', notes, MAX_NOTES_LENGTH),
+    ...(scheduling(raw, false) as Pick<CreateVisitInput, 'visitModel' | 'windowStart' | 'windowEnd' | 'plannedMinutes'>),
   };
 }
 

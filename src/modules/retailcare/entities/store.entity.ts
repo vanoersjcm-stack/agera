@@ -48,6 +48,12 @@ export class Store {
   @Column({ type: 'varchar', length: 100, nullable: true })
   region!: string | null;
 
+  @Column({ type: 'varchar', length: 254, nullable: true })
+  email!: string | null;
+
+  @Column({ type: 'varchar', length: 40, nullable: true })
+  phone!: string | null;
+
   @Column({ type: 'varchar', length: 20, default: 'active' })
   status!: StoreStatus;
 

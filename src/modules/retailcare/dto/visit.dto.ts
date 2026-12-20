@@ -24,6 +24,18 @@ export class CreateVisitDto {
 
   @ApiPropertyOptional({ type: String, nullable: true, maxLength: MAX_NOTES_LENGTH })
   notes?: string | null;
+
+  @ApiPropertyOptional({ enum: ['round', 'dedicated'], description: 'Model A: stop in a multi-visit round (default); model B: dedicated visit (1-2 a day)' })
+  visitModel?: 'round' | 'dedicated';
+
+  @ApiPropertyOptional({ type: String, nullable: true, example: '09:00', description: 'Time window start (HH:MM); give both ends or neither' })
+  windowStart?: string | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true, example: '11:00', description: 'Time window end (HH:MM)' })
+  windowEnd?: string | null;
+
+  @ApiPropertyOptional({ type: Number, nullable: true, minimum: 5, maximum: 720, description: 'Planned duration in minutes (dedicated visits)' })
+  plannedMinutes?: number | null;
 }
 
 export class UpdateVisitDto {
@@ -63,6 +75,18 @@ export class VisitDto {
 
   @ApiProperty({ type: String, nullable: true })
   notes!: string | null;
+
+  @ApiProperty({ enum: ['round', 'dedicated'] })
+  visitModel!: 'round' | 'dedicated';
+
+  @ApiProperty({ type: String, nullable: true, example: '09:00' })
+  windowStart!: string | null;
+
+  @ApiProperty({ type: String, nullable: true, example: '11:00' })
+  windowEnd!: string | null;
+
+  @ApiProperty({ type: Number, nullable: true })
+  plannedMinutes!: number | null;
 
   @ApiProperty({ enum: VISIT_STATUSES, enumName: 'VisitStatus' })
   status!: VisitStatus;

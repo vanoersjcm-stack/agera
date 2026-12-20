@@ -23,6 +23,8 @@ export interface CreateStoreInput {
   postalCode: string | null;
   country: string | null;
   region: string | null;
+  email: string | null;
+  phone: string | null;
   clientId: string | null;
 }
 

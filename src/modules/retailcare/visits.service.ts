@@ -8,7 +8,7 @@ import { TenantContext } from '../core/tenancy/tenant-context.service.js';
 import { TenantRepository } from '../core/tenancy/tenant-repository.js';
 import { UserService } from '../user/user.service.js';
 import { WorkOrder } from '../work-orders/entities/work-order.entity.js';
-import { MerchandisingVisit } from './entities/merchandising-visit.entity.js';
+import { MerchandisingVisit, type VisitModel } from './entities/merchandising-visit.entity.js';
 import { ALLOWED_VISIT_TRANSITIONS, type VisitStatus } from './entities/visit-status.js';
 import { StoresService } from './stores.service.js';
 
@@ -19,9 +19,13 @@ export interface CreateVisitInput {
   workOrderId: string | null;
   visitDate: Date;
   notes: string | null;
+  visitModel?: VisitModel;
+  windowStart?: string | null;
+  windowEnd?: string | null;
+  plannedMinutes?: number | null;
 }
 
-export type UpdateVisitInput = Partial<Pick<CreateVisitInput, 'visitDate' | 'notes'>> & { fieldRepId?: string };
+export type UpdateVisitInput = Partial<Pick<CreateVisitInput, 'visitDate' | 'notes' | 'visitModel' | 'windowStart' | 'windowEnd' | 'plannedMinutes'>> & { fieldRepId?: string };
 
 export interface ListVisitsQuery {
   page: number;
@@ -135,6 +139,10 @@ export class VisitsService {
         throw new ConflictException(`Cannot edit a ${current.status} visit`);
       }
       Object.assign(current, changes);
+      const [start, end] = [current.windowStart?.slice(0, 5) ?? null, current.windowEnd?.slice(0, 5) ?? null];
+      if ((start === null) !== (end === null) || (start && end && start >= end)) {
+        throw new BadRequestException('A time window needs both a start and an end, and the start must be before the end');
+      }
       await visits.save(current);
       return (await visits.findOneBy({ id })) ?? current;
     });

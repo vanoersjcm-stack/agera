@@ -25,6 +25,8 @@ function toResponse(store: Store): StoreDto {
     postalCode: store.postalCode ?? null,
     country: store.country ?? null,
     region: store.region ?? null,
+    email: store.email ?? null,
+    phone: store.phone ?? null,
     status: store.status,
     clientId: store.clientId ?? null,
     createdAt: store.createdAt,
@@ -42,6 +44,18 @@ function addressParts(raw: Record<string, unknown>, partial: boolean): Pick<Crea
   return out as Pick<CreateStoreInput, 'street' | 'houseNumber' | 'suiteNumber'>;
 }
 
+/** Store e-mail address and phone number. */
+function contact(raw: Record<string, unknown>, partial: boolean): Pick<CreateStoreInput, 'email' | 'phone'> {
+  const out: Partial<Pick<CreateStoreInput, 'email' | 'phone'>> = {};
+  if (!partial || raw.email !== undefined) {
+    const email = optionalString('email', raw.email, 254)?.trim() || null;
+    if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new BadRequestException('email must be an e-mail address');
+    out.email = email;
+  }
+  if (!partial || raw.phone !== undefined) out.phone = optionalString('phone', raw.phone, 40)?.trim() || null;
+  return out as Pick<CreateStoreInput, 'email' | 'phone'>;
+}
+
 function parseCreateStore(body: unknown): CreateStoreInput {
   const raw = asObject(body);
   const { storeCode, name, city, postalCode, country, region, clientId } = raw;
@@ -55,6 +69,7 @@ function parseCreateStore(body: unknown): CreateStoreInput {
     postalCode: optionalString('postalCode', postalCode, 20),
     country: optionalString('country', country, 100) ?? 'ES',
     region: optionalString('region', region, 100),
+    ...contact(raw, false),
     clientId: optionalUuid('clientId', clientId),
   };
 }
@@ -69,6 +84,7 @@ function parseUpdateStore(body: unknown): UpdateStoreInput {
   for (const [key, max] of [['city', 100], ['postalCode', 20], ['country', 100], ['region', 100]] as const) {
     if (raw[key] !== undefined) out[key] = optionalString(key, raw[key], max);
   }
+  Object.assign(out, contact(raw, true));
   if (raw.clientId !== undefined) out.clientId = optionalUuid('clientId', raw.clientId);
   if (raw.status !== undefined) {
     if (!STORE_STATUSES.includes(raw.status as StoreStatus)) {
