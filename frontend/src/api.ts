@@ -206,7 +206,7 @@ export interface Page<T> {
 
 /* ---------- RetailPower field catalogue ---------- */
 
-export interface Product { id: string; sku: string; name: string; brand: string | null; category: string | null; unitPrice: string; active: boolean; createdAt: string; updatedAt: string }
+export interface Product { id: string; sku: string; name: string; brand: string | null; category: string | null; unitPrice: string; active: boolean; whyNeeded: string | null; whereOperates: string | null; howWorks: string | null; createdAt: string; updatedAt: string }
 export interface PlanogramItem { id: string; productId: string; productName: string; sku: string; expectedFacings: number; shelf: string | null }
 export interface PlanogramSummary { id: string; name: string; category: string | null; storeId: string | null; storeName: string | null; active: boolean; itemCount: number; totalFacings: number; updatedAt: string }
 export interface Planogram { id: string; name: string; category: string | null; storeId: string | null; storeName: string | null; active: boolean; updatedAt: string; items: PlanogramItem[] }
@@ -230,7 +230,7 @@ export interface VisitContext { auditRound: { id: string; name: string; checklis
 export type CommercialModel = 'saas_subscription' | 'on_premise_perpetual' | 'sla_maintenance' | 'pre_install_setup' | 'consultancy_field';
 export type BillingFrequency = 'one_off' | 'monthly' | 'quarterly' | 'yearly';
 export interface PriceLineExtra { commercialModel?: CommercialModel | null; targetSuite?: string | null; unit?: string | null; billingFrequency?: BillingFrequency | null; vatRate?: string | null; validFrom?: string | null; description?: string | null }
-export interface PriceListItem extends PriceLineExtra { id: string; productId: string; sku: string; productName: string; catalogPrice: string; unitPrice: string; minQuantity: number }
+export interface PriceListItem extends PriceLineExtra { id: string; productId: string; sku: string; productName: string; catalogPrice: string; unitPrice: string; minQuantity: number; brand?: string | null; category?: string | null; whyNeeded?: string | null; whereOperates?: string | null; howWorks?: string | null }
 export interface PriceList {
   id: string; name: string; clientId: string | null; clientName: string | null; validFrom: string | null; validTo: string | null; active: boolean; itemCount: number;
   createdAt: string; updatedAt: string; items?: PriceListItem[];
@@ -866,13 +866,14 @@ export interface DealInput {
   notes?: string | null;
 }
 
-export type MilestoneOwnerSide = 'internal' | 'client';
+export type MilestoneOwnerSide = 'internal' | 'client' | 'both';
 
 export interface Milestone {
   id: string;
   clientRoomId: string;
   title: string;
   ownerSide: MilestoneOwnerSide;
+  startDate: string | null;
   dueDate: string | null;
   completed: boolean;
   completedAt: string | null;
@@ -1147,9 +1148,9 @@ export const api = {
   setDealStage: (id: string, stage: DealStage) => request<DealRecord>('PATCH', `/v1/deals/${id}/stage`, { stage }),
   deleteDeal: (id: string) => request<void>('DELETE', `/v1/deals/${id}`).then(() => true),
   milestones: (roomId: string) => request<Milestone[]>('GET', `/v1/nexus/client-rooms/${roomId}/milestones`),
-  addMilestone: (roomId: string, body: { title: string; ownerSide: MilestoneOwnerSide; dueDate: string | null }) =>
+  addMilestone: (roomId: string, body: { title: string; ownerSide: MilestoneOwnerSide; startDate: string | null; dueDate: string | null }) =>
     request<Milestone>('POST', `/v1/nexus/client-rooms/${roomId}/milestones`, body),
-  updateMilestone: (roomId: string, id: string, body: Partial<{ title: string; ownerSide: MilestoneOwnerSide; dueDate: string | null; completed: boolean }>) =>
+  updateMilestone: (roomId: string, id: string, body: Partial<{ title: string; ownerSide: MilestoneOwnerSide; startDate: string | null; dueDate: string | null; completed: boolean }>) =>
     request<Milestone>('PATCH', `/v1/nexus/client-rooms/${roomId}/milestones/${id}`, body),
   deleteMilestone: (roomId: string, id: string) => request<void>('DELETE', `/v1/nexus/client-rooms/${roomId}/milestones/${id}`).then(() => true),
   invoices: (params: { clientId?: string; status?: InvoiceStatus } = {}) => {

@@ -141,13 +141,13 @@ export class CalendarService {
       }
       if (!mine) {
         const milestones = await m.query(
-          `SELECT ms.id, ms.title, to_char(ms.due_date, 'YYYY-MM-DD') AS "dueDate", ms.client_room_id AS "roomId", d.room_name AS "roomName", ms.owner_side AS "ownerSide"
+          `SELECT ms.id, ms.title, to_char(COALESCE(ms.start_date, ms.due_date), 'YYYY-MM-DD') AS "startDate", to_char(ms.due_date, 'YYYY-MM-DD') AS "dueDate", ms.client_room_id AS "roomId", d.room_name AS "roomName", ms.owner_side AS "ownerSide"
              FROM client_room_milestones ms JOIN digital_sales_rooms d ON d.id = ms.client_room_id
-            WHERE ms.tenant_id = $1 AND NOT ms.completed AND ms.due_date >= $3::date AND ms.due_date < $4::date AND $2::uuid IS NOT NULL`,
+            WHERE ms.tenant_id = $1 AND NOT ms.completed AND ms.due_date >= $3::date AND COALESCE(ms.start_date, ms.due_date) < $4::date AND $2::uuid IS NOT NULL`,
           [this.t, me, from, to],
         );
         for (const x of milestones) {
-          out.push({ id: x.id, kind: 'milestone', title: x.title, start: x.dueDate, end: x.dueDate, allDay: true, link: `/nexus/client-rooms/${x.roomId}?tab=plan`, ownerName: null, status: x.ownerSide, detail: x.roomName });
+          out.push({ id: x.id, kind: 'milestone', title: x.title, start: x.startDate, end: x.dueDate, allDay: true, link: `/nexus/client-rooms/${x.roomId}?tab=plan`, ownerName: null, status: x.ownerSide, detail: x.roomName });
         }
       }
       const leave = await m.query(

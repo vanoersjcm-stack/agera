@@ -1,6 +1,6 @@
 import { Column, CreateDateColumn, Entity, PrimaryGeneratedColumn, UpdateDateColumn } from 'typeorm';
 
-export const MILESTONE_OWNER_SIDES = ['internal', 'client'] as const;
+export const MILESTONE_OWNER_SIDES = ['internal', 'client', 'both'] as const;
 export type MilestoneOwnerSide = (typeof MILESTONE_OWNER_SIDES)[number];
 
 /** Mutual action plan step in a client room. RLS: client contacts read their rooms and complete client-side steps. */
@@ -20,6 +20,9 @@ export class RoomMilestone {
 
   @Column({ name: 'owner_side', type: 'varchar', length: 10, default: 'internal' })
   ownerSide!: MilestoneOwnerSide;
+
+  @Column({ name: 'start_date', type: 'date', nullable: true })
+  startDate!: string | null;
 
   @Column({ name: 'due_date', type: 'date', nullable: true })
   dueDate!: string | null;

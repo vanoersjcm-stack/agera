@@ -31,8 +31,9 @@ export function withParams(route: Route, changes: Record<string, string | null>)
 }
 
 /** Suite a page shared by Symphony and Nexus (plans, price lists, pipeline) is open in, for its links and breadcrumbs. */
-export function suiteBase(): '/symphony' | '/nexus' {
-  return current().path.startsWith('/symphony') ? '/symphony' : '/nexus';
+export function suiteBase(): '/symphony' | '/nexus' | '/retailpower' {
+  const p = current().path;
+  return p.startsWith('/symphony') ? '/symphony' : p.startsWith('/retailpower') ? '/retailpower' : '/nexus';
 }
 
 export function useRoute(): Route {

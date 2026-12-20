@@ -13,6 +13,9 @@ import { RoomActivityPanel, useRecordOpened } from './RoomActivity';
 import { RoomDocumentsPanel } from './Documents';
 import { DetailList, ErrorText, FilterChips, includesText, Loading, SearchInput, StatusBadge, Tabs, useAction, useLoad, TableWrap } from '../ui';
 import { t as tr, tf } from '../i18n';
+import { ProductName } from '../ProductInfo';
+import { money } from './Clients';
+import { BILLING_FREQUENCY } from './Commercial';
 
 function crumbs(external: boolean) {
   return external
@@ -142,33 +145,76 @@ export function ClientRoomsView({ route, external }: { route: Route; external: b
   );
 }
 
-/** Mutual action plan: steps for the Agera team and the client; client contacts tick off their own steps. */
+const SIDE_LABEL = (side: MilestoneOwnerSide, external: boolean) =>
+  side === 'both' ? tr("Both parties") : side === 'client' ? (external ? tr("Your team") : tr("Client")) : tr("Agera team");
+
+function dateRange(m: Pick<Milestone, 'startDate' | 'dueDate'>): string {
+  if (m.startDate && m.dueDate && m.startDate !== m.dueDate) return `${formatDate(m.startDate)} – ${formatDate(m.dueDate)}`;
+  if (m.dueDate) return tf("Due {date}", { date: formatDate(m.dueDate) });
+  if (m.startDate) return tf("From {date}", { date: formatDate(m.startDate) });
+  return tr("No date");
+}
+
+interface StepDraft { title: string; ownerSide: MilestoneOwnerSide; startDate: string; dueDate: string }
+
+function StepFields({ draft, onChange, isNew }: { draft: StepDraft; onChange: (d: StepDraft) => void; isNew: boolean }) {
+  const today = new Date().toLocaleDateString('sv-SE');
+  return (
+    <>
+      <input required maxLength={200} placeholder={tr("New step, e.g. Legal review of the agreement")} aria-label={tr("Step")} value={draft.title} onChange={(e) => onChange({ ...draft, title: e.target.value })} />
+      <select aria-label={tr("Action by")} value={draft.ownerSide} onChange={(e) => onChange({ ...draft, ownerSide: e.target.value as MilestoneOwnerSide })}>
+        <option value="internal">{tr("Agera team")}</option>
+        <option value="client">{tr("Client")}</option>
+        <option value="both">{tr("Both parties")}</option>
+      </select>
+      <label className="small">{tr("Start")} <input type="date" aria-label={tr("Start date")} value={draft.startDate} max={draft.dueDate || undefined} onChange={(e) => onChange({ ...draft, startDate: e.target.value })} /></label>
+      <label className="small">{tr("End")} <input type="date" min={isNew ? (draft.startDate > today ? draft.startDate : today) : draft.startDate || undefined} aria-label={tr("End date")} value={draft.dueDate} onChange={(e) => onChange({ ...draft, dueDate: e.target.value })} /></label>
+    </>
+  );
+}
+
+/** Mutual action plan: steps for the Agera team, the client or both; client contacts tick off their own and shared steps. */
 function ActionPlanPanel({ roomId, external, active }: { roomId: string; external: boolean; active: boolean }) {
   const { notify } = useShell();
   const { data, error, reload } = useLoad(() => api.milestones(roomId), [roomId]);
-  const [form, setForm] = useState({ title: '', ownerSide: 'internal' as MilestoneOwnerSide, dueDate: '' });
+  const empty: StepDraft = { title: '', ownerSide: 'internal', startDate: '', dueDate: '' };
+  const [form, setForm] = useState<StepDraft>(empty);
+  const [editing, setEditing] = useState<{ id: string; draft: StepDraft } | null>(null);
   const action = useAction();
   const steps = data ?? [];
   const done = steps.filter((m) => m.completed).length;
   const viewOnly = !external && readOnlySuite('nexus', userContext());
-  const canTick = (m: Milestone) => active && !viewOnly && (!external || m.ownerSide === 'client');
+  const canTick = (m: Milestone) => active && !viewOnly && (!external || m.ownerSide !== 'internal');
   const toggle = (m: Milestone) =>
     void action.run(() => api.updateMilestone(roomId, m.id, { completed: !m.completed })).then((r) => r && (notify(r.completed ? tr("Step completed") : tr("Step reopened")), reload()));
   const add = (e: FormEvent) => {
     e.preventDefault();
     void action
-      .run(() => api.addMilestone(roomId, { title: form.title.trim(), ownerSide: form.ownerSide, dueDate: form.dueDate || null }))
-      .then((r) => r && (setForm({ title: '', ownerSide: form.ownerSide, dueDate: '' }), notify(tr("Step added")), reload()));
+      .run(() => api.addMilestone(roomId, { title: form.title.trim(), ownerSide: form.ownerSide, startDate: form.startDate || null, dueDate: form.dueDate || null }))
+      .then((r) => r && (setForm({ ...empty, ownerSide: form.ownerSide }), notify(tr("Step added")), reload()));
+  };
+  const save = (e: FormEvent, m: Milestone, d: StepDraft) => {
+    e.preventDefault();
+    const changes: Parameters<typeof api.updateMilestone>[2] = {};
+    if (d.title.trim() !== m.title) changes.title = d.title.trim();
+    if (d.ownerSide !== m.ownerSide) changes.ownerSide = d.ownerSide;
+    if ((d.startDate || null) !== m.startDate) changes.startDate = d.startDate || null;
+    if ((d.dueDate || null) !== m.dueDate) changes.dueDate = d.dueDate || null;
+    if (Object.keys(changes).length === 0) return setEditing(null);
+    void action.run(() => api.updateMilestone(roomId, m.id, changes)).then((r) => r && (setEditing(null), notify(tr("Step updated")), reload()));
   };
   const remove = (m: Milestone) => {
     if (!window.confirm(tf("Remove the step “{title}”?", { title: m.title }))) return;
     void action.run(() => api.deleteMilestone(roomId, m.id)).then((r) => r !== undefined && reload());
   };
+  const canEdit = !external && !viewOnly && active;
   return (
     <div className="card-panel">
       <h2>{tr("Action plan")}</h2>
       <p className="muted">
-        {external ? tr("The steps agreed with Agera. Tick off the steps marked “Your team” when they are done.") : tr("Steps agreed with the client. The client sees this plan in their portal and ticks off their own steps.")}
+        {external
+          ? tr("The steps agreed with Agera, oldest first. Tick off the steps marked “Your team” or “Both parties” when they are done.")
+          : tr("Steps agreed with the client, oldest first. The client sees this plan in their portal and ticks off their own and shared steps.")}
       </p>
       {!data && <Loading error={error} />}
       {data && steps.length === 0 && <p className="muted">{tr("No steps yet.")}</p>}
@@ -178,35 +224,89 @@ function ActionPlanPanel({ roomId, external, active }: { roomId: string; externa
             <div style={{ width: `${(done / steps.length) * 100}%` }} />
           </div>
           <ul className="plan-list">
-            {steps.map((m) => (
-              <li key={m.id} className={`plan-item${m.completed ? ' done' : ''}`}>
-                <input type="checkbox" checked={m.completed} disabled={!canTick(m) || action.busy} onChange={() => toggle(m)} aria-label={`Done: ${m.title}`} />
-                <span className="plan-title">
-                  {m.title}
-                  <div className="muted small">
-                    {m.dueDate ? tf("Due {date}", { date: formatDate(m.dueDate) }) : tr("No due date")}
-                    {m.completed && m.completedAt ? ` · ${m.completedByName ? tf("done {when} by {name}", { when: formatDateTime(m.completedAt), name: m.completedByName }) : tf("done {when}", { when: formatDateTime(m.completedAt) })}` : ''}
-                  </div>
-                </span>
-                <span className={`plan-side ${m.ownerSide}`}>{m.ownerSide === 'client' ? (external ? tr("Your team") : tr("Client")) : tr("Agera team")}</span>
-                {!external && !viewOnly && <button className="link-button danger" disabled={action.busy} onClick={() => remove(m)}>{tr("Remove")}</button>}
-              </li>
-            ))}
+            {steps.map((m) =>
+              editing?.id === m.id ? (
+                <li key={m.id} className="plan-item">
+                  <form className="plan-edit" onSubmit={(e) => save(e, m, editing.draft)}>
+                    <StepFields draft={editing.draft} onChange={(d) => setEditing({ id: m.id, draft: d })} isNew={false} />
+                    <button className="primary" disabled={action.busy}>{tr("Save")}</button>
+                    <button type="button" className="link-button" onClick={() => setEditing(null)}>{tr("Cancel")}</button>
+                  </form>
+                </li>
+              ) : (
+                <li key={m.id} className={`plan-item${m.completed ? ' done' : ''}`}>
+                  <input type="checkbox" checked={m.completed} disabled={!canTick(m) || action.busy} onChange={() => toggle(m)} aria-label={`Done: ${m.title}`} />
+                  <span className="plan-title">
+                    {m.title}
+                    <div className="muted small">
+                      {dateRange(m)}
+                      {m.completed && m.completedAt ? ` · ${m.completedByName ? tf("done {when} by {name}", { when: formatDateTime(m.completedAt), name: m.completedByName }) : tf("done {when}", { when: formatDateTime(m.completedAt) })}` : ''}
+                    </div>
+                  </span>
+                  <span className={`plan-side ${m.ownerSide}`}>{SIDE_LABEL(m.ownerSide, external)}</span>
+                  {canEdit && (
+                    <button className="link-button" disabled={action.busy} onClick={() => setEditing({ id: m.id, draft: { title: m.title, ownerSide: m.ownerSide, startDate: m.startDate ?? '', dueDate: m.dueDate ?? '' } })}>
+                      {tr("Edit")}
+                    </button>
+                  )}
+                  {!external && !viewOnly && <button className="link-button danger" disabled={action.busy} onClick={() => remove(m)}>{tr("Remove")}</button>}
+                </li>
+              ),
+            )}
           </ul>
         </>
       )}
       <ErrorText error={action.error} />
-      {!external && active && !viewOnly && (
+      {canEdit && (
         <form className="inline-form" onSubmit={add}>
-          <input required maxLength={200} placeholder={tr("New step, e.g. Legal review of the agreement")} aria-label={tr("New step")} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
-          <select aria-label={tr("Who does this step")} value={form.ownerSide} onChange={(e) => setForm({ ...form, ownerSide: e.target.value as MilestoneOwnerSide })}>
-            <option value="internal">{tr("Agera team")}</option>
-            <option value="client">{tr("Client")}</option>
-          </select>
-          <input type="date" min={new Date().toLocaleDateString('sv-SE')} aria-label={tr("Due date")} value={form.dueDate} onChange={(e) => setForm({ ...form, dueDate: e.target.value })} />
+          <StepFields draft={form} onChange={setForm} isNew />
           <button className="primary" disabled={action.busy}>{tr("Add step")}</button>
         </form>
       )}
+      {!external && (
+        <p className="callout small">
+          <strong>{tr("Handover to RetailPower")}:</strong>{' '}
+          {tr("this action plan does not start field work by itself. When the agreement is signed, open the deal in the Deal pipeline and choose “Hand over to operations”. The HQ coordinator you choose gets a notification and the onboarding checklist, and plans the work orders and store visits in RetailPower.")}{' '}
+          <a href="#/nexus/pipeline">{tr("Open the Deal pipeline")}</a>
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Products and prices offered to this client, with the 3-point explanation per product to copy into proposals. */
+function RoomProductsPanel({ clientId }: { clientId: string }) {
+  const lists = useLoad(async () => {
+    const all = (await api.priceLists(clientId)).filter((l) => l.active);
+    const own = all.filter((l) => l.clientId === clientId);
+    return Promise.all((own.length ? own : all.filter((l) => !l.clientId)).map((l) => api.priceList(l.id)));
+  }, [clientId]);
+  if (!lists.data) return <Loading error={lists.error} />;
+  if (lists.data.length === 0) return <EmptyState title={tr("No active price list")}>{tr("Add a price list for this client under Products & Prices › Price lists.")}</EmptyState>;
+  const general = lists.data.every((l) => !l.clientId);
+  return (
+    <div className="card-panel">
+      <h2>{tr("Products & Prices")}</h2>
+      <p className="muted">{general ? tr("This client has no own price list yet; these are the general price lists. Click ⓘ next to a product for its explanation and copy it into your proposal.") : tr("Prices agreed with this client. Click ⓘ next to a product for its explanation and copy it into your proposal.")}</p>
+      {lists.data.map((l) => (
+        <section key={l.id}>
+          <h3><a href={`#/nexus/price-lists/${l.id}`}>{l.name}</a></h3>
+          <TableWrap><table className="grid">
+            <thead><tr><th>{tr("Product")}</th><th>{tr("Unit")}</th><th>{tr("Billing frequency")}</th><th className="num">{tr("From quantity")}</th><th className="num">{tr("Price")}</th></tr></thead>
+            <tbody>
+              {(l.items ?? []).map((i) => (
+                <tr key={i.id}>
+                  <td><ProductName product={{ ...i, name: i.productName }} /></td>
+                  <td>{i.unit ?? '—'}</td>
+                  <td>{i.billingFrequency ? BILLING_FREQUENCY[i.billingFrequency] : '—'}</td>
+                  <td className="num">{i.minQuantity}</td>
+                  <td className="num">{money(i.unitPrice)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table></TableWrap>
+        </section>
+      ))}
     </div>
   );
 }
@@ -268,6 +368,7 @@ export function ClientRoomDossier({ id, route, external }: { id: string; route: 
           { id: 'details', label: tr("Details") },
           { id: 'documents', label: tr("Documents") },
           { id: 'plan', label: tr("Action plan") },
+          ...(external ? [] : [{ id: 'products', label: tr("Products & Prices") }]),
           { id: 'engagement', label: `${tr("Engagement")}${stats ? ` (${stats.stakeholderCount})` : ''}` },
           { id: 'activity', label: tr("Comments & activity") },
         ]}
@@ -329,6 +430,7 @@ export function ClientRoomDossier({ id, route, external }: { id: string; route: 
         </div>
       )}
       {tab === 'documents' && <RoomDocumentsPanel roomId={id} external={external} active={r.status === 'active'} />}
+      {tab === 'products' && !external && <RoomProductsPanel clientId={r.clientId} />}
       {tab === 'plan' && <ActionPlanPanel roomId={id} external={external} active={r.status === 'active'} />}
       {tab === 'activity' && <RoomActivityPanel roomId={id} canComment={r.status === 'active'} />}
       {tab === 'engagement' && (

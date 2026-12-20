@@ -19,7 +19,7 @@ const ORDER_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
 
 const PERSON = (a: string) => `COALESCE(NULLIF(btrim(concat_ws(' ', ${a}.first_name, ${a}.last_name)), ''), ${a}.email)`;
 
-export interface ProductInput { sku: string; name: string; brand: string | null; category: string | null; unitPrice: string; active?: boolean }
+export interface ProductInput { sku: string; name: string; brand: string | null; category: string | null; unitPrice: string; active?: boolean; whyNeeded?: string | null; whereOperates?: string | null; howWorks?: string | null }
 export interface PlanogramItemInput { productId: string; expectedFacings: number; shelf: string | null }
 export interface PlanogramInput { name: string; category: string | null; storeId: string | null; active?: boolean; items?: PlanogramItemInput[] }
 export interface OrderLineInput { productId: string; quantity: number }
@@ -28,7 +28,7 @@ export interface RoundInput { name: string; checklist: string[]; dueDate: string
 export interface CampaignRequirements { vehicles: number; posMaterials: string | null; apparel: string | null }
 export interface CampaignInput { name: string; checklist: string[]; visitDate: Date; merchandiserIds: string[]; storeIds: string[]; requirements: CampaignRequirements }
 
-const PRODUCT_SQL = `SELECT p.id, p.sku, p.name, p.brand, p.category, p.unit_price::text AS "unitPrice", p.active, p.created_at AS "createdAt", p.updated_at AS "updatedAt" FROM products p`;
+const PRODUCT_SQL = `SELECT p.id, p.sku, p.name, p.brand, p.category, p.unit_price::text AS "unitPrice", p.active, p.why_needed AS "whyNeeded", p.where_operates AS "whereOperates", p.how_works AS "howWorks", p.created_at AS "createdAt", p.updated_at AS "updatedAt" FROM products p`;
 
 @Injectable()
 export class FieldService {
@@ -59,8 +59,8 @@ export class FieldService {
     const row = await this.tx.run(async (m) => {
       await this.assertSkuFree(m, input.sku, null);
       const [r] = await m.query(
-        'INSERT INTO products (tenant_id, sku, name, brand, category, unit_price, active) VALUES ($1,$2,$3,$4,$5,$6,COALESCE($7,true)) RETURNING id',
-        [this.t, input.sku, input.name, input.brand, input.category, input.unitPrice, input.active ?? null],
+        'INSERT INTO products (tenant_id, sku, name, brand, category, unit_price, active, why_needed, where_operates, how_works) VALUES ($1,$2,$3,$4,$5,$6,COALESCE($7,true),$8,$9,$10) RETURNING id',
+        [this.t, input.sku, input.name, input.brand, input.category, input.unitPrice, input.active ?? null, input.whyNeeded ?? null, input.whereOperates ?? null, input.howWorks ?? null],
       );
       return (await m.query(`${PRODUCT_SQL} WHERE p.id = $1`, [r.id]))[0];
     });
@@ -74,8 +74,8 @@ export class FieldService {
       if (!cur) throw new NotFoundException('Product not found');
       if (input.sku && input.sku !== cur.sku) await this.assertSkuFree(m, input.sku, id);
       const next = { ...cur, ...input };
-      await m.query('UPDATE products SET sku=$2, name=$3, brand=$4, category=$5, unit_price=$6, active=$7 WHERE id=$1', [
-        id, next.sku, next.name, next.brand, next.category, next.unitPrice, next.active,
+      await m.query('UPDATE products SET sku=$2, name=$3, brand=$4, category=$5, unit_price=$6, active=$7, why_needed=$8, where_operates=$9, how_works=$10 WHERE id=$1', [
+        id, next.sku, next.name, next.brand, next.category, next.unitPrice, next.active, next.whyNeeded, next.whereOperates, next.howWorks,
       ]);
       return (await m.query(`${PRODUCT_SQL} WHERE p.id = $1`, [id]))[0];
     });

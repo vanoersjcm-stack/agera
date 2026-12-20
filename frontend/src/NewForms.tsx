@@ -292,8 +292,8 @@ function AgreementForm({ defaults, onDone, onCancel, onSwitch }: FormProps & { o
       <Field label={tr("Title")}>
         <input required maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={tr("e.g. Retail activation 2026")} />
       </Field>
-      <Field label={tr("Document link")} hint={tr("Web address (https://…) of the agreement document")}>
-        <input required type="url" maxLength={500} value={documentUrl} onChange={(e) => setDocumentUrl(e.target.value)} placeholder="https://" />
+      <Field label={tr("Document link")} hint={tr("Paste the link to the agreement, e.g. from SharePoint, OneDrive or Agera Office. “https://” is added if you leave it out.")}>
+        <input required type="text" inputMode="url" maxLength={500} value={documentUrl} onChange={(e) => setDocumentUrl(e.target.value)} placeholder="https://agera.sharepoint.com/…/agreement.pdf" />
       </Field>
       <div className="field-row">
         <Field label={tr("Annual value (EUR)")}><input type="number" min={0} step="0.01" value={runRate.annualValue} onChange={(e) => setRunRate({ ...runRate, annualValue: e.target.value })} /></Field>

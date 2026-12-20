@@ -68,7 +68,8 @@ export class CommercialService {
     l.items = await m.query(
       `SELECT i.id, i.product_id AS "productId", p.sku, p.name AS "productName", p.unit_price::text AS "catalogPrice", i.unit_price::text AS "unitPrice", i.min_quantity AS "minQuantity",
               i.commercial_model AS "commercialModel", i.target_suite AS "targetSuite", i.unit, i.billing_frequency AS "billingFrequency", i.vat_rate::text AS "vatRate",
-              to_char(i.valid_from, 'YYYY-MM-DD') AS "validFrom", i.description
+              to_char(i.valid_from, 'YYYY-MM-DD') AS "validFrom", i.description,
+              p.brand, p.category, p.why_needed AS "whyNeeded", p.where_operates AS "whereOperates", p.how_works AS "howWorks"
          FROM price_list_items i JOIN products p ON p.id = i.product_id WHERE i.price_list_id = $1 ORDER BY p.name, i.min_quantity`,
       [id],
     );

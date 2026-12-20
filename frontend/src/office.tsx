@@ -305,7 +305,7 @@ export function NewMemoForm({ defaults, onDone, onCancel }: FormProps) {
         </select>
       </Field>
       <Field label={tr("Message")}><textarea required rows={8} maxLength={20000} value={body} onChange={(e) => setBody(e.target.value)} /></Field>
-      <Field label={tr("Memo language")} hint={tr("Language of the headings and the disclaimer at the bottom")}>
+      <Field label={tr("Memo language")} hint={tr("Language of the headings")}>
         <select value={language} onChange={(e) => setLanguage(e.target.value as 'nl' | 'en')}>
           <option value="nl">Nederlands</option>
           <option value="en">English</option>

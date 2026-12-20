@@ -6,7 +6,9 @@ import { useClients, useUsers, userName } from '../directory';
 import { COMPLIANCE, formatDate, formatDateTime, VISIT_STATUS } from '../labels';
 import { EmptyState, ViewFrame } from '../Layout';
 import { money } from '../nexus/Clients';
-import { navigate, type Route, withParams } from '../router';
+import { navigate, type Route, suiteBase, withParams } from '../router';
+import { canEditFinancePlans, FINANCE_PLAN_ROUTES, hiddenForRole, suiteCrumb } from '../suites';
+import { ListSelect, ProductName, STANDARD_BRANDS, STANDARD_CATEGORIES } from '../ProductInfo';
 import { type NewDefaults, useShell } from '../shell';
 import { userContext } from '../context';
 import { DetailList, Drawer, ErrorText, Field, FilterChips, FormActions, includesText, Loading, SearchInput, StatusBadge, useAction, useLoad, TableWrap } from '../ui';
@@ -36,21 +38,35 @@ export function ProductForm({ product, onDone, onCancel }: { product?: Product; 
   const [brand, setBrand] = useState(product?.brand ?? '');
   const [category, setCategory] = useState(product?.category ?? '');
   const [price, setPrice] = useState(product?.unitPrice ?? '');
+  const [why, setWhy] = useState(product?.whyNeeded ?? '');
+  const [where, setWhere] = useState(product?.whereOperates ?? '');
+  const [how, setHow] = useState(product?.howWorks ?? '');
+  const catalogue = useLoad(() => api.products(true), []);
   const { busy, error, run } = useAction();
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    const body = { sku: sku.trim(), name: name.trim(), brand: brand.trim() || null, category: category.trim() || null, unitPrice: price || 0 };
+    const body = {
+      sku: sku.trim(), name: name.trim(), brand: brand.trim() || null, category: category.trim() || null, unitPrice: price || 0,
+      whyNeeded: why.trim() || null, whereOperates: where.trim() || null, howWorks: how.trim() || null,
+    };
     void run(() => (product ? api.updateProduct(product.id, body) : api.createProduct(body))).then(
-      (r) => r && onDone('/retailpower/products', product ? t("Product updated") : tf("{name} added to the catalogue", { name: r.name })),
+      (r) => r && onDone(`${suiteBase()}/products`, product ? t("Product updated") : tf("{name} added to the catalogue", { name: r.name })),
     );
   };
   return (
     <form onSubmit={submit}>
       <Field label={t("Article number (SKU)")}><input required maxLength={60} value={sku} onChange={(e) => setSku(e.target.value)} autoFocus /></Field>
       <Field label={t("Product name")}><input required maxLength={200} value={name} onChange={(e) => setName(e.target.value)} placeholder={t("e.g. Cola Zero 1.5L")} /></Field>
-      <Field label={t("Brand")}><input maxLength={100} value={brand} onChange={(e) => setBrand(e.target.value)} /></Field>
-      <Field label={t("Category")} hint={t("Used to group products and planograms")}><input maxLength={100} value={category} onChange={(e) => setCategory(e.target.value)} /></Field>
+      <Field label={t("Brand")}><ListSelect label={t("Brand")} value={brand} onChange={setBrand} standard={STANDARD_BRANDS} inUse={(catalogue.data ?? []).map((p) => p.brand)} /></Field>
+      <Field label={t("Category")} hint={t("Used to group products and planograms")}><ListSelect label={t("Category")} value={category} onChange={setCategory} standard={STANDARD_CATEGORIES} inUse={(catalogue.data ?? []).map((p) => p.category)} sort /></Field>
       <Field label={t("Unit price (EUR, excl. VAT)")}><input type="number" min="0" step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} /></Field>
+      <fieldset className="plain">
+        <legend>{t("Explanation in 3 points")}</legend>
+        <p className="muted small">{t("Shown with ⓘ next to the product name in lists and client rooms, and copyable in one click.")}</p>
+        <Field label={t("1. Why you need it")}><textarea rows={2} maxLength={1000} value={why} onChange={(e) => setWhy(e.target.value)} placeholder={t("The problem it solves for the client")} /></Field>
+        <Field label={t("2. Where it operates")}><textarea rows={2} maxLength={1000} value={where} onChange={(e) => setWhere(e.target.value)} placeholder={t("Which suite, team or place it is used in")} /></Field>
+        <Field label={t("3. How it works")}><textarea rows={2} maxLength={1000} value={how} onChange={(e) => setHow(e.target.value)} placeholder={t("What it does, in a few steps")} /></Field>
+      </fieldset>
       <ErrorText error={error} />
       <FormActions busy={busy} submitLabel={product ? t("Save") : t("Add product")} onCancel={onCancel} />
     </form>
@@ -70,12 +86,21 @@ export function ProductsView({ route }: { route: Route }) {
   const action = useAction();
   const items = (products.data ?? []).filter((p) => (show === 'all' || p.active === (show === 'active')) && includesText([p.sku, p.name, p.brand, p.category], q));
   const toggle = (p: Product) => void action.run(() => api.updateProduct(p.id, { active: !p.active })).then((r) => r && (notify(r.active ? t("Product reactivated") : t("Product deactivated")), products.reload()));
+  const user = userContext();
+  const base = suiteBase();
+  const canEdit = !FINANCE_PLAN_ROUTES.some((p) => route.path.startsWith(p)) || canEditFinancePlans(user);
+  const showPrices = !hiddenForRole(user, `${base}/price-lists`);
   return (
     <ViewFrame
-      title={t("Products")}
-      subtitle={t("Catalogue used in planograms, out-of-stock reports and field orders")}
-      crumbs={[SUITE, { label: t("Products") }]}
-      actions={<button className="primary" onClick={() => openNew('product')}>{t("+ New product")}</button>}
+      title={t("Products & Prices")}
+      subtitle={t("Product catalogue with catalogue prices. Client and volume prices are in Price lists.")}
+      crumbs={[suiteCrumb(), { label: t("Products & Prices") }]}
+      actions={
+        <>
+          {showPrices && <button className="secondary" onClick={() => navigate(`${base}/price-lists`)}>{t("Price lists")}</button>}
+          {canEdit && <button className="primary" onClick={() => openNew('product')}>{t("+ New product")}</button>}
+        </>
+      }
     >
       <div className="list-toolbar">
         <SearchInput value={q} onChange={(v) => navigate(withParams(route, { q: v || null }))} placeholder={t("Search SKU, name, brand or category")} />
@@ -91,14 +116,14 @@ export function ProductsView({ route }: { route: Route }) {
             {items.map((p) => (
               <tr key={p.id}>
                 <td className="mono">{p.sku}</td>
-                <td>{p.name}</td>
+                <td><ProductName product={p} /></td>
                 <td>{p.brand ?? '—'}</td>
                 <td>{p.category ?? '—'}</td>
                 <td className="num">{money(p.unitPrice)}</td>
                 <td>{p.active ? <StatusBadge status="active" label={t("Active")} /> : <StatusBadge status="archived" label={t("Inactive")} />}</td>
                 <td className="row-actions">
-                  <button className="link-button" onClick={() => setEditing(p)}>{t("Edit")}</button>
-                  <button className="link-button" disabled={action.busy} onClick={() => toggle(p)}>{p.active ? t("Deactivate") : t("Reactivate")}</button>
+                  {canEdit && <button className="link-button" onClick={() => setEditing(p)}>{t("Edit")}</button>}
+                  {canEdit && <button className="link-button" disabled={action.busy} onClick={() => toggle(p)}>{p.active ? t("Deactivate") : t("Reactivate")}</button>}
                 </td>
               </tr>
             ))}

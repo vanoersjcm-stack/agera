@@ -13,6 +13,7 @@ import { Drawer, ErrorText, Field, FilterChips, FormActions, Loading, StatusBadg
 import { money } from './Clients';
 import { userContext } from '../context';
 import { canEditFinancePlans, suiteCrumb } from '../suites';
+import { ProductName } from '../ProductInfo';
 import { t as tr, tf, live } from '../i18n';
 
 const SUITE = live(() => ({ label: tr("Nexus"), href: '#/nexus' }));
@@ -146,7 +147,9 @@ export function PriceListsView({ route }: { route: Route }) {
 const priceDiff = (i: PriceListItem): number | null => (Number(i.catalogPrice) ? Math.round((Number(i.unitPrice) / Number(i.catalogPrice) - 1) * 1000) / 10 : null);
 const priceColumns = (): GridColumn<PriceListItem>[] => [
   { key: 'sku', label: tr("SKU"), value: (i) => i.sku, mono: true },
-  { key: 'product', label: tr("Product"), value: (i) => i.productName },
+  { key: 'product', label: tr("Product"), value: (i) => i.productName, render: (i) => <ProductName product={{ ...i, name: i.productName }} /> },
+  { key: 'brand', label: tr("Brand"), value: (i) => i.brand ?? '', filter: 'select', hidden: true },
+  { key: 'category', label: tr("Category"), value: (i) => i.category ?? '', filter: 'select', hidden: true },
   { key: 'model', label: tr("Commercial model"), value: (i) => (i.commercialModel ? COMMERCIAL_MODEL[i.commercialModel] : ''), filter: 'select' },
   { key: 'suite', label: tr("Target suite"), value: (i) => (i.targetSuite ? tr(i.targetSuite) : ''), filter: 'select' },
   { key: 'unit', label: tr("Unit"), value: (i) => i.unit ?? '', filter: 'select' },

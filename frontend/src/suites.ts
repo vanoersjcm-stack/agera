@@ -21,6 +21,7 @@ export const SUITES: Suite[] = live(() => ([
 /** Breadcrumb root for a page shared by Symphony and Nexus. */
 export function suiteCrumb(): { label: string; href: string } {
   const base = suiteBase();
+  if (base === '/retailpower') return { label: t("RetailPower"), href: '#/retailpower' };
   return base === '/symphony' ? { label: brandLabel(t("Symphony")), href: '#/symphony' } : { label: t("Nexus"), href: '#/nexus' };
 }
 
@@ -49,7 +50,7 @@ export function canEditFinancePlans(user: UserContext): boolean {
 }
 
 /** Pages where HQ admins may make changes although the suite is otherwise view-only for them. */
-export const FINANCE_PLAN_ROUTES = ['/nexus/financial-plans', '/nexus/price-lists'];
+export const FINANCE_PLAN_ROUTES = ['/nexus/financial-plans', '/nexus/price-lists', '/nexus/products'];
 
 const MANAGER_HIDDEN = new Set(['/symphony/credit-control', '/symphony/automations', '/symphony/activity', '/symphony/retention']);
 
@@ -57,7 +58,7 @@ const MANAGER_HIDDEN = new Set(['/symphony/credit-control', '/symphony/automatio
 /** Finance screens a field rep can't use (the backend refuses their data), also when the address is typed. */
 const FIELD_HIDDEN = new Set([
   '/symphony/prognosis', '/symphony/invoices', '/symphony/purchase-invoices', '/symphony/profit-loss', '/symphony/credit-control',
-  '/symphony/approvals', '/symphony/reports', '/nexus/financial-plans', ...MANAGER_HIDDEN,
+  '/symphony/approvals', '/symphony/reports', '/nexus/financial-plans', '/retailpower/price-lists', ...MANAGER_HIDDEN,
 ]);
 
 export function hiddenForRole(user: UserContext, path: string): boolean {
@@ -80,6 +81,7 @@ function navItems(suite: SuiteId, user: UserContext): NavItem[] {
         { path: '/symphony/purchase-invoices', label: t("Purchase invoices"), description: t("Supplier invoices: cost of goods and operating costs") },
         { path: '/symphony/financial-plans', label: t("Financial plans & approvals"), description: t("Financial plans per client: plan lines, actuals, difference and approval") },
         { path: '/symphony/pipeline', label: t("Deal pipeline"), description: t("Deals per stage; move them forward with one click") },
+        { path: '/symphony/products', label: t("Products & Prices"), description: t("Product catalogue with brand, category and the 3-point explanation; prices in Price lists") },
         { path: '/symphony/price-lists', label: t("Price lists"), description: t("Client and volume prices on top of the catalogue") },
         { path: '/symphony/alerts', label: t("Alerts"), description: t("Plan deviations, inactive rooms, non-compliant stores") },
         { path: '/symphony/issues', label: t("Issues"), description: t("Issues with an owner, severity and resolution") },
@@ -121,6 +123,7 @@ function navItems(suite: SuiteId, user: UserContext): NavItem[] {
         { path: '/nexus/agreements', label: t("Agreements"), description: t("Client agreements and approvals") },
         { path: '/nexus/client-rooms', label: t("Client rooms"), description: t("Online rooms per client deal, with engagement") },
         { path: '/nexus/financial-plans', label: t("Financial plans & approvals"), description: t("Financial plans per client: plan lines, actuals, difference and approval") },
+        { path: '/nexus/products', label: t("Products & Prices"), description: t("Product catalogue with brand, category and the 3-point explanation; prices in Price lists") },
         { path: '/nexus/price-lists', label: t("Price lists"), description: t("Client and volume prices on top of the catalogue") },
         { path: '/nexus/templates', label: t("Document templates"), description: t("Proposals and letters filled with client data") },
         { path: '/nexus/mail-merge', label: t("Mail merge"), description: t("Personalised e-mail to a group of clients from a template") },
@@ -145,7 +148,8 @@ function navItems(suite: SuiteId, user: UserContext): NavItem[] {
         { path: '/retailpower/agenda', label: t("Agenda"), description: t("Your agenda items, visits and rounds by day, week or month") },
         { path: '/retailpower/audit-rounds', label: t("Audit rounds"), description: t("Plan visits to many stores with one checklist") },
         { path: '/retailpower/orders', label: t("Field orders"), description: t("Rep logistics and dispatch: store orders and campaign rounds") },
-        { path: '/retailpower/products', label: t("Products"), description: t("Product catalogue and prices") },
+        { path: '/retailpower/products', label: t("Products & Prices"), description: t("Product catalogue and prices") },
+        { path: '/retailpower/price-lists', label: t("Price lists"), description: t("Client and volume prices on top of the catalogue") },
         { path: '/retailpower/planograms', label: t("Planograms"), description: t("Expected shelf layouts and facings") },
         { path: '/retailpower/scan', label: t("Scan to vault"), description: t("Photograph or upload a signed form; it is stored with the client as a Draft document") },
       ];
@@ -225,7 +229,7 @@ export function currentTier(): LicenseTier {
   return activeTier;
 }
 
-export type TopicId = 'overview' | 'finance' | 'clients' | 'workflow' | 'governance' | 'sales' | 'documents' | 'issues' | 'field' | 'stores' | 'people' | 'fleet' | 'rackjobbing';
+export type TopicId = 'overview' | 'finance' | 'clients' | 'workflow' | 'governance' | 'sales' | 'documents' | 'issues' | 'field' | 'stores' | 'people' | 'fleet' | 'rackjobbing' | 'products';
 
 export interface NavTopic {
   id: TopicId;
@@ -241,7 +245,8 @@ const TOPICS: Record<SuiteId, [TopicId, string, string[]][]> = {
     ['overview', 'Overview', ['/symphony', '/symphony/reports']],
     ['finance', 'Finance', ['/symphony/credit-control', '/symphony/financial-plans', '/symphony/invoices', '/symphony/prognosis', '/symphony/profit-loss', '/symphony/purchase-invoices']],
     ['issues', 'Issues & Alerts', ['/symphony/alerts', '/symphony/issues']],
-    ['sales', 'Sales', ['/symphony/pipeline', '/symphony/price-lists']],
+    ['sales', 'Sales', ['/symphony/pipeline']],
+    ['products', 'Products & Prices', ['/symphony/products', '/symphony/price-lists']],
     ['clients', 'Clients', ['/symphony/clients', '/symphony/health', '/symphony/feedback']],
     ['workflow', 'Workflow', ['/symphony/approvals', '/symphony/automations', '/symphony/agenda']],
     ['governance', 'Governance & admin', ['/symphony/activity', '/symphony/retention', '/symphony/people', '/symphony/organisations', '/symphony/integrations', '/symphony/connections']],
@@ -249,13 +254,15 @@ const TOPICS: Record<SuiteId, [TopicId, string, string[]][]> = {
   nexus: [
     ['overview', 'Overview', ['/nexus']],
     ['clients', 'Clients', ['/nexus/clients', '/nexus/client-rooms', '/nexus/surveys']],
-    ['sales', 'Sales', ['/nexus/pipeline', '/nexus/deals', '/nexus/agreements', '/nexus/financial-plans', '/nexus/price-lists', '/nexus/agenda']],
+    ['sales', 'Sales', ['/nexus/pipeline', '/nexus/deals', '/nexus/agreements', '/nexus/financial-plans', '/nexus/agenda']],
+    ['products', 'Products & Prices', ['/nexus/products', '/nexus/price-lists']],
     ['documents', 'Documents & mail', ['/nexus/templates', '/nexus/mail-merge', '/nexus/print']],
   ],
   retailpower: [
     ['overview', 'Overview', ['/retailpower', '/retailpower/back-office']],
     ['field', 'Field work', ['/retailpower/work-orders', '/retailpower/store-visits', '/retailpower/calendar', '/retailpower/agenda', '/retailpower/audit-rounds', '/retailpower/orders', '/retailpower/scan']],
-    ['stores', 'Stores & products', ['/retailpower/stores', '/retailpower/products', '/retailpower/planograms']],
+    ['stores', 'Stores', ['/retailpower/stores', '/retailpower/planograms']],
+    ['products', 'Products & Prices', ['/retailpower/products', '/retailpower/price-lists']],
     ['people', 'People', ['/retailpower/crew', '/retailpower/hours']],
     ['fleet', 'Fleet & apparel', ['/retailpower/fleet', '/retailpower/procurement']],
     ['rackjobbing', 'Rackjobbing & RMA', ['/retailpower/rackjobbing']],

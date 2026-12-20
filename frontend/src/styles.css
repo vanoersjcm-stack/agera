@@ -1111,3 +1111,10 @@ tr.row-error td { background: color-mix(in srgb, var(--danger, #c0392b) 12%, tra
 .tile small { font-size: 0.78rem; }
 .plan-approvals { margin-top: 0.5rem; }
 .plan-years { margin-bottom: 0.75rem; }
+.product-name .info-toggle { padding: 0 0.2rem; font-size: 0.95em; }
+.product-explanation { display: block; margin-top: 0.3rem; padding: 0.5rem 0.7rem; border: 1px solid var(--border, #ccc); border-radius: 6px; background: var(--surface-2, rgba(127, 127, 127, 0.08)); white-space: normal; font-weight: normal; }
+.product-explanation ol { margin: 0 0 0.4rem 1.1rem; padding: 0; }
+.inline-other { display: flex; gap: 0.5rem; align-items: center; }
+.inline-other input { flex: 1; }
+.plan-side.both { background: var(--tint-amber, var(--tint-indigo)); color: var(--tone-amber, var(--tone-indigo)); }
+.plan-edit { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; width: 100%; }

@@ -30,6 +30,9 @@ function productFields(raw: Record<string, unknown>, partial: boolean): Partial<
   if (!partial || raw.brand !== undefined) out.brand = optionalString('brand', raw.brand, 100);
   if (!partial || raw.category !== undefined) out.category = optionalString('category', raw.category, 100);
   if (!partial || raw.unitPrice !== undefined) out.unitPrice = amount('unitPrice', raw.unitPrice ?? 0);
+  for (const k of ['whyNeeded', 'whereOperates', 'howWorks'] as const) {
+    if (!partial || raw[k] !== undefined) out[k] = optionalString(k, raw[k], 1000);
+  }
   if (raw.active !== undefined) {
     if (typeof raw.active !== 'boolean') throw new BadRequestException('active must be true or false');
     out.active = raw.active;

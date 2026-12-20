@@ -294,6 +294,7 @@ export class DealsService {
 export interface MilestoneInput {
   title: string;
   ownerSide: MilestoneOwnerSide;
+  startDate: string | null;
   dueDate: string | null;
 }
 export type MilestoneUpdate = Partial<MilestoneInput> & { completed?: boolean };
@@ -303,11 +304,16 @@ export interface MilestoneView {
   clientRoomId: string;
   title: string;
   ownerSide: MilestoneOwnerSide;
+  startDate: string | null;
   dueDate: string | null;
   completed: boolean;
   completedAt: Date | null;
   completedByName: string | null;
   createdAt: Date;
+}
+
+function assertDates(start: string | null | undefined, end: string | null | undefined): void {
+  if (start && end && start > end) throw new BadRequestException('startDate cannot be after dueDate');
 }
 
 @Injectable()
@@ -336,6 +342,7 @@ export class MilestonesService {
     const view = await this.tx.run(async (manager) => {
       await this.assertRoom(manager, roomId);
       const repository = this.milestones.withManager(manager);
+      assertDates(input.startDate, input.dueDate);
       const saved = await repository.save(repository.create({ ...input, clientRoomId: roomId }));
       return (await this.query(manager, roomId, saved.id))[0];
     });
@@ -354,9 +361,10 @@ export class MilestonesService {
       const repository = this.milestones.withManager(manager);
       const milestone = await repository.findOneBy({ id, clientRoomId: roomId });
       if (!milestone) throw new NotFoundException('Step not found');
-      if (external && milestone.ownerSide !== 'client') throw new ForbiddenException('This step is for the Agera team');
+      if (external && milestone.ownerSide === 'internal') throw new ForbiddenException('This step is for the Agera team');
       const { completed, ...rest } = changes;
       Object.assign(milestone, rest);
+      assertDates(milestone.startDate, milestone.dueDate);
       if (completed !== undefined && completed !== milestone.completed) {
         milestone.completed = completed;
         milestone.completedAt = completed ? new Date() : null;
@@ -389,11 +397,11 @@ export class MilestonesService {
   private query(manager: EntityManager, roomId: string, id?: string): Promise<MilestoneView[]> {
     const params: unknown[] = [this.context.tenantId, roomId];
     return manager.query(
-      `SELECT m.id, m.client_room_id AS "clientRoomId", m.title, m.owner_side AS "ownerSide", to_char(m.due_date, 'YYYY-MM-DD') AS "dueDate",
+      `SELECT m.id, m.client_room_id AS "clientRoomId", m.title, m.owner_side AS "ownerSide", to_char(m.start_date, 'YYYY-MM-DD') AS "startDate", to_char(m.due_date, 'YYYY-MM-DD') AS "dueDate",
               m.completed, m.completed_at AS "completedAt", ${PERSON('u')} AS "completedByName", m.created_at AS "createdAt"
          FROM client_room_milestones m LEFT JOIN users u ON u.id = m.completed_by
         WHERE m.tenant_id = $1 AND m.client_room_id = $2${id ? ` AND m.id = $${params.push(id)}` : ''}
-        ORDER BY m.due_date NULLS LAST, m.created_at`,
+        ORDER BY COALESCE(m.start_date, m.due_date) NULLS LAST, m.due_date NULLS LAST, m.created_at`,
       params,
     );
   }

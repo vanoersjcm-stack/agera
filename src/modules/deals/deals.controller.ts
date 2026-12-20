@@ -49,12 +49,13 @@ export class StageDto {
 
 export class MilestoneInputDto {
   @ApiProperty({ example: 'Legal review of the agreement' }) title!: string;
-  @ApiProperty({ required: false, enum: MILESTONE_OWNER_SIDES, description: 'Who completes the step: the Agera team or the client' }) ownerSide?: MilestoneOwnerSide;
+  @ApiProperty({ required: false, enum: MILESTONE_OWNER_SIDES, description: 'Who completes the step: the Agera team, the client or both' }) ownerSide?: MilestoneOwnerSide;
+  @ApiProperty({ required: false, nullable: true, type: String, format: 'date', description: 'First day of a multi-day step' }) startDate?: string | null;
   @ApiProperty({ required: false, nullable: true, type: String, format: 'date' }) dueDate?: string | null;
 }
 
 export class MilestoneUpdateDto extends MilestoneInputDto {
-  @ApiProperty({ required: false, description: 'Client contacts may only send this field, for client-side steps' }) completed?: boolean;
+  @ApiProperty({ required: false, description: 'Client contacts may only send this field, for client-side or shared steps' }) completed?: boolean;
 }
 
 export class MilestoneDto {
@@ -62,6 +63,7 @@ export class MilestoneDto {
   @ApiProperty({ format: 'uuid' }) clientRoomId!: string;
   @ApiProperty() title!: string;
   @ApiProperty({ enum: MILESTONE_OWNER_SIDES }) ownerSide!: MilestoneOwnerSide;
+  @ApiProperty({ type: String, nullable: true, format: 'date' }) startDate!: string | null;
   @ApiProperty({ type: String, nullable: true, format: 'date' }) dueDate!: string | null;
   @ApiProperty() completed!: boolean;
   @ApiProperty({ type: String, nullable: true, format: 'date-time' }) completedAt!: Date | null;
@@ -213,6 +215,7 @@ function milestoneFields(raw: Record<string, unknown>, partial: boolean): Milest
   if (!partial || raw.title !== undefined) out.title = requiredString('title', raw.title, 200).trim();
   if (raw.ownerSide !== undefined) out.ownerSide = oneOf('ownerSide', raw.ownerSide, MILESTONE_OWNER_SIDES);
   else if (!partial) out.ownerSide = 'internal';
+  if (!partial || raw.startDate !== undefined) out.startDate = optionalDate('startDate', raw.startDate);
   if (!partial || raw.dueDate !== undefined) out.dueDate = optionalDate('dueDate', raw.dueDate);
   if (out.dueDate && out.dueDate < amsterdamDate(new Date())) throw new BadRequestException('dueDate cannot be in the past');
   if (partial && raw.completed !== undefined) {

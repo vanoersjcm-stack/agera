@@ -94,6 +94,7 @@ function InternalView({ route, user }: { route: Route; user: UserContext }) {
       return <ExternalSystemsView />;
     case 'nexus/price-lists':
     case 'symphony/price-lists':
+    case 'retailpower/price-lists':
       return id ? <PriceListDossier id={id} /> : <PriceListsView route={route} />;
     case 'nexus/templates':
       return <TemplatesView />;
@@ -173,6 +174,8 @@ function InternalView({ route, user }: { route: Route; user: UserContext }) {
     case 'retailpower/stores':
       return id ? <StoreDossier id={id} /> : <StoresView route={route} />;
     case 'retailpower/products':
+    case 'symphony/products':
+    case 'nexus/products':
       return <ProductsView route={route} />;
     case 'retailpower/planograms':
       return id ? <PlanogramDossier id={id} /> : <PlanogramsView />;

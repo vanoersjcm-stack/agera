@@ -115,8 +115,8 @@ export interface MemoInput {
 }
 
 const MEMO_TEXT = {
-  nl: { from: 'Van', to: 'Aan', subject: 'Onderwerp', date: 'Datum', disclaimer: "Een memo is schriftelijke communicatie en heeft derhalve officiële status. Je kunt achteraf niet zeggen 'het was maar een memootje'." },
-  en: { from: 'From', to: 'To', subject: 'Subject', date: 'Date', disclaimer: "A memo is written communication and therefore has official status. You cannot say afterwards that 'it was only a little memo'." },
+  nl: { from: 'Van', to: 'Aan', subject: 'Onderwerp', date: 'Datum' },
+  en: { from: 'From', to: 'To', subject: 'Subject', date: 'Date' },
 } as const;
 
 /** A5 internal memo as HTML, converted to docx by Agera Office. */
@@ -130,7 +130,6 @@ export function memoHtml(memo: MemoInput, from: string): string {
 <p style="font-size:9pt;color:#555;margin:0 0 4mm 0;border-bottom:1px solid #0b5d3b">MEMO</p>
 <table style="border-collapse:collapse;margin-bottom:4mm">${row(t.from, from)}${row(t.to, memo.to)}${row(t.subject, memo.subject)}${row(t.date, memo.date)}</table>
 ${body}
-<p style="font-size:7pt;color:#888;margin-top:8mm;border-top:1px solid #ccc;padding-top:1mm">${escapeHtml(t.disclaimer)}</p>
 </body></html>`;
 }
 

@@ -61,7 +61,9 @@ function requiredUuid(name: string, value: unknown): string {
 }
 
 function parseDocumentUrl(value: unknown): string {
-  const raw = requiredString('documentUrl', value, 500);
+  const given = requiredString('documentUrl', value, 500).trim();
+  // People paste addresses like sharepoint.com/…; without a scheme we assume https.
+  const raw = /^[a-z][a-z0-9+.-]*:/i.test(given) ? given : `https://${given}`;
   let url: URL;
   try {
     url = new URL(raw);
