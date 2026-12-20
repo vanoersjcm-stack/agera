@@ -52,11 +52,12 @@ describe('/v1/automations', () => {
     const branching = [...linear('a'), { condition: null, action: 'create_exception', config: { title: 'b', severity: 'low' }, delayMinutes: 60 }];
     const sym = await api<Automation>(alice, 'POST', '/v1/automations', { name: `Branching ${stamp}`, trigger: 'store.created', steps: branching, active: false });
     assert.equal(sym.status, 201, JSON.stringify(sym.body));
+    // Pausing cancels scheduled steps, so it happens under the tier lock (automation-reliability.e2e holds it too).
+    const release = await tierLock(tenantId);
     const before = (await api<Listing>(alice, 'GET', '/v1/automations')).body;
     const paused: string[] = [];
     for (const a of before.items.filter((x) => x.active)) (await api(alice, 'PATCH', `/v1/automations/${a.id}`, { active: false }), paused.push(a.id));
     const made: string[] = [];
-    const release = await tierLock(tenantId);
     try {
       await api(admin, 'PATCH', `/tenants/${tenantId}/license`, { licenseTier: 'vanguard' });
       for (let i = 0; i < 5; i++) {

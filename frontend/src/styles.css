@@ -598,7 +598,7 @@ body { -webkit-font-smoothing: antialiased; color: var(--text); }
 .tour-card button { font: inherit; font-size: 0.8rem; border-radius: 8px; padding: 0.35rem 0.75rem; cursor: pointer; border: 1px solid #334155; background: #1e293b; color: #e2e8f0; }
 .tour-card button.primary { background: #fbbf24; border-color: #fbbf24; color: var(--text); font-weight: 600; }
 .tour-card .tour-missing { color: #fca5a5; font-size: 0.78rem; }
-.offline-pill { display: inline-flex; align-items: center; font-size: 0.75rem; font-weight: 600; padding: 0.25rem 0.75rem; border-radius: 6px; background: rgba(245, 158, 11, 0.2); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.45); white-space: nowrap; }
+.offline-pill { cursor: pointer; font-family: inherit; display: inline-flex; align-items: center; font-size: 0.75rem; font-weight: 600; padding: 0.25rem 0.75rem; border-radius: 6px; background: rgba(245, 158, 11, 0.2); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.45); white-space: nowrap; }
 
 /* Surveys & feedback */
 .segmented { display: inline-flex; border: 1px solid var(--border-strong); border-radius: 8px; overflow: hidden; margin-inline-end: auto; }
@@ -1090,3 +1090,13 @@ tr.row-error td { background: color-mix(in srgb, var(--danger, #c0392b) 12%, tra
 .tw-handles { position: sticky; top: 0; height: 0; z-index: 3; }
 .tw-resize { position: absolute; top: 0; width: 8px; cursor: col-resize; touch-action: none; }
 .tw-resize:hover { background: color-mix(in srgb, var(--accent) 45%, transparent); }
+
+.offline-pill.attention { background: rgba(220, 38, 38, 0.18); color: #f87171; border-color: rgba(220, 38, 38, 0.5); }
+.offline-app { min-height: 100vh; background: var(--bg, #f6f7fb); }
+.offline-app-head { display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem 1.25rem; background: #14213d; color: #fff; }
+.offline-app-head .muted { color: #c7d2fe; }
+.offline-app-head .offline-pill { margin-inline-start: auto; }
+.offline-app main { max-width: 760px; margin: 0 auto; padding: 1rem; }
+.offline-visits { list-style: none; padding: 0; display: grid; gap: 0.5rem; }
+.offline-visits li { display: flex; align-items: center; gap: 0.5rem; padding: 0.75rem 1rem; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
+.offline-visits button.link { background: none; border: 0; padding: 0; text-align: start; cursor: pointer; color: inherit; font: inherit; flex: 1; }

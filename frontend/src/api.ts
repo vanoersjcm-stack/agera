@@ -1,4 +1,5 @@
 import { accessToken } from './auth';
+import { cacheable, cacheGet, cachePut } from './offlineDb';
 
 export class ApiError extends Error {
   constructor(
@@ -15,17 +16,26 @@ async function send<T>(method: string, path: string, body?: BodyInit, contentTyp
   const headers: Record<string, string> = { Authorization: `Bearer ${await accessToken()}`, ...organisationHeader() };
   if (contentType) headers['Content-Type'] = contentType;
   const url = path.startsWith('/api/') ? path : `/api${path}`;
+  const offlineKey = method === 'GET' && cacheable(url.slice(4)) ? url.slice(4) : null;
+  // Field data saved for offline use is served from the device when there is no connection.
+  const fromDevice = async (): Promise<T> => {
+    const hit = offlineKey ? await cacheGet<T>(offlineKey).catch(() => null) : null;
+    if (hit) return hit.data;
+    throw new ApiError(0, CONNECTION_LOST);
+  };
   let response: Response;
   try {
+    if (offlineKey && !navigator.onLine) return await fromDevice();
     response = await fetch(url, { method, headers, body });
-  } catch {
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
     // A dropped connection (shown by browsers as "Failed to fetch") is retried once for reads.
     if (method !== 'GET') throw new ApiError(0, CONNECTION_LOST);
     await new Promise((r) => window.setTimeout(r, 800));
     try {
       response = await fetch(url, { method, headers, body });
     } catch {
-      throw new ApiError(0, CONNECTION_LOST);
+      return fromDevice();
     }
   }
   const data: unknown = await response.json().catch(() => null);
@@ -33,6 +43,7 @@ async function send<T>(method: string, path: string, body?: BodyInit, contentTyp
     const message = (data as { message?: string | string[] } | null)?.message;
     throw new ApiError(response.status, Array.isArray(message) ? message.join(', ') : (message ?? response.statusText));
   }
+  if (offlineKey) void cachePut(offlineKey, data).catch(() => undefined);
   return data as T;
 }
 
@@ -109,8 +120,8 @@ export interface AutomationStep {
   config: { userId?: string | null; title: string; message?: string | null; severity?: 'low' | 'medium' | 'high' };
   delayMinutes: number;
 }
-export interface AutomationRun { id: string; stepIndex: number; status: 'scheduled' | 'done' | 'skipped' | 'failed'; runAt: string; detail: string | null; createdAt: string }
-export interface Automation { id: string; name: string; trigger: string; steps: AutomationStep[]; active: boolean; runCount: number; lastRunAt: string | null; createdAt: string; runs?: AutomationRun[] }
+export interface AutomationRun { id: string; stepIndex: number; status: 'scheduled' | 'done' | 'skipped' | 'failed' | 'cancelled'; runAt: string; detail: string | null; attempts: number; lastError: string | null; automationVersion: number | null; createdAt: string }
+export interface Automation { id: string; name: string; trigger: string; steps: AutomationStep[]; active: boolean; version: number; runCount: number; lastRunAt: string | null; createdAt: string; runs?: AutomationRun[] }
 export interface AutomationList { tier: LicenseTier; maxActive: number | null; activeCount: number; items: Automation[] }
 export interface AutomationCatalog { triggers: { value: string; label: string }[]; operators: string[]; actions: string[] }
 export interface AutomationBody { name?: string; trigger?: string; steps?: AutomationStep[]; active?: boolean }
@@ -182,6 +193,9 @@ function query(params: Record<string, string | number | null | undefined>): stri
   const q = new URLSearchParams(entries.map(([k, v]) => [k, String(v)]));
   return q.size ? `?${q}` : '';
 }
+
+export interface HealthCheck { status: 'ok' | 'down'; ms: number; error?: string }
+export interface Health { status: 'ok' | 'degraded' | 'down'; checks?: Record<'database' | 'storage' | 'auth', HealthCheck> }
 
 export interface Page<T> {
   items: T[];
@@ -966,6 +980,7 @@ export const api = {
   createAutomation: (body: AutomationBody) => request<Automation>('POST', '/v1/automations', body),
   updateAutomation: (id: string, body: AutomationBody) => request<Automation>('PATCH', `/v1/automations/${id}`, body),
   deleteAutomation: (id: string) => request<void>('DELETE', `/v1/automations/${id}`),
+  cancelAutomationRun: (id: string, runId: string) => request<void>('POST', `/v1/automations/${id}/runs/${runId}/cancel`),
   reportDatasets: () => request<ReportDataset[]>('GET', '/v1/reports/datasets'),
   kpis: () => request<Kpis>('GET', '/v1/reports/kpis'),
   exportDataset: (key: string) => downloadFile(`/v1/reports/datasets/${key}/export`, `agera-${key}-${new Date().toISOString().slice(0, 10)}.csv`),
@@ -1145,7 +1160,7 @@ export const api = {
   room: (id: string) => request<ClientRoom>('GET', `/v1/dsrs/${id}`),
   createRoom: (body: { clientId: string; roomName: string; agreementId?: string | null }) => request<ClientRoom>('POST', '/v1/dsrs', body),
   setRoomStatus: (id: string, status: RoomStatus) => request<ClientRoom>('PATCH', `/v1/dsrs/${id}/status`, { status }),
-  health: () => request<{ status: string }>('GET', '/health'),
+  health: () => request<Health>('GET', '/health'),
   clients: () => request<Client[]>('GET', '/v1/clients'),
   approvals: (params: { mine?: boolean; entityId?: string; status?: string } = {}) =>
     request<Approval[]>('GET', `/v1/approvals${query({ mine: params.mine ? 'true' : undefined, entityId: params.entityId, status: params.status })}`),

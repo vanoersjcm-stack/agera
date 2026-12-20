@@ -11,6 +11,7 @@ import { t as tr, tf, live } from '../i18n';
 const SUITE = live(() => ({ label: tr("Symphony"), href: '#/symphony' }));
 const OPS: Record<string, string> = { equals: 'equals', not_equals: 'does not equal', contains: 'contains', exists: 'is filled in' };
 const ACTIONS: Record<string, string> = live(() => ({ notify_user: tr("Send a notification to"), create_exception: tr("Open an exception for") }));
+const RUN_STATUS: Record<string, string> = { scheduled: 'Scheduled', done: 'Done', skipped: 'Skipped', failed: 'Failed', cancelled: 'Cancelled' };
 const blankStep = (): AutomationStep => ({ condition: null, action: 'notify_user', config: { userId: null, title: '', message: null, severity: 'medium' }, delayMinutes: 0 });
 
 export function EnterpriseBadge() {
@@ -201,6 +202,7 @@ export function AutomationDossier({ id }: { id: string }) {
   const users = useLoad(() => api.users(), []);
   const [editing, setEditing] = useState(false);
   const action = useAction();
+  const cancel = useAction();
   const crumbs = [SUITE, { label: tr("Automations"), href: '#/symphony/automations' }];
   if (!a.data) return <ViewFrame title={tr("Automation")} crumbs={[...crumbs, { label: tr("Loading…") }]}><Loading error={a.error} /></ViewFrame>;
   const x = a.data;
@@ -232,10 +234,22 @@ export function AutomationDossier({ id }: { id: string }) {
       </div>
       <div className="card-panel">
         <h2>{tr("Recent runs")}</h2>
+        <p className="muted small">{tr("A delayed step runs exactly as the automation was when it was triggered (its version). A failed step is tried 3 times (after 1 and 5 minutes) before it is marked failed. Turning the automation off cancels its scheduled steps.")}</p>
+        <ErrorText error={cancel.error} />
         {x.runs?.length === 0 ? <p className="muted">{tr("Not triggered yet.")}</p> : (
           <TableWrap><table className="grid">
-            <thead><tr><th>{tr("When")}</th><th>{tr("Step")}</th><th>{tr("Result")}</th><th>{tr("Detail")}</th></tr></thead>
-            <tbody>{x.runs?.map((r) => <tr key={r.id}><td>{formatDateTime(r.status === 'scheduled' ? r.runAt : r.createdAt)}</td><td>{r.stepIndex + 1}</td><td><StatusBadge status={r.status === 'done' ? 'active' : r.status === 'failed' ? 'rejected' : 'draft'} label={r.status} /></td><td className="muted">{r.detail}</td></tr>)}</tbody>
+            <thead><tr><th>{tr("When")}</th><th>{tr("Step")}</th><th>{tr("Version")}</th><th>{tr("Result")}</th><th>{tr("Attempts")}</th><th>{tr("Detail")}</th><th></th></tr></thead>
+            <tbody>{x.runs?.map((r) => (
+              <tr key={r.id}>
+                <td>{formatDateTime(r.status === 'scheduled' ? r.runAt : r.createdAt)}</td>
+                <td>{r.stepIndex + 1}</td>
+                <td>{r.automationVersion ?? '—'}</td>
+                <td><StatusBadge status={r.status === 'done' ? 'active' : r.status === 'failed' ? 'rejected' : r.status === 'cancelled' ? 'archived' : 'draft'} label={tr(RUN_STATUS[r.status])} /></td>
+                <td>{r.attempts || '—'}</td>
+                <td className="muted">{r.detail}{r.lastError && r.lastError !== r.detail && <><br />{tr("Last error:")} {r.lastError}</>}</td>
+                <td>{r.status === 'scheduled' && <button className="secondary small" disabled={cancel.busy} onClick={() => window.confirm(tr("Cancel this scheduled step? It will not run.")) && void cancel.run(() => api.cancelAutomationRun(x.id, r.id)).then((ok) => ok !== undefined && (notify(tr("Scheduled step cancelled")), a.reload()))}>{tr("Cancel")}</button>}</td>
+              </tr>
+            ))}</tbody>
           </table></TableWrap>
         )}
       </div>

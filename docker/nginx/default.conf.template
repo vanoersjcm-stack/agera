@@ -113,13 +113,20 @@ server {
         proxy_read_timeout 36000s;
     }
 
-    # To limit the Keycloak admin console to the admin network, uncomment and adjust:
-    # location /auth/admin/ {
-    #     allow 192.168.1.0/24;
-    #     deny all;
-    #     set $keycloak http://keycloak:8080;
-    #     proxy_pass $keycloak;
-    # }
+    # The Keycloak admin console and the master realm (admin sign-in) answer only on the local network and the
+    # server itself; from the internet they return 403. Widen the list here if admins work from another network.
+    location ~ ^/auth/(admin|realms/master)(/|$) {
+        allow 127.0.0.1;
+        allow 10.0.0.0/8;
+        allow 172.16.0.0/12;
+        allow 192.168.0.0/16;
+        deny all;
+        set $keycloak http://keycloak:8080;
+        proxy_pass $keycloak;
+        proxy_buffer_size 128k;
+        proxy_buffers 4 256k;
+        proxy_busy_buffers_size 256k;
+    }
 
     # Agera Nexus web app (single-page app with hash routes).
     # Old addresses (e.g. the server's IP) are sent to PUBLIC_URL, so logins and the installed app use one origin.

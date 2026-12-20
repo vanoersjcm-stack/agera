@@ -13,4 +13,7 @@ export abstract class StorageService {
 
   /** Removes the object; a missing object is not an error. */
   abstract delete(key: string): Promise<void>;
+
+  /** Throws when the store can't be written to (used by the health check). */
+  abstract check(): Promise<void>;
 }

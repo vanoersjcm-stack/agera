@@ -156,7 +156,7 @@ export async function send<T>(token: string | null, method: string, path: string
 export async function tierLock(tenantId: string): Promise<() => void> {
   const { openSync, closeSync, statSync, unlinkSync } = await import('node:fs');
   const path = `/tmp/agera-tier-${tenantId}.lock`;
-  for (let i = 0; i < 600; i++) {
+  for (let i = 0; i < 2400; i++) {
     try {
       closeSync(openSync(path, 'wx'));
       return () => { try { unlinkSync(path); } catch { /* already gone */ } };

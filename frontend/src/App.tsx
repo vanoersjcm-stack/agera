@@ -1,5 +1,5 @@
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { api, type Client, type SearchHit, type Tenant, switchOrganisation, viewingOrganisation, type UserProfile, type LicenseTier } from './api';
+import { api, type Client, type SearchHit, type Tenant, switchOrganisation, viewingOrganisation, type UserProfile, type LicenseTier, type Health } from './api';
 import { AssistantTip, useAssistant } from './Assistant';
 import { keycloak } from './auth';
 import { installApp, useCanInstall } from './installApp';
@@ -48,7 +48,11 @@ import { getTheme, setTheme } from './theme';
 import { t, useLanguage, t as tr, tf, live } from './i18n';
 import { DraftDocumentsView, OfficeEditorHost } from './office';
 import { allowed, TopbarTools } from './Navigator';
-import { startOfflineSync, useOfflineQueue } from './offlineQueue';
+import { discardEntry, type Entry, flushQueue, retryEntry, saveCopy, startOfflineSync, useOfflineQueue } from './offlineQueue';
+import { setOwner } from './offlineDb';
+import { Drawer, ErrorText, TableWrap } from './ui';
+import { formatDateTime } from './labels';
+import { prefetchAssignedVisits } from './offlinePrefetch';
 import { ErrorBoundary } from './ErrorBoundary';
 import { ApprovalDossier, ApprovalsView, ExceptionDossier, ExceptionsView, HealthView, NotificationBell } from './symphony/Workflow';
 import { ActivityLogView, IntegrationsView, OrganisationsView, SymphonyOverview } from './symphony/SymphonyViews';
@@ -497,33 +501,80 @@ function ClientPill() {
 
 /** Live connection status of the Agera backend and database (no external ERP is connected). */
 function StatusPill() {
-  const [ok, setOk] = useState<boolean | null>(null);
+  const [health, setHealth] = useState<Health | null>(null);
   useEffect(() => {
-    const check = () => void api.health().then((h) => setOk(h.status === 'ok'), () => setOk(false));
+    const check = () => void api.health().then(setHealth, () => setHealth({ status: 'down' }));
     check();
     const t = window.setInterval(check, 60000);
     return () => window.clearInterval(t);
   }, []);
-  if (ok === null) return null;
+  if (!health) return null;
+  const names: Record<string, string> = { database: tr("Database"), storage: tr("File storage"), auth: tr("Login service") };
+  const down = Object.entries(health.checks ?? {}).filter(([, c]) => c.status === 'down').map(([k]) => names[k] ?? k);
+  const label = health.status === 'ok' ? tr("Database connected") : health.status === 'degraded' ? `${tr("Unreachable:")} ${down.join(', ')}` : tr("Database unreachable");
+  const detail = Object.entries(health.checks ?? {}).map(([k, c]) => `${names[k] ?? k}: ${c.status === 'ok' ? tr("OK") : tr("unreachable")} (${c.ms} ms)`).join(' · ');
   return (
-    <span className={`status-pill${ok ? '' : ' down'}`} title={tr("Status of the Agera database. No ERP system is connected.")}>
-      <span className="dot" aria-hidden /> {ok ? tr("Database connected") : tr("Database unreachable")}
+    <span className={`status-pill${health.status === 'ok' ? '' : ' down'}`} title={`${detail || tr("Status of the Agera database.")} ${tr("No ERP system is connected.")}`}>
+      <span className="dot" aria-hidden /> {label}
     </span>
   );
 }
 
 function OfflinePill() {
-  const count = useOfflineQueue();
+  const queue = useOfflineQueue();
   const [online, setOnline] = useState(navigator.onLine);
+  const [open, setOpen] = useState(false);
   useEffect(() => {
     const sync = () => setOnline(navigator.onLine);
     window.addEventListener('online', sync);
     window.addEventListener('offline', sync);
     return () => (window.removeEventListener('online', sync), window.removeEventListener('offline', sync));
   }, []);
-  if (online && count === 0) return null;
-  const label = online ? tr("Syncing queued visit reports…") : `${tr("Offline mode")}: ${count} ${count === 1 ? tr("visit report queued") : tr("visit reports queued")}`;
-  return <span className="offline-pill" role="status">{label}</span>;
+  if (online && queue.queued === 0 && queue.attention === 0 && !open) return null;
+  const label = queue.attention > 0
+    ? tf("{n} offline items need attention", { n: queue.attention })
+    : online ? tr("Syncing queued visit reports…") : `${tr("Offline mode")}: ${queue.queued} ${queue.queued === 1 ? tr("visit report queued") : tr("visit reports queued")}`;
+  return (
+    <>
+      <button type="button" className={`offline-pill${queue.attention ? ' attention' : ''}`} onClick={() => setOpen(true)} title={tr("Show the offline queue")}>{label}</button>
+      {open && <OfflineQueueDrawer onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
+function OfflineQueueDrawer({ onClose }: { onClose: () => void }) {
+  const queue = useOfflineQueue();
+  const [busy, setBusy] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const act = (e: Entry, work: () => Promise<void>) => (setBusy(e.id ?? null), setError(null), void work().catch((x: unknown) => setError(x instanceof Error ? x.message : String(x))).finally(() => setBusy(null)));
+  const row = (e: Entry, unclaimed: boolean) => (
+    <tr key={e.id}>
+      <td>{e.kind === 'report' ? tr("Visit report") : `${tr("Photo")} ${e.name}`}<div className="muted small">{e.label ?? e.visitId.slice(0, 8)}</div></td>
+      <td>{e.queuedAt ? formatDateTime(new Date(e.queuedAt).toISOString()) : '—'}</td>
+      <td>{unclaimed ? tr("Saved before this update; owner unknown") : e.status === 'needs_attention' ? tr("Needs attention") : tr("Waiting to be sent")}{e.lastError && <div className="muted small">{e.lastError}</div>}</td>
+      <td className="row-actions">
+        <button className="secondary small" disabled={busy === e.id || !navigator.onLine} onClick={() => act(e, () => retryEntry(e))}>{unclaimed ? tr("Send as me") : tr("Try again")}</button>
+        <button className="secondary small" onClick={() => saveCopy(e)}>{tr("Save a copy")}</button>
+        <a className="small" href={`#/retailpower/store-visits/${e.visitId}`} onClick={onClose}>{tr("Open visit")}</a>
+        <button className="danger small" disabled={busy === e.id} onClick={() => window.confirm(tr("Discard this item? It is deleted from this device and is not sent.")) && act(e, () => discardEntry(e))}>{tr("Discard")}</button>
+      </td>
+    </tr>
+  );
+  return (
+    <Drawer title={tr("Offline queue")} onClose={onClose}>
+      <p className="muted">{tr("Visit reports and photos saved without a connection. They are sent automatically when you're online. An item the server refuses is never deleted: it waits here until you try again, save a copy or discard it.")}</p>
+      <ErrorText error={error} />
+      {queue.entries.length + queue.unclaimed.length === 0 ? <p className="muted">{tr("Nothing waiting.")}</p> : (
+        <TableWrap plain><table className="grid">
+          <thead><tr><th>{tr("Item")}</th><th>{tr("Saved")}</th><th>{tr("Status")}</th><th></th></tr></thead>
+          <tbody>{queue.entries.map((e) => row(e, false))}{queue.unclaimed.map((e) => row(e, true))}</tbody>
+        </table></TableWrap>
+      )}
+      <div className="form-actions start">
+        <button className="primary" disabled={!navigator.onLine || queue.queued === 0} onClick={() => void flushQueue()}>{tr("Send now")}</button>
+      </div>
+    </Drawer>
+  );
 }
 
 function CreditPill({ user }: { user: UserContext }) {
@@ -586,10 +637,16 @@ export function App() {
     api.tenant().then((t) => {
       if (!t.readOnly && viewingOrganisation()) sessionStorage.removeItem('agera.viewOrganisation');
       setTenant(t);
+      // Records who works on this device, so queued visit items are only ever sent as this user and organisation.
+      if (!external && !t.readOnly && keycloak.tokenParsed?.sub) {
+        setOwner({ userId: keycloak.tokenParsed.sub, tenantId: t.id, name: displayName(), tenantName: t.name, savedAt: Date.now() });
+        void flushQueue().then((n) => n > 0 && setToast(`${n} ${tr("queued visit items synced")}`), () => undefined);
+        if (user.jobRole === 'FIELD_REPRESENTATIVE') void prefetchAssignedVisits().catch(() => undefined);
+      }
     }, () => setTenant(null));
     // Records the caller's current roles for the user list (GET /users); internal users only.
     if (!external) api.me().catch(() => undefined);
-  }, [external]);
+  }, [external, user.jobRole]);
 
   const redirect = redirectFor(route, external);
   useEffect(() => {

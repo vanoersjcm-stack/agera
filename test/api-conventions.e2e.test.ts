@@ -200,6 +200,7 @@ describe('OpenAPI document', () => {
       '/v1/automations': ['get', 'post'],
       '/v1/automations/catalog': ['get'],
       '/v1/automations/{id}': ['get', 'patch', 'delete'],
+      '/v1/automations/{id}/runs/{runId}/cancel': ['post'],
       '/v1/surveys': ['get', 'post'],
       '/v1/surveys/summary': ['get'],
       '/v1/surveys/audience': ['post'],

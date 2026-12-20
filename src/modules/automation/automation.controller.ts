@@ -91,6 +91,17 @@ export class AutomationController {
     return this.automations.update(id, fields(asObject(body), true), identity);
   }
 
+  @Post(':id/runs/:runId/cancel')
+  @HttpCode(204)
+  @ApiOperation({ summary: 'Cancel one scheduled step (delayed or waiting for a retry); 409 when it already ran (audit: automation.run_cancelled)' })
+  @ApiParam({ name: 'id', format: 'uuid' })
+  @ApiParam({ name: 'runId', format: 'uuid' })
+  @ApiNoContentResponse()
+  @ApiErrors(404, 409)
+  cancelRun(@Param('id', ParseUUIDPipe) id: string, @Param('runId', ParseUUIDPipe) runId: string, @CurrentUser() identity: AuthenticatedUser): Promise<void> {
+    return this.automations.cancelRun(id, runId, identity);
+  }
+
   @Delete(':id')
   @HttpCode(204)
   @ApiOperation({ summary: 'Delete an automation and its run history (audit: automation.deleted)' })

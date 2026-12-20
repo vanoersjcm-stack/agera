@@ -35,6 +35,10 @@ export class LocalStorageProvider extends StorageService implements OnModuleInit
     return createReadStream(absolute);
   }
 
+  async check(): Promise<void> {
+    await access(this.root, constants.W_OK);
+  }
+
   async delete(key: string): Promise<void> {
     await rm(this.resolve(key), { force: true });
   }

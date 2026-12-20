@@ -105,14 +105,14 @@ function Photo({ media, onDelete }: { media: VisitMedia; onDelete?: () => void }
   );
 }
 
-const CHECKLIST = live(() => ([
+export const CHECKLIST = live(() => ([
   { key: 'shelfStocked', label: t("Shelf fully stocked") },
   { key: 'pricingCorrect', label: t("Price labels correct") },
   { key: 'promoPlaced', label: t("Promotion material placed") },
   { key: 'planogramFollowed', label: t("Shelf layout (planogram) followed") },
 ] as const));
 
-const COMPLIANCE_CHOICES = live(() => ([
+export const COMPLIANCE_CHOICES = live(() => ([
   { value: 'compliant', label: t("Compliant") },
   { value: 'needs_follow_up', label: t("Needs follow-up") },
   { value: 'not_compliant', label: t("Not compliant") },
@@ -147,10 +147,11 @@ function ReportStep({ summary, editable, onSaved }: { summary: VisitSummary; edi
   const visitId = summary.visit.id;
 
   const storeId = summary.visit.storeId;
+  const queueLabel = `${t("Visit")} ${formatDate(summary.visit.visitDate)}`;
   const saveReport = () => {
     const items = outOfStock.split(/[\n,]/).map((i) => i.trim()).filter(Boolean);
     const body = { summary: text.trim(), auditData: { ...audit, checklist, complianceStatus: compliance, outOfStockItems: items, ...(planogramChecks.length ? { planogramChecks } : {}) } };
-    const queue = () => queueReport(visitId, storeId, body).then(() => notify(t("Offline: the visit report is queued and sent automatically when the connection is back")));
+    const queue = () => queueReport(visitId, storeId, body, queueLabel).then(() => notify(t("Offline: the visit report is queued and sent automatically when the connection is back")));
     if (isOffline()) return void queue();
     void save
       .run(() => api.saveVisitReport(visitId, body).catch((e: unknown) => (isOffline(e) ? queue().then(() => null) : Promise.reject(e))))
@@ -170,8 +171,8 @@ function ReportStep({ summary, editable, onSaved }: { summary: VisitSummary; edi
       .run(async () => {
         let queued = 0;
         for (const file of Array.from(files)) {
-          if (isOffline()) (await queuePhoto(visitId, storeId, file), queued++);
-          else await api.uploadVisitPhoto(visitId, file).catch((e: unknown) => (isOffline(e) ? queuePhoto(visitId, storeId, file).then(() => void queued++) : Promise.reject(e)));
+          if (isOffline()) (await queuePhoto(visitId, storeId, file, queueLabel), queued++);
+          else await api.uploadVisitPhoto(visitId, file).catch((e: unknown) => (isOffline(e) ? queuePhoto(visitId, storeId, file, queueLabel).then(() => void queued++) : Promise.reject(e)));
         }
         if (queued) notify(t("Offline: photos are queued and uploaded automatically when the connection is back"));
         return queued < count;

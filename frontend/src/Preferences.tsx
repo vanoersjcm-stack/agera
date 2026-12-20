@@ -1,4 +1,5 @@
 import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { forgetUser } from './offlineDb';
 import { keycloak } from './auth';
 import { availableLanguages, getLanguage, setLanguage, t, useLanguage } from './i18n';
 import { Drawer, Field } from './ui';
@@ -46,7 +47,7 @@ export function usePreferencesOpen(): [boolean, (open: boolean) => void] {
 export function logout(): void {
   sessionStorage.removeItem(LOCKED_FLAG);
   sessionStorage.removeItem(PREFS_OPEN);
-  void keycloak.logout({ redirectUri: `${window.location.origin}/` });
+  void forgetUser().catch(() => undefined).finally(() => keycloak.logout({ redirectUri: `${window.location.origin}/` }));
 }
 
 export function PreferencesDrawer({ onClose }: { onClose: () => void }) {

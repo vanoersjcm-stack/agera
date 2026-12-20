@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { before, describe, it } from 'node:test';
 import { api, getToken } from './helpers.ts';
 
-interface Invoice { id: string; invoiceNumber: string; status: string; kind: string; idmsStatus: string; totalAmount: string; amountExclVat: string; paidAmount: string; creditedAmount: string; openAmount: string; creditedInvoiceNumber: string | null }
+interface Invoice { id: string; invoiceNumber: string; status: string; kind: string; idmsStatus: string; totalAmount: string; amountExclVat: string; paidAmount: string; creditedAmount: string; openAmount: string; creditedInvoiceNumber: string | null; issueDate: string }
 interface Line { id: string; description: string; quantity: string; lineTotal: string; sourceType: string; sourceId: string | null }
 interface Purchase { id: string; status: string; totalAmount: string; vatAmount: string; category: string; paidOn: string | null; clientName: string | null }
 

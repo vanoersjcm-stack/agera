@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, Logger, NotFoundException, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { DataSource, type EntityManager } from 'typeorm';
 import type { AuthenticatedUser } from '../auth/authenticated-user.js';
@@ -43,8 +43,15 @@ export interface Step {
 }
 export interface AutomationInput { name: string; trigger: string; steps: Step[]; active?: boolean }
 
-const SQL = `SELECT a.id, a.name, a.trigger, a.steps, a.active, a.run_count AS "runCount", a.last_run_at AS "lastRunAt", a.created_at AS "createdAt", a.updated_at AS "updatedAt"
+const SQL = `SELECT a.id, a.name, a.trigger, a.steps, a.active, a.version, a.run_count AS "runCount", a.last_run_at AS "lastRunAt", a.created_at AS "createdAt", a.updated_at AS "updatedAt"
   FROM automations a`;
+
+/** A failed step is tried this many times in total; the waits between tries are RETRY_MINUTES. */
+export const MAX_ATTEMPTS = 3;
+const RETRY_MINUTES = [1, 5];
+
+type Payload = { details: Record<string, unknown> };
+type Run = { id: string; attempts: number } | null;
 
 const isLinear = (steps: Step[]) => steps.length === 1 && steps[0].delayMinutes === 0;
 
@@ -105,7 +112,9 @@ export class AutomationService implements OnModuleInit, OnModuleDestroy {
     return this.tx.run(async (m) => {
       const a = await this.load(m, id);
       a.runs = await m.query(
-        'SELECT id, step_index AS "stepIndex", status, run_at AS "runAt", event, detail, created_at AS "createdAt" FROM automation_runs WHERE automation_id = $1 ORDER BY created_at DESC LIMIT 50',
+        `SELECT id, step_index AS "stepIndex", status, run_at AS "runAt", event, detail, attempts, last_error AS "lastError",
+           automation_version AS "automationVersion", created_at AS "createdAt"
+           FROM automation_runs WHERE automation_id = $1 ORDER BY created_at DESC LIMIT 50`,
         [id],
       );
       return a;
@@ -158,13 +167,30 @@ export class AutomationService implements OnModuleInit, OnModuleDestroy {
       await this.checkEdition(m, input.steps ?? (input.active ? steps : undefined), input.active ?? (current.active as boolean), id);
       if (input.steps) await this.checkUsers(m, input.steps);
       await m.query(
-        'UPDATE automations SET name = COALESCE($3, name), trigger = COALESCE($4, trigger), steps = COALESCE($5::jsonb, steps), active = COALESCE($6, active) WHERE tenant_id = $1 AND id = $2',
+        `UPDATE automations SET name = COALESCE($3, name), trigger = COALESCE($4, trigger), steps = COALESCE($5::jsonb, steps), active = COALESCE($6, active),
+           version = version + CASE WHEN $5::jsonb IS NULL THEN 0 ELSE 1 END WHERE tenant_id = $1 AND id = $2`,
         [this.t, id, input.name ?? null, input.trigger ?? null, input.steps ? JSON.stringify(input.steps) : null, input.active ?? null],
       );
+      if (input.active === false) {
+        await m.query(`UPDATE automation_runs SET status = 'cancelled', detail = 'Automation turned off' WHERE tenant_id = $1 AND automation_id = $2 AND status = 'scheduled'`, [this.t, id]);
+      }
       return this.load(m, id);
     });
     this.audit.logAction(this.t, actor.id, 'automation.updated', { automationId: id });
     return row;
+  }
+
+  /** Cancels one scheduled (delayed or retrying) step; 409 when it already ran or was cancelled. */
+  async cancelRun(id: string, runId: string, identity: AuthenticatedUser): Promise<void> {
+    const actor = await this.userService.resolveActor(identity);
+    await this.tx.run(async (m) => {
+      await this.load(m, id);
+      const [run] = await m.query('SELECT status FROM automation_runs WHERE tenant_id = $1 AND automation_id = $2 AND id = $3 FOR UPDATE', [this.t, id, runId]);
+      if (!run) throw new NotFoundException('Run not found');
+      if (run.status !== 'scheduled') throw new ConflictException(`This step is already ${run.status}`);
+      await m.query(`UPDATE automation_runs SET status = 'cancelled', detail = 'Cancelled by hand' WHERE id = $1`, [runId]);
+    });
+    this.audit.logAction(this.t, actor.id, 'automation.run_cancelled', { automationId: id, runId });
   }
 
   async remove(id: string, identity: AuthenticatedUser): Promise<void> {
@@ -187,16 +213,19 @@ export class AutomationService implements OnModuleInit, OnModuleDestroy {
     if (!TRIGGERS[event.action]) return;
     try {
       await this.asTenant(event.tenantId, async (m) => {
-        const autos: { id: string; name: string; steps: Step[] }[] = await m.query('SELECT id, name, steps FROM automations WHERE tenant_id = $1 AND active AND trigger = $2', [event.tenantId, event.action]);
+        const autos: { id: string; name: string; steps: Step[]; version: number }[] = await m.query('SELECT id, name, steps, version FROM automations WHERE tenant_id = $1 AND active AND trigger = $2', [event.tenantId, event.action]);
         const payload = { action: event.action, userId: event.userId, details: event.details ?? {} };
         for (const a of autos) {
           for (const [i, step] of a.steps.entries()) {
             if (step.delayMinutes > 0) {
-              await m.query(`INSERT INTO automation_runs (tenant_id, automation_id, step_index, status, run_at, event) VALUES ($1,$2,$3,'scheduled', NOW() + make_interval(mins => $4), $5::jsonb)`, [
-                event.tenantId, a.id, i, step.delayMinutes, JSON.stringify(payload),
-              ]);
+              // The step itself is stored with the run, so editing the automation later doesn't change what runs.
+              await m.query(
+                `INSERT INTO automation_runs (tenant_id, automation_id, step_index, status, run_at, event, step, automation_version)
+                 VALUES ($1,$2,$3,'scheduled', NOW() + make_interval(mins => $4), $5::jsonb, $6::jsonb, $7)`,
+                [event.tenantId, a.id, i, step.delayMinutes, JSON.stringify(payload), JSON.stringify(step), a.version],
+              );
             } else {
-              await this.execute(m, event.tenantId, a, i, step, payload, null);
+              await this.execute(m, event.tenantId, a, i, step, payload, null, a.version);
             }
           }
           await m.query('UPDATE automations SET run_count = run_count + 1, last_run_at = NOW() WHERE id = $1', [a.id]);
@@ -207,7 +236,11 @@ export class AutomationService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  private async execute(m: EntityManager, tenantId: string, a: { id: string; name: string }, index: number, step: Step, payload: { details: Record<string, unknown> }, runId: string | null): Promise<void> {
+  /**
+   * Runs one step. The side effect and the run's new status are written in the same transaction (the step's own
+   * savepoint is rolled back on failure), so a retried step never repeats an effect that already happened.
+   */
+  private async execute(m: EntityManager, tenantId: string, a: { id: string; name: string }, index: number, step: Step, payload: Payload, run: Run, version: number | null): Promise<void> {
     const details = payload.details ?? {};
     let status: 'done' | 'skipped' | 'failed' = 'done';
     let detail: string;
@@ -238,8 +271,24 @@ export class AutomationService implements OnModuleInit, OnModuleDestroy {
         detail = error instanceof Error ? error.message : String(error);
       }
     }
-    if (runId) await m.query('UPDATE automation_runs SET status = $2, detail = $3 WHERE id = $1', [runId, status, detail]);
-    else await m.query('INSERT INTO automation_runs (tenant_id, automation_id, step_index, status, event, detail) VALUES ($1,$2,$3,$4,$5::jsonb,$6)', [tenantId, a.id, index, status, JSON.stringify(payload), detail]);
+    const attempts = (run?.attempts ?? 0) + 1;
+    if (status === 'failed' && attempts < MAX_ATTEMPTS) {
+      const wait = RETRY_MINUTES[attempts - 1];
+      const note = `Attempt ${attempts} of ${MAX_ATTEMPTS} failed; next try in ${wait} min`;
+      if (run) {
+        await m.query(`UPDATE automation_runs SET status = 'scheduled', attempts = $2, last_error = $3, detail = $4, run_at = NOW() + make_interval(mins => $5) WHERE id = $1`, [run.id, attempts, detail, note, wait]);
+      } else {
+        await m.query(
+          `INSERT INTO automation_runs (tenant_id, automation_id, step_index, status, run_at, event, step, automation_version, attempts, last_error, detail)
+           VALUES ($1,$2,$3,'scheduled', NOW() + make_interval(mins => $4), $5::jsonb, $6::jsonb, $7, $8, $9, $10)`,
+          [tenantId, a.id, index, wait, JSON.stringify(payload), JSON.stringify(step), version, attempts, detail, note],
+        );
+      }
+      return;
+    }
+    if (status === 'failed' && attempts > 1) detail = `Failed after ${attempts} attempts: ${detail}`;
+    if (run) await m.query('UPDATE automation_runs SET status = $2::text, detail = $3::text, attempts = $4, last_error = CASE WHEN $2::text = \'failed\' THEN $3::text ELSE last_error END WHERE id = $1', [run.id, status, detail, attempts]);
+    else await m.query('INSERT INTO automation_runs (tenant_id, automation_id, step_index, status, event, detail, step, automation_version, attempts) VALUES ($1,$2,$3,$4,$5::jsonb,$6,$7::jsonb,$8,1)', [tenantId, a.id, index, status, JSON.stringify(payload), detail, JSON.stringify(step), version]);
   }
 
   /** Runs delayed steps whose time has come (Enterprise). */
@@ -248,15 +297,17 @@ export class AutomationService implements OnModuleInit, OnModuleDestroy {
     let done = 0;
     for (const { id: tenantId } of tenants) {
       done += await this.asTenant(tenantId, async (m) => {
-        const due: { id: string; automation_id: string; step_index: number; event: { details: Record<string, unknown> }; name: string; steps: Step[] }[] = await m.query(
-          `SELECT r.id, r.automation_id, r.step_index, r.event, a.name, a.steps FROM automation_runs r JOIN automations a ON a.id = r.automation_id
-            WHERE r.tenant_id = $1 AND r.status = 'scheduled' AND r.run_at <= NOW() ORDER BY r.run_at LIMIT 100 FOR UPDATE OF r SKIP LOCKED`,
+        // Only active automations run; turning one off also cancels its scheduled steps (see update()).
+        const due: { id: string; automation_id: string; step_index: number; event: Payload; name: string; step: Step | null; attempts: number; automation_version: number | null }[] = await m.query(
+          `SELECT r.id, r.automation_id, r.step_index, r.event, r.step, r.attempts, r.automation_version, a.name
+             FROM automation_runs r JOIN automations a ON a.id = r.automation_id
+            WHERE r.tenant_id = $1 AND r.status = 'scheduled' AND r.run_at <= NOW() AND a.active
+            ORDER BY r.run_at LIMIT 100 FOR UPDATE OF r SKIP LOCKED`,
           [tenantId],
         );
         for (const r of due) {
-          const step = r.steps[r.step_index];
-          if (!step) await m.query(`UPDATE automation_runs SET status = 'skipped', detail = 'Step removed' WHERE id = $1`, [r.id]);
-          else await this.execute(m, tenantId, { id: r.automation_id, name: r.name }, r.step_index, step, r.event, r.id);
+          if (!r.step) await m.query(`UPDATE automation_runs SET status = 'skipped', detail = 'Step removed' WHERE id = $1`, [r.id]);
+          else await this.execute(m, tenantId, { id: r.automation_id, name: r.name }, r.step_index, r.step, r.event, { id: r.id, attempts: r.attempts }, r.automation_version);
         }
         return due.length;
       });
