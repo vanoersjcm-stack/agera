@@ -1055,6 +1055,7 @@ const NL: Record<string, string> = {
   "Last changed {date}": "Laatst gewijzigd {date}",
   "Workspace setup saved": "Werkruimte-inrichting opgeslagen",
   "Agenda capacity": "Capaciteit agenda",
+  "The job title, region or team lead could not be saved. Set them with Edit next to the person.": "Functie, regio of teamleider konden niet worden opgeslagen. Stel ze in met Bewerken naast de persoon.",
   "Round stops per rep per day (model A)": "Routestops per medewerker per dag (model A)",
   "Dedicated visits per rep per day (model B)": "Vaste bezoeken per medewerker per dag (model B)",
   "The Field agenda warns when a rep's day has more than this.": "De veldagenda waarschuwt als een medewerker op een dag meer heeft.",

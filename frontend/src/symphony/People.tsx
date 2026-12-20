@@ -11,24 +11,32 @@ import { t, tf } from '../i18n';
 const ROLE_LABEL: Record<AccountRole, string> = JOB_ROLE_LABEL;
 const INTERNAL_ROLES: AccountRole[] = ['PLATFORM_ADMIN', 'HQ_ADMIN', 'ACCOUNT_MANAGER', 'SALES_TEAM_LEAD', 'FIELD_REPRESENTATIVE'];
 
-function InviteDrawer({ canGrantPlatformAdmin, onClose, onInvited }: { canGrantPlatformAdmin: boolean; onClose: () => void; onInvited: (email: string, password: string) => void }) {
+function InviteDrawer({ canGrantPlatformAdmin, leads, onClose, onInvited }: { canGrantPlatformAdmin: boolean; leads: UserAccount[]; onClose: () => void; onInvited: (email: string, password: string, profileSaved: boolean) => void }) {
   const clients = activeClients(useClients(true));
   const { data: org } = useLoad(() => api.tenant());
-  const [form, setForm] = useState({ firstName: '', lastName: '', email: '', role: 'ACCOUNT_MANAGER' as AccountRole, clientId: '' });
+  const [form, setForm] = useState({ firstName: '', lastName: '', email: '', role: 'ACCOUNT_MANAGER' as AccountRole, clientId: '', title: '', zone: '', teamLeadId: '' });
   const { busy, error, run } = useAction();
   const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [k]: e.target.value });
   const external = form.role === 'CLIENT_VIEWER';
+  const sales = form.role === 'ACCOUNT_MANAGER' || form.role === 'SALES_TEAM_LEAD';
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    void run(() =>
-      api.inviteUser({
+    void run(async () => {
+      const r = await api.inviteUser({
         email: form.email.trim(),
         firstName: form.firstName.trim(),
         lastName: form.lastName.trim(),
         role: form.role,
         ...(external ? { clientId: form.clientId, entityId: form.clientId } : { entityId: org?.id }),
-      }),
-    ).then((r) => r && onInvited(r.user.email, r.temporaryPassword));
+      });
+      const profile = external ? {} : {
+        ...(form.title.trim() ? { title: form.title.trim() } : {}),
+        ...(form.zone.trim() ? { zone: form.zone.trim() } : {}),
+        ...(sales && form.teamLeadId ? { teamLeadId: form.teamLeadId } : {}),
+      };
+      const profileSaved = Object.keys(profile).length === 0 || (await api.setUserProfile(r.user.id, profile).then(() => true, () => false));
+      return { ...r, profileSaved };
+    }).then((r) => r && onInvited(r.user.email, r.temporaryPassword, r.profileSaved));
   };
   const roles = [...INTERNAL_ROLES, 'CLIENT_VIEWER' as const].filter((r) => r !== 'PLATFORM_ADMIN' || canGrantPlatformAdmin);
   return (
@@ -50,11 +58,26 @@ function InviteDrawer({ canGrantPlatformAdmin, onClose, onInvited }: { canGrantP
             </select>
           </Field>
         ) : (
-          <Field label={t("Entity")} hint={t("Staff accounts are bound to your own organisation")}>
-            <select required value={org?.id ?? ''} disabled={!org} onChange={() => undefined}>
-              {org ? <option value={org.id}>{org.name}</option> : <option value="">—</option>}
-            </select>
-          </Field>
+          <>
+            <Field label={t("Entity")} hint={t("Staff accounts are bound to your own organisation")}>
+              <select required value={org?.id ?? ''} disabled={!org} onChange={() => undefined}>
+                {org ? <option value={org.id}>{org.name}</option> : <option value="">—</option>}
+              </select>
+            </Field>
+            <Field label={t("Job title / function")} hint={t("Pick from the list or type your own. This does not change the security role or what the person can open.")}>
+              <input list="invite-job-title-options" maxLength={150} value={form.title} onChange={set('title')} />
+              <datalist id="invite-job-title-options">{JOB_TITLES.map((j) => <option key={j} value={j} />)}</datalist>
+            </Field>
+            <Field label={t("Region / zone")} hint={t("e.g. Noord-Holland or Benelux")}><input maxLength={100} value={form.zone} onChange={set('zone')} /></Field>
+            {sales && (
+              <Field label={t("Sales team lead")} hint={t("The team lead sees this person's clients and results. Give someone the Sales team lead role to add them here.")}>
+                <select value={form.teamLeadId} onChange={set('teamLeadId')}>
+                  <option value="">{t("No team")}</option>
+                  {leads.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+                </select>
+              </Field>
+            )}
+          </>
         )}
         <ErrorText error={error} />
         <FormActions busy={busy} submitLabel={t("Send invitation")} onCancel={onClose} />
@@ -151,7 +174,7 @@ export function PeopleView({ route, user }: { route: Route; user: UserContext })
   useEffect(() => {
     if (startInvite) setInviting(true);
   }, [startInvite]);
-  const [invited, setInvited] = useState<{ email: string; password: string } | null>(null);
+  const [invited, setInvited] = useState<{ email: string; password: string; profileSaved: boolean } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const canGrant = user.isPlatformAdmin;
   const available = data?.managementAvailable !== false;
@@ -171,6 +194,7 @@ export function PeopleView({ route, user }: { route: Route; user: UserContext })
       {invited && (
         <div className="callout">
           <strong>{t("Invitation created for")} {invited.email}.</strong>  {t("Share this one-time password with them securely; they choose their own password at first sign-in:")}<code className="secret">{invited.password}</code>
+          {!invited.profileSaved && <p className="error">{t("The job title, region or team lead could not be saved. Set them with Edit next to the person.")}</p>}
           <button className="link-button" onClick={() => setInvited(null)}>{t("Done")}</button>
         </div>
       )}
@@ -210,7 +234,7 @@ export function PeopleView({ route, user }: { route: Route; user: UserContext })
           <button className="secondary" disabled={page >= pages} onClick={() => navigate(withParams(route, { page: String(page + 1) }))}>{t("Next")}</button>
         </div>
       )}
-      {inviting && <InviteDrawer canGrantPlatformAdmin={canGrant} onClose={() => setInviting(false)} onInvited={(email, password) => (setInviting(false), setInvited({ email, password }), reload())} />}
+      {inviting && <InviteDrawer canGrantPlatformAdmin={canGrant} leads={leads.data?.items ?? []} onClose={() => setInviting(false)} onInvited={(email, password, profileSaved) => (setInviting(false), setInvited({ email, password, profileSaved }), reload())} />}
     </ViewFrame>
   );
 }
