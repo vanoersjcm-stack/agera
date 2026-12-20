@@ -277,7 +277,7 @@ function ActionPlanPanel({ roomId, external, active }: { roomId: string; externa
 /** Products and prices offered to this client, with the 3-point explanation per product to copy into proposals. */
 function RoomProductsPanel({ clientId }: { clientId: string }) {
   const lists = useLoad(async () => {
-    const all = (await api.priceLists(clientId)).filter((l) => l.active);
+    const all = (await api.priceLists()).filter((l) => l.active);
     const own = all.filter((l) => l.clientId === clientId);
     return Promise.all((own.length ? own : all.filter((l) => !l.clientId)).map((l) => api.priceList(l.id)));
   }, [clientId]);
