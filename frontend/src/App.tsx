@@ -36,7 +36,7 @@ import { PurchaseInvoicesView } from './symphony/PurchaseInvoices';
 import { RetentionView } from './Idms';
 import { PeopleView } from './symphony/People';
 import { WorkspaceSetupView } from './symphony/WorkspaceSetup';
-import { applyWorkspace } from './workspace';
+import { applyWorkspace, moduleOn } from './workspace';
 import { PrognosisView } from './symphony/Prognosis';
 import { setClientFilter, useClientFilter } from './clientFilter';
 import { MailMergeView } from './nexus/MailMerge';
@@ -383,7 +383,7 @@ const SEARCH_TYPE: Record<string, string> = live(() => ({
 function NewMenu({ suite, user, tier, onPick }: { suite: SuiteId; user: UserContext; tier: LicenseTier; onPick: (kind: NewKind) => void }) {
   const { open, setOpen, ref } = useDropdown();
   const current = SUITES.find((s) => s.id === suite)!.name as 'Nexus' | 'RetailPower' | 'Symphony';
-  const allowed = NEW_ITEMS.filter((i) => (!i.platformAdminOnly || user.isPlatformAdmin) && (!i.adminOnly || user.role === 'admin' || user.isPlatformAdmin) && (canEditFinancePlans(user) || (i.kind !== 'financial_plan' && i.kind !== 'price_list' && i.kind !== 'product')));
+  const allowed = NEW_ITEMS.filter((i) => (!i.module || moduleOn(i.module)) && (!i.platformAdminOnly || user.isPlatformAdmin) && (!i.adminOnly || user.role === 'admin' || user.isPlatformAdmin) && (canEditFinancePlans(user) || (i.kind !== 'financial_plan' && i.kind !== 'price_list' && i.kind !== 'product')));
   const docs = current === 'RetailPower' ? [] : allowed.filter((i) => i.group === 'Document');
   const items = allowed.filter((i) => i.group === current || i.also?.includes(current));
   const heading = current === 'Symphony' && tier === 'vanguard' ? tr("Vanguard") : current;

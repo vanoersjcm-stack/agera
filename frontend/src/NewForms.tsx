@@ -10,7 +10,7 @@ import { canAddCategory, COMPANY_SIZES, ENTITY_CATEGORY, isClientCategory, ORGAN
 import { NewExceptionForm } from './symphony/Workflow';
 import { NewAuditRoundForm, NewCampaignRoundForm, NewFieldOrderForm, NewPlanogramForm, NewProductForm } from './retailpower/Field';
 import { type FormEvent, useEffect, useState } from 'react';
-import { api, type Agreement, type BillableSources, type CompanySize, type GenerateInvoiceInput, type CreatedApiKey, type EntityCategory, type OrganizationType, type Product, type Store, type VisitModel, type WorkOrder } from './api';
+import { api, type Agreement, type BillableSources, type CompanySize, type GenerateInvoiceInput, type CreatedApiKey, type EntityCategory, type OptionalModule, type OrganizationType, type Product, type Store, type VisitModel, type WorkOrder } from './api';
 import { activeClients, chainRelations, partnerRelations, clientName, invalidateDirectory, useClients, useUsers } from './directory';
 import { navigate, suiteBase } from './router';
 import type { NewDefaults, NewKind } from './shell';
@@ -27,6 +27,8 @@ export interface NewItem {
   icon?: DocIconKind;
   platformAdminOnly?: boolean;
   adminOnly?: boolean;
+  /** Hidden when Workspace setup turns this module off. */
+  module?: OptionalModule;
 }
 
 export const NEW_ITEMS: NewItem[] = live(() => ([
@@ -51,7 +53,7 @@ export const NEW_ITEMS: NewItem[] = live(() => ([
   { kind: 'audit_round', label: tr("Audit round"), group: 'RetailPower' },
   { kind: 'campaign_round', label: tr("Campaign round"), group: 'RetailPower', adminOnly: true },
   { kind: 'product', label: tr("Product"), group: 'RetailPower' },
-  { kind: 'planogram', label: tr("Planogram"), group: 'RetailPower' },
+  { kind: 'planogram', label: tr("Planogram"), group: 'RetailPower', module: 'planograms' },
   { kind: 'invoice', label: tr("Invoice"), group: 'Symphony' },
   { kind: 'automation', label: tr("Automation"), group: 'Symphony' },
   { kind: 'survey', label: tr("Survey"), group: 'Symphony', also: ['Nexus'] },

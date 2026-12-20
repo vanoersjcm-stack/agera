@@ -5,6 +5,7 @@ import { postcodeStarts } from '../address';
 import { useClients, useUsers, userName } from '../directory';
 import { COMPLIANCE, formatDate, formatDateTime, VISIT_STATUS } from '../labels';
 import { EmptyState, ViewFrame } from '../Layout';
+import { moduleOn } from '../workspace';
 import { money } from '../nexus/Clients';
 import { navigate, type Route, suiteBase, withParams } from '../router';
 import { canEditFinancePlans, hiddenForRole, suiteCrumb } from '../suites';
@@ -198,6 +199,17 @@ export function NewPlanogramForm({ onDone, onCancel }: FormProps) {
 }
 
 export function PlanogramsView() {
+  if (!moduleOn('planograms')) {
+    return (
+      <ViewFrame title={t("Planograms")} crumbs={[SUITE, { label: t("Planograms") }]}>
+        <EmptyState title={t("This module is turned off")}>{t("Turn it on under Symphony › Workspace setup.")}</EmptyState>
+      </ViewFrame>
+    );
+  }
+  return <PlanogramList />;
+}
+
+function PlanogramList() {
   const { openNew } = useShell();
   const list = useLoad(() => api.planograms(), []);
   return (
