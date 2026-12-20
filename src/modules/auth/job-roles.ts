@@ -37,11 +37,11 @@ const AREA: Record<string, Area> = {
   DocumentTemplatesController: 'nexus', RoomTemplateDocumentsController: 'nexus', NexusController: 'nexus', RoomDocumentsController: 'nexus',
   SignaturesController: 'nexus', AgreementsController: 'nexus', SalesRoomsController: 'nexus', FinancialsController: 'nexus',
   OfficeDocumentsController: 'nexus', AnomaliesController: 'nexus',
-  FieldController: 'retailpower', OperationsController: 'retailpower', WorkOrdersController: 'retailpower', VisitsController: 'retailpower',
+  FieldController: 'retailpower', ProductsController: 'retailpower', OperationsController: 'retailpower', WorkOrdersController: 'retailpower', VisitsController: 'retailpower',
   VisitRecordsController: 'retailpower', StoresController: 'retailpower',
 };
-/** Financial plans and price lists: HQ admins change them; account managers only read them (in Nexus and Symphony). */
-const FINANCE_PLANNING = new Set(['FinancialsController', 'PriceListsController']);
+/** Financial plans, price lists and the product catalogue: HQ admins change them; sales roles only read them (in every suite). */
+const FINANCE_PLANNING = new Set(['FinancialsController', 'PriceListsController', 'ProductsController']);
 /** Controllers whose POST endpoints only read (queries, exports). */
 const READ_ONLY_POSTS = new Set(['ReportsController']);
 
@@ -60,6 +60,7 @@ export function mayAccess(role: JobRole, controller: string, write: boolean, coo
       if (['AuditController', 'CreditHoldsController', 'AutomationController', 'RetentionController'].includes(controller)) return false;
       return !write;
     case 'FIELD_REPRESENTATIVE':
+      if (controller === 'ProductsController') return !write;
       return area === 'retailpower' || (controller === 'ClientsController' && !write);
   }
 }

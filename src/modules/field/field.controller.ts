@@ -66,7 +66,8 @@ function orderLines(value: unknown): OrderLineInput[] {
 @ApiBearerAuth(BEARER_AUTH)
 @ApiErrors(401, 403)
 @Controller({ path: 'field', version: '1' })
-export class FieldController {
+/** Product catalogue (Products & Prices): HQ admins change it, everyone else reads it. */
+export class ProductsController {
   constructor(private readonly field: FieldService) {}
 
   @Get('products')
@@ -95,6 +96,15 @@ export class FieldController {
   updateProduct(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @CurrentUser() identity: AuthenticatedUser): Promise<unknown> {
     return this.field.updateProduct(id, productFields(asObject(body), true), identity);
   }
+
+}
+
+@ApiTags('field')
+@ApiBearerAuth(BEARER_AUTH)
+@ApiErrors(401, 403)
+@Controller({ path: 'field', version: '1' })
+export class FieldController {
+  constructor(private readonly field: FieldService) {}
 
   @Get('planograms')
   @ApiOperation({ summary: 'Planograms (with storeId: the active ones that apply to that store)' })

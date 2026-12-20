@@ -7,7 +7,7 @@ import { COMPLIANCE, formatDate, formatDateTime, VISIT_STATUS } from '../labels'
 import { EmptyState, ViewFrame } from '../Layout';
 import { money } from '../nexus/Clients';
 import { navigate, type Route, suiteBase, withParams } from '../router';
-import { canEditFinancePlans, FINANCE_PLAN_ROUTES, hiddenForRole, suiteCrumb } from '../suites';
+import { canEditFinancePlans, hiddenForRole, suiteCrumb } from '../suites';
 import { ListSelect, ProductName, STANDARD_BRANDS, STANDARD_CATEGORIES } from '../ProductInfo';
 import { type NewDefaults, useShell } from '../shell';
 import { userContext } from '../context';
@@ -88,7 +88,7 @@ export function ProductsView({ route }: { route: Route }) {
   const toggle = (p: Product) => void action.run(() => api.updateProduct(p.id, { active: !p.active })).then((r) => r && (notify(r.active ? t("Product reactivated") : t("Product deactivated")), products.reload()));
   const user = userContext();
   const base = suiteBase();
-  const canEdit = !FINANCE_PLAN_ROUTES.some((p) => route.path.startsWith(p)) || canEditFinancePlans(user);
+  const canEdit = canEditFinancePlans(user);
   const showPrices = !hiddenForRole(user, `${base}/price-lists`);
   return (
     <ViewFrame

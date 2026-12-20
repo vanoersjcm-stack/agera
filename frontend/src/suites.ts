@@ -50,7 +50,7 @@ export function canEditFinancePlans(user: UserContext): boolean {
 }
 
 /** Pages where HQ admins may make changes although the suite is otherwise view-only for them. */
-export const FINANCE_PLAN_ROUTES = ['/nexus/financial-plans', '/nexus/price-lists', '/nexus/products'];
+export const FINANCE_PLAN_ROUTES = ['/nexus/financial-plans', '/nexus/price-lists', '/nexus/products', '/symphony/products', '/retailpower/products'];
 
 const MANAGER_HIDDEN = new Set(['/symphony/credit-control', '/symphony/automations', '/symphony/activity', '/symphony/retention']);
 
