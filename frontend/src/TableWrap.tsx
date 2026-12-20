@@ -159,7 +159,7 @@ export function TableWrap({ children, plain }: { children: ReactNode; plain?: bo
     const headers = ths.map((th) => th.textContent?.trim() ?? '');
     const tbody = tableEl.tBodies[0];
     const trs = tbody ? [...tbody.rows] : [];
-    const editable = !!tbody?.querySelector('input, select, textarea');
+    const editable = !!tbody?.querySelector('input:not([data-row-select]), select, textarea');
     const matches = trs.length === ordered.length;
     let changed = false;
     if (matches) {

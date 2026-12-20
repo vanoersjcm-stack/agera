@@ -1118,3 +1118,27 @@ tr.row-error td { background: color-mix(in srgb, var(--danger, #c0392b) 12%, tra
 .inline-other input { flex: 1; }
 .plan-side.both { background: var(--tint-amber, var(--tint-indigo)); color: var(--tone-amber, var(--tone-indigo)); }
 .plan-edit { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; width: 100%; }
+
+/* Merchandising agenda (RetailPower › Field agenda): black-to-grey, apart from the office agenda. */
+.calendar.merch-agenda { background: linear-gradient(180deg, #0b0b0c 0%, #2b2b2f 55%, #4a4a4f 100%); border-color: #2a2a2d; color: #f4f4f5; }
+.merch-agenda .merch-title { padding: 0.6rem 0.75rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; font-size: 0.75rem; color: #e4e4e7; border-bottom: 1px solid rgba(255, 255, 255, 0.12); }
+.merch-agenda .cal-head > div { background: transparent; color: #d4d4d8; }
+.merch-agenda .cal-row { border-bottom-color: rgba(255, 255, 255, 0.12); }
+.merch-agenda .cal-row > div { border-inline-end-color: rgba(255, 255, 255, 0.12); }
+.merch-agenda .cal-rep { color: #fafafa; }
+.merch-agenda .cal-visit { background: rgba(255, 255, 255, 0.08); color: #f4f4f5; border-inline-start: 3px solid #a1a1aa; }
+.merch-agenda .cal-visit.st-completed { background: rgba(16, 185, 129, 0.22); border-inline-start-color: #10b981; }
+.merch-agenda .cal-visit.st-in_progress { background: rgba(59, 130, 246, 0.25); border-inline-start-color: #3b82f6; }
+.merch-agenda .cal-visit.dedicated { border-inline-start-width: 6px; border-inline-start-color: #f4f4f5; font-weight: 600; padding-block: 0.45rem; }
+.merch-agenda .cal-cell.over { background: rgba(239, 68, 68, 0.25); }
+.merch-agenda .cal-warn { color: #fca5a5; }
+.merch-agenda .cal-region { font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.04em; color: #a1a1aa; margin-top: 0.2rem; }
+.merch-agenda .cal-count { font-size: 0.65rem; color: #a1a1aa; }
+.model-badge { display: inline-block; min-width: 1.1rem; text-align: center; font-size: 0.65rem; font-weight: 700; padding: 0 0.3rem; margin-inline-end: 0.3rem; border-radius: 4px; background: #3f3f46; color: #fafafa; }
+.updated-at { font-size: 0.8rem; color: var(--text-3); align-self: center; margin-inline-end: 0.5rem; white-space: nowrap; }
+.drill-path { display: flex; flex-wrap: wrap; gap: 0.25rem; align-items: center; font-size: 0.85rem; margin: 0.25rem 0 0.5rem; }
+.round-list ol { margin: 0.25rem 0 0.5rem; padding-inline-start: 1.25rem; }
+.round-list li { padding: 0.15rem 0; }
+.round-list li.done { color: var(--text-3); text-decoration: line-through; }
+.round-list li.next { font-weight: 600; }
+.inline-fields { display: flex; gap: 0.5rem; align-items: center; }

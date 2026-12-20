@@ -414,7 +414,10 @@ export interface Store {
   clientId: string | null;
   chainId: string | null;
   partnerId: string | null;
+  email: string | null;
+  phone: string | null;
   createdAt: string;
+  updatedAt?: string;
 }
 
 export type VisitStatus = 'PLANNED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
@@ -426,10 +429,22 @@ export interface Visit {
   workOrderId: string | null;
   visitDate: string;
   notes: string | null;
+  /** Model A: stop in a multi-visit round (time window); model B: dedicated visit (1-2 a day). */
+  visitModel: VisitModel;
+  windowStart: string | null;
+  windowEnd: string | null;
+  plannedMinutes: number | null;
   status: VisitStatus;
   createdAt: string;
   updatedAt: string;
 }
+
+export type VisitModel = 'round' | 'dedicated';
+export type SectorPreset = 'retail' | 'b2b' | 'cleaning';
+export type OptionalModule = 'rackjobbing' | 'rma' | 'apparel' | 'fleet';
+export interface WorkspaceSettings { sectorPreset: SectorPreset; disabledModules: OptionalModule[]; billHomeToFirst: boolean; billInterStore: boolean; billLastToHome: boolean; homeLegMinutes: number; paidLunch: boolean; lunchMinutes: number; updatedAt: string | null }
+export interface RoundStop { id: string; storeId: string; storeName: string; city: string | null; region: string | null; visitModel: VisitModel; windowStart: string | null; windowEnd: string | null; plannedMinutes: number | null; visitDate: string; status: VisitStatus; clockedOut: boolean; clockedIn: boolean }
+export interface BillableDay { userId: string; name: string; day: string; stops: number; firstIn: string; lastOut: string; onSiteMinutes: number; interStoreMinutes: number; homeLegMinutes: number; lunchDeductedMinutes: number; billableMinutes: number; pendingShifts: number }
 
 export interface VisitReport {
   id: string;
@@ -895,7 +910,10 @@ export interface ClientRoom {
 
 export type ContractType = 'fixed' | 'flex';
 export type CrewAvailability = 'available' | 'busy' | 'on_leave' | 'inactive';
-export interface CrewMember { id: string; userId: string; name: string; email: string; isActive: boolean; contractType: ContractType; languages: string[]; brandCertifications: string[]; availableDays: number[]; availability: CrewAvailability; homeRegion: string | null; phone: string | null; notes: string | null; openVisits: number; vehicleId: string | null }
+export interface CrewMember { id: string; userId: string; name: string; email: string; isActive: boolean; contractType: ContractType; languages: string[]; brandCertifications: string[]; availableDays: number[]; availability: CrewAvailability; homeRegion: string | null; phone: string | null; notes: string | null; openVisits: number; vehicleId: string | null; firstName: string | null; lastName: string | null; gender: Gender | null; residenceCountry: string | null; residenceRegion: NlRegion | null; drivingLicenceValid: boolean; updatedAt: string }
+export type Gender = 'female' | 'male' | 'other';
+/** Netherlands residence regions: Noord, Oost, Zuid, West, Midden. */
+export type NlRegion = 'N' | 'O' | 'Z' | 'W' | 'M';
 export type ShiftStatus = 'pending' | 'approved' | 'rejected';
 export interface Shift { id: string; userId: string; userName: string; contractType: ContractType | null; storeId: string | null; storeName: string | null; visitId: string | null; clockInAt: string; clockOutAt: string | null; clockInLat: number | null; clockInLng: number | null; geofenceDistanceM: number | null; hours: number | null; validationStatus: ShiftStatus; validatedByName: string | null; validatedAt: string | null; rejectionReason: string | null; notes: string | null }
 export type VehicleSide = 'front' | 'back' | 'left' | 'right';
@@ -1016,6 +1034,10 @@ export const api = {
   updateCrew: (id: string, body: Partial<CrewMember>) => request<{ id: string }>('PATCH', `/v1/operations/crew/${id}`, body),
   shifts: (params: { status?: ShiftStatus; from?: string; to?: string; userId?: string } = {}) => request<Shift[]>('GET', `/v1/operations/shifts${query(params)}`),
   myOpenShift: () => request<Shift | null>('GET', '/v1/operations/shifts/mine/open'),
+  myRound: () => request<RoundStop[]>('GET', '/v1/operations/shifts/mine/round'),
+  billableDays: (from: string, to: string) => request<BillableDay[]>('GET', `/v1/operations/hours/billable${query({ from, to })}`),
+  workspaceSettings: () => request<WorkspaceSettings>('GET', '/v1/operations/settings'),
+  updateWorkspaceSettings: (body: Partial<Omit<WorkspaceSettings, 'updatedAt'>>) => request<WorkspaceSettings>('PATCH', '/v1/operations/settings', body),
   clockIn: (body: { storeId?: string | null; visitId?: string | null; lat?: number; lng?: number; notes?: string | null }) => request<Shift>('POST', '/v1/operations/shifts/clock-in', body),
   clockOut: (body: { lat?: number; lng?: number }) => request<Shift>('POST', '/v1/operations/shifts/clock-out', body),
   recordShift: (body: { userId: string; storeId: string | null; clockInAt: string; clockOutAt: string; notes: string | null }) => request<Shift>('POST', '/v1/operations/shifts', body),
@@ -1076,9 +1098,9 @@ export const api = {
   setUserStatus: (id: string, isActive: boolean) => request<UserAccount>('PATCH', `/users/${id}/status`, { isActive }),
   updateWorkOrder: (id: string, body: { title?: string; description?: string | null; priority?: WorkOrderPriority }) =>
     request<WorkOrder>('PATCH', `/work-orders/${id}`, body),
-  updateStore: (id: string, body: Partial<Pick<Store, 'storeCode' | 'name' | 'street' | 'houseNumber' | 'suiteNumber' | 'city' | 'postalCode' | 'country' | 'region' | 'status' | 'clientId' | 'chainId' | 'partnerId'>>) =>
+  updateStore: (id: string, body: Partial<Pick<Store, 'storeCode' | 'name' | 'street' | 'houseNumber' | 'suiteNumber' | 'city' | 'postalCode' | 'country' | 'region' | 'status' | 'clientId' | 'chainId' | 'partnerId' | 'email' | 'phone'>>) =>
     request<Store>('PATCH', `/stores/${id}`, body),
-  updateVisit: (id: string, body: { visitDate?: string; notes?: string | null; fieldRepId?: string }) =>
+  updateVisit: (id: string, body: { visitDate?: string; notes?: string | null; fieldRepId?: string } & Partial<Pick<Visit, 'visitModel' | 'windowStart' | 'windowEnd' | 'plannedMinutes'>>) =>
     request<Visit>('PATCH', `/visits/${id}`, body),
   updateAgreement: (id: string, body: { title?: string; documentUrl?: string; annualValue?: string; churnRisk?: string; endDate?: string | null }) =>
     request<Agreement>('PATCH', `/v1/agreements/${id}`, body),
@@ -1094,11 +1116,11 @@ export const api = {
     for (let page = 2; items.length < first.total && page <= 100; page++) items.push(...(await request<Page<Store>>('GET', `/stores?limit=100&page=${page}`)).items);
     return { ...first, items };
   },
-  createStore: (body: { storeCode: string; name: string; region?: string } & Partial<Pick<Store, 'street' | 'houseNumber' | 'suiteNumber' | 'city' | 'postalCode' | 'country' | 'clientId' | 'chainId' | 'partnerId'>>) =>
+  createStore: (body: { storeCode: string; name: string; region?: string } & Partial<Pick<Store, 'street' | 'houseNumber' | 'suiteNumber' | 'city' | 'postalCode' | 'country' | 'clientId' | 'chainId' | 'partnerId' | 'email' | 'phone'>>) =>
     request<Store>('POST', '/stores', body),
-  visits: (storeId?: string, clientId?: string, filter: { fieldRepId?: string; from?: string; to?: string } = {}) => request<Page<Visit>>('GET', `/visits${query({ limit: 100, storeId, clientId, ...filter })}`),
+  visits: (storeId?: string, clientId?: string, filter: { fieldRepId?: string; from?: string; to?: string; page?: number } = {}) => request<Page<Visit>>('GET', `/visits${query({ limit: 100, storeId, clientId, ...filter })}`),
   visitSummary: (id: string) => request<VisitSummary>('GET', `/visits/${id}/summary`),
-  createVisit: (body: { storeId: string; visitDate: string; fieldRepId?: string | null; workOrderId?: string | null; notes?: string }) =>
+  createVisit: (body: { storeId: string; visitDate: string; fieldRepId?: string | null; workOrderId?: string | null; notes?: string } & Partial<Pick<Visit, 'visitModel' | 'windowStart' | 'windowEnd' | 'plannedMinutes'>>) =>
     request<Visit>('POST', '/visits', body),
   setVisitStatus: (id: string, status: VisitStatus) => request<Visit>('PATCH', `/visits/${id}/status`, { status }),
   saveVisitReport: (id: string, body: { summary: string; auditData: Record<string, unknown> }) =>

@@ -10,7 +10,7 @@ import { canAddCategory, COMPANY_SIZES, ENTITY_CATEGORY, isClientCategory, ORGAN
 import { NewExceptionForm } from './symphony/Workflow';
 import { NewAuditRoundForm, NewCampaignRoundForm, NewFieldOrderForm, NewPlanogramForm, NewProductForm } from './retailpower/Field';
 import { type FormEvent, useEffect, useState } from 'react';
-import { api, type Agreement, type BillableSources, type CompanySize, type GenerateInvoiceInput, type CreatedApiKey, type EntityCategory, type OrganizationType, type Product, type Store, type WorkOrder } from './api';
+import { api, type Agreement, type BillableSources, type CompanySize, type GenerateInvoiceInput, type CreatedApiKey, type EntityCategory, type OrganizationType, type Product, type Store, type VisitModel, type WorkOrder } from './api';
 import { activeClients, chainRelations, partnerRelations, clientName, invalidateDirectory, useClients, useUsers } from './directory';
 import { navigate, suiteBase } from './router';
 import type { NewDefaults, NewKind } from './shell';
@@ -131,6 +131,10 @@ function StoreVisitForm({ defaults, onDone, onCancel }: FormProps) {
   const [rep, setRep] = useState('');
   const [workOrderId, setWorkOrderId] = useState(defaults.workOrderId ?? '');
   const [notes, setNotes] = useState('');
+  const [model, setModel] = useState<VisitModel>('round');
+  const [windowStart, setWindowStart] = useState('');
+  const [windowEnd, setWindowEnd] = useState('');
+  const [hours, setHours] = useState('6');
   const { busy, error, submit } = useSubmit(onDone);
   useEffect(() => {
     api.stores().then((p) => setStores(p.items), () => undefined);
@@ -146,6 +150,10 @@ function StoreVisitForm({ defaults, onDone, onCancel }: FormProps) {
             fieldRepId: rep || null,
             workOrderId: workOrderId || null,
             notes: notes.trim() || undefined,
+            visitModel: model,
+            windowStart: model === 'round' && windowStart ? windowStart : null,
+            windowEnd: model === 'round' && windowEnd ? windowEnd : null,
+            plannedMinutes: model === 'dedicated' ? Math.round(Number(hours) * 60) : null,
           });
           return { route: `/retailpower/store-visits/${v.id}`, message: 'Store visit planned' };
         })
@@ -162,6 +170,25 @@ function StoreVisitForm({ defaults, onDone, onCancel }: FormProps) {
       <Field label={tr("Date and time")}>
         <input type="datetime-local" required value={date} onChange={(e) => setDate(e.target.value)} />
       </Field>
+      <Field label={tr("Scheduling model")} hint={model === 'round' ? tr("Model A: one of 8–12 stops in a day round. Give a time window instead of a fixed time.") : tr("Model B: a dedicated visit of most of the day, for demo days or long merchandising builds (1–2 a day).")}>
+        <select value={model} onChange={(e) => setModel(e.target.value as VisitModel)}>
+          <option value="round">{tr("Round stop (model A)")}</option>
+          <option value="dedicated">{tr("Dedicated visit (model B)")}</option>
+        </select>
+      </Field>
+      {model === 'round' ? (
+        <Field label={tr("Time window")} hint={tr("Optional: e.g. 09:00–11:00")}>
+          <div className="inline-fields">
+            <input type="time" aria-label={tr("Start")} required={!!windowEnd} value={windowStart} onChange={(e) => setWindowStart(e.target.value)} />
+            –
+            <input type="time" aria-label={tr("End")} required={!!windowStart} min={windowStart || undefined} value={windowEnd} onChange={(e) => setWindowEnd(e.target.value)} />
+          </div>
+        </Field>
+      ) : (
+        <Field label={tr("Planned duration (hours)")}>
+          <input type="number" min={1} max={12} step={0.5} required value={hours} onChange={(e) => setHours(e.target.value)} />
+        </Field>
+      )}
       <Field label={tr("Field representative")}>
         <select value={rep} onChange={(e) => setRep(e.target.value)}>
           <option value="">{tr("Me")}</option>
@@ -188,7 +215,7 @@ function StoreVisitForm({ defaults, onDone, onCancel }: FormProps) {
 }
 
 function StoreForm({ onDone, onCancel }: FormProps) {
-  const [form, setForm] = useState({ storeCode: '', name: '', region: '', clientId: '', chainId: '', partnerId: '' });
+  const [form, setForm] = useState({ storeCode: '', name: '', region: '', email: '', phone: '', clientId: '', chainId: '', partnerId: '' });
   const [addr, setAddr] = useState(addressValue({}, 'Netherlands'));
   const allRelations = useClients();
   const storeClients = activeClients(allRelations);
@@ -203,6 +230,8 @@ function StoreForm({ onDone, onCancel }: FormProps) {
             name: form.name.trim(),
             ...addressBody(addr),
             region: form.region.trim() || undefined,
+            email: form.email.trim() || null,
+            phone: form.phone.trim() || null,
             clientId: form.clientId || null,
             chainId: form.chainId || null,
             partnerId: form.partnerId || null,
@@ -221,6 +250,10 @@ function StoreForm({ onDone, onCancel }: FormProps) {
       <Field label={tr("Region")} hint={tr("Used to select stores for campaign rounds")}>
         <input maxLength={100} value={form.region} onChange={set('region')} placeholder={tr("e.g. Randstad")} />
       </Field>
+      <Field label={tr("Store e-mail")} hint={tr("Used for the pre-filled e-mail to the store")}>
+        <input type="email" maxLength={254} value={form.email} onChange={set('email')} />
+      </Field>
+      <Field label={tr("Phone")}><input maxLength={40} value={form.phone} onChange={set('phone')} /></Field>
       <Field label={tr("Client")} hint={tr("Optional: the brand or client whose products this store carries")}>
         <select value={form.clientId} onChange={set('clientId')}>
           <option value="">{tr("No client")}</option>

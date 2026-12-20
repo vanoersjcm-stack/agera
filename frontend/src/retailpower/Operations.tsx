@@ -3,7 +3,10 @@ import { type FormEvent, useEffect, useMemo, useState } from 'react';
 import {
   api, type ApparelAssignment, type ClaimStatus, type CrewAvailability, type CrewMember, type OpsDashboard, type PoBilling, type PoCategory, type PurchaseOrder, type RackjobCheck, type ReturnChannel,
   type RmaCase, type RmaStatus, type RotationRule, type SwapRatio, type Shift, type StockClaim, type VehicleAllocation, type VehicleSide,
+  type Gender, type NlRegion, type RoundStop, type WorkspaceSettings,
 } from '../api';
+import { canEditFinancePlans } from '../suites';
+import { moduleOn } from '../workspace';
 import { WorkflowStepper } from '../WorkflowStepper';
 import { userContext } from '../context';
 import { formatAmount } from '../format';
@@ -11,7 +14,7 @@ import { useClients, useUsers } from '../directory';
 import { formatDate, formatDateTime } from '../labels';
 import { EmptyState, ViewFrame } from '../Layout';
 import { Drawer, ErrorText, Field, FilterChips, FormActions, includesText, Loading, SearchInput, StatusBadge, Tabs, useAction, useLoad, TableWrap } from '../ui';
-import { numberLocale, t, tf, live } from '../i18n';
+import { LANGUAGES, numberLocale, t, tf, live } from '../i18n';
 
 const SUITE = live(() => ({ label: t("RetailPower"), href: '#/retailpower' }));
 const SIDES: VehicleSide[] = ['front', 'back', 'left', 'right'];
@@ -140,23 +143,42 @@ function tagList(value: string): string[] {
   return [...new Set(value.split(',').map((s) => s.trim()).filter(Boolean))];
 }
 
+const GENDER_LABEL: Record<Gender, string> = live(() => ({ female: t("Female"), male: t("Male"), other: t("Other") }));
+const NL_REGIONS: NlRegion[] = ['N', 'O', 'Z', 'W', 'M'];
+const NL_REGION_LABEL: Record<NlRegion, string> = live(() => ({ N: t("North"), O: t("East"), Z: t("South"), W: t("West"), M: t("Middle") }));
+const languageName = (code: string) => LANGUAGES.find((l) => l.code === code)?.name ?? code;
+const lastNameOf = (c: CrewMember) => c.lastName || c.name.split(' ').slice(-1)[0];
+const firstNameOf = (c: CrewMember) => (c.lastName ? c.firstName ?? '' : c.name.split(' ').slice(0, -1).join(' '));
+
 function CrewForm({ member, onDone, onCancel }: { member: CrewMember | null; onDone: () => void; onCancel: () => void }) {
   const users = useUsers();
   const [userId, setUserId] = useState(member?.userId ?? '');
   const [contractType, setContractType] = useState(member?.contractType ?? 'fixed');
   const [availability, setAvailability] = useState<CrewAvailability>(member?.availability ?? 'available');
-  const [languages, setLanguages] = useState((member?.languages ?? []).join(', '));
+  const original = member?.languages ?? [];
+  const [langs, setLangs] = useState<string[]>([...original, '', '', ''].slice(0, 3));
   const [certs, setCerts] = useState((member?.brandCertifications ?? []).join(', '));
   const [days, setDays] = useState<number[]>(member?.availableDays ?? [1, 2, 3, 4, 5]);
   const [homeRegion, setHomeRegion] = useState(member?.homeRegion ?? '');
   const [phone, setPhone] = useState(member?.phone ?? '');
+  const [gender, setGender] = useState<Gender | ''>(member?.gender ?? '');
+  const [country, setCountry] = useState(member?.residenceCountry ?? 'NL');
+  const [region, setRegion] = useState<NlRegion | ''>(member?.residenceRegion ?? '');
+  const [licence, setLicence] = useState(member?.drivingLicenceValid ?? false);
   const { busy, error, run } = useAction();
+  const inNl = country.trim().toUpperCase() === 'NL';
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    const body = { contractType, availability, languages: tagList(languages), brandCertifications: tagList(certs), availableDays: days, homeRegion: homeRegion || null, phone: phone || null };
-    const ok = await run(() => (member ? api.updateCrew(member.id, body) : api.createCrew({ ...body, userId })));
+    const languages = [...new Set(langs.filter(Boolean))];
+    const body: Partial<CrewMember> = {
+      contractType, availability, brandCertifications: tagList(certs), availableDays: days, homeRegion: homeRegion || null, phone: phone || null,
+      gender: gender || null, residenceCountry: country.trim().toUpperCase() || null, residenceRegion: inNl ? region || null : null, drivingLicenceValid: licence,
+      ...(JSON.stringify(languages) !== JSON.stringify(original) ? { languages } : {}),
+    };
+    const ok = await run(() => (member ? api.updateCrew(member.id, body) : api.createCrew({ ...body, languages, userId })));
     if (ok) onDone();
   };
+  const languageOptions = (current: string) => [...LANGUAGES.map((l) => l.code as string), ...(current && !LANGUAGES.some((l) => l.code === current) ? [current] : [])];
   return (
     <form onSubmit={submit}>
       {!member && (
@@ -167,6 +189,35 @@ function CrewForm({ member, onDone, onCancel }: { member: CrewMember | null; onD
           </select>
         </Field>
       )}
+      <Field label={t("Gender")}>
+        <select value={gender} onChange={(e) => setGender(e.target.value as Gender | '')}>
+          <option value="">—</option>
+          {Object.entries(GENDER_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+        </select>
+      </Field>
+      <Field label={t("Residence country")} hint={t("Two-letter code, e.g. NL")}>
+        <input value={country} maxLength={2} size={4} onChange={(e) => setCountry(e.target.value.toUpperCase())} />
+      </Field>
+      {inNl && (
+        <Field label={t("Residence region (NL)")}>
+          <select value={region} onChange={(e) => setRegion(e.target.value as NlRegion | '')}>
+            <option value="">—</option>
+            {NL_REGIONS.map((r) => <option key={r} value={r}>{r} – {NL_REGION_LABEL[r]}</option>)}
+          </select>
+        </Field>
+      )}
+      <Field label={t("Languages")} hint={t("Up to 3 languages")}>
+        <div className="inline-fields">
+          {langs.map((l, i) => (
+            <select key={i} aria-label={tf("Language {n}", { n: i + 1 })} value={l} onChange={(e) => setLangs(langs.map((x, j) => (j === i ? e.target.value : x)))}>
+              <option value="">—</option>
+              {languageOptions(l).map((code) => <option key={code} value={code}>{languageName(code)}</option>)}
+            </select>
+          ))}
+        </div>
+      </Field>
+      <Field label={t("Brand specs")} hint={t("Comma-separated")}><input value={certs} onChange={(e) => setCerts(e.target.value)} /></Field>
+      <label className="check-row"><input type="checkbox" checked={licence} onChange={(e) => setLicence(e.target.checked)} /> {t("Driving licence is valid")}</label>
       <Field label={t("Contract")}>
         <select value={contractType} onChange={(e) => setContractType(e.target.value as 'fixed' | 'flex')}>
           <option value="fixed">{t("Fixed")}</option><option value="flex">{t("Flex")}</option>
@@ -184,9 +235,7 @@ function CrewForm({ member, onDone, onCancel }: { member: CrewMember | null; onD
           ))}
         </div>
       </Field>
-      <Field label={t("Languages")} hint={t("Comma-separated, e.g. nl, en, ar")}><input value={languages} onChange={(e) => setLanguages(e.target.value)} /></Field>
-      <Field label={t("Brand certifications")} hint={t("Comma-separated")}><input value={certs} onChange={(e) => setCerts(e.target.value)} /></Field>
-      <Field label={t("Home region")}><input value={homeRegion} maxLength={100} onChange={(e) => setHomeRegion(e.target.value)} /></Field>
+      <Field label={t("Work area")} hint={t("Optional: area this person usually works in")}><input value={homeRegion} maxLength={100} onChange={(e) => setHomeRegion(e.target.value)} /></Field>
       <Field label={t("Phone")}><input value={phone} maxLength={40} onChange={(e) => setPhone(e.target.value)} /></Field>
       <ErrorText error={error} />
       <FormActions busy={busy} submitLabel={member ? t("Save") : t("Add to crew")} onCancel={onCancel} />
@@ -196,50 +245,76 @@ function CrewForm({ member, onDone, onCancel }: { member: CrewMember | null; onD
 
 export function CrewView({ initialAvailability }: { initialAvailability?: string | null }) {
   const list = useLoad(() => api.crew());
+  const loadedAt = useMemo(() => new Date().toISOString(), [list.data]);
   const [availability, setAvailability] = useState(initialAvailability || 'all');
-  const [contract, setContract] = useState('all');
   const [language, setLanguage] = useState('');
-  const [cert, setCert] = useState('');
+  const [region, setRegion] = useState('');
+  const [licence, setLicence] = useState('all');
   const [search, setSearch] = useState('');
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [room, setRoom] = useState<CrewMember | null>(null);
   const [editing, setEditing] = useState<CrewMember | 'new' | null>(null);
   const crew = list.data ?? [];
-  const languages = useMemo(() => [...new Set(crew.flatMap((c) => c.languages))].sort(), [crew]);
-  const certs = useMemo(() => [...new Set(crew.flatMap((c) => c.brandCertifications))].sort(), [crew]);
   const shown = crew.filter((c) =>
     (availability === 'all' || c.availability === availability)
-    && (contract === 'all' || c.contractType === contract)
     && (!language || c.languages.includes(language))
-    && (!cert || c.brandCertifications.includes(cert))
-    && includesText([c.name, c.email, c.homeRegion], search));
+    && (!region || c.residenceRegion === region)
+    && (licence === 'all' || (licence === 'valid') === c.drivingLicenceValid)
+    && includesText([c.name, c.email, ...c.brandCertifications], search))
+    .sort((a, b) => lastNameOf(a).localeCompare(lastNameOf(b)) || firstNameOf(a).localeCompare(firstNameOf(b)));
+  const allSelected = shown.length > 0 && shown.every((c) => selected.has(c.id));
+  const select = (ids: string[], on: boolean) => {
+    const next = new Set(selected);
+    for (const id of ids) if (on) next.add(id); else next.delete(id);
+    setSelected(next);
+  };
+  const mailSelected = () => {
+    const emails = crew.filter((c) => selected.has(c.id)).map((c) => c.email);
+    window.location.href = `mailto:?bcc=${emails.join(',')}`;
+  };
   return (
-    <ViewFrame title={t("Crew directory")} subtitle={t("Merchandisers, their contract, languages, brand certifications and availability")} crumbs={[SUITE, { label: t("Crew directory") }]}
-      actions={<button className="primary" onClick={() => setEditing('new')}>{t("+ Add crew member")}</button>}>
+    <ViewFrame title={t("Crew directory")} subtitle={t("Operational dispatch fields: who can go where, speaks which languages and may drive")} crumbs={[SUITE, { label: t("Crew directory") }]}
+      actions={<>
+        <span className="updated-at" title={t("When this list was loaded")}>{tf("Updated {time}", { time: formatDateTime(loadedAt) })}</span>
+        <button className="secondary" onClick={list.reload}>{t("Refresh")}</button>
+        <button className="primary" onClick={() => setEditing('new')}>{t("+ Add crew member")}</button>
+      </>}>
       {!list.data && <Loading error={list.error} />}
       {list.data && (
         <>
           <div className="list-toolbar">
-            <SearchInput value={search} onChange={setSearch} placeholder={t("Search name, e-mail or region")} />
+            <SearchInput value={search} onChange={setSearch} placeholder={t("Search name, e-mail or brand")} />
             <FilterChips value={availability} onChange={setAvailability} chips={[{ value: 'all', label: t("All") }, ...Object.entries(AVAILABILITY_LABEL).map(([value, label]) => ({ value, label }))]} />
-            <FilterChips value={contract} onChange={setContract} chips={[{ value: 'all', label: t("Fixed & flex") }, { value: 'fixed', label: t("Fixed") }, { value: 'flex', label: t("Flex") }]} />
-            <label>{t("Language")} <select value={language} onChange={(e) => setLanguage(e.target.value)}><option value="">{t("Any")}</option>{languages.map((l) => <option key={l}>{l}</option>)}</select></label>
-            <label>{t("Certification")} <select value={cert} onChange={(e) => setCert(e.target.value)}><option value="">{t("Any")}</option>{certs.map((l) => <option key={l}>{l}</option>)}</select></label>
+            <FilterChips value={licence} onChange={setLicence} chips={[{ value: 'all', label: t("Any licence") }, { value: 'valid', label: t("Valid licence") }, { value: 'none', label: t("No valid licence") }]} />
+            <label>{t("Language")} <select value={language} onChange={(e) => setLanguage(e.target.value)}><option value="">{t("Any")}</option>{LANGUAGES.map((l) => <option key={l.code} value={l.code}>{l.name}</option>)}</select></label>
+            <label>{t("Residence region (NL)")} <select value={region} onChange={(e) => setRegion(e.target.value)}><option value="">{t("Any region")}</option>{NL_REGIONS.map((r) => <option key={r} value={r}>{r} – {NL_REGION_LABEL[r]}</option>)}</select></label>
           </div>
+          {selected.size > 0 && (
+            <div className="list-toolbar">
+              <strong>{tf("{n} selected", { n: selected.size })}</strong>
+              <button onClick={mailSelected}>{t("E-mail selected")}</button>
+              <button className="secondary" onClick={() => setSelected(new Set())}>{t("Clear selection")}</button>
+            </div>
+          )}
           {shown.length === 0 ? <EmptyState title={crew.length ? t("No crew members match these filters") : t("No crew members yet")} /> : (
             <TableWrap>
               <table className="grid">
-                <thead><tr><th>{t("Name")}</th><th>{t("Availability")}</th><th>{t("Contract")}</th><th>{t("Working days")}</th><th>{t("Languages")}</th><th>{t("Brand certifications")}</th><th>{t("Region")}</th><th>{t("Open visits")}</th><th>{t("Vehicle")}</th><th /></tr></thead>
+                <thead><tr>
+                  <th><input type="checkbox" data-row-select aria-label={t("Select all")} checked={allSelected} onChange={(e) => select(shown.map((c) => c.id), e.target.checked)} /></th>
+                  <th>{t("Last name")}</th><th>{t("First name")}</th><th>{t("Gender")}</th><th>{t("Residence")}</th><th>{t("Languages")}</th><th>{t("Brand specs")}</th><th>{t("Driving licence")}</th><th>{t("Availability")}</th><th />
+                </tr></thead>
                 <tbody>
                   {shown.map((c) => (
                     <tr key={c.id}>
-                      <td>{c.name}<br /><span className="muted">{c.email}</span></td>
-                      <td><StatusBadge status={c.availability === 'available' ? 'active' : c.availability === 'busy' ? 'needs_follow_up' : 'archived'} label={AVAILABILITY_LABEL[c.availability]} /></td>
-                      <td>{c.contractType === 'fixed' ? t("Fixed") : t("Flex")}</td>
-                      <td>{c.availableDays.map((d) => DAY_LABEL[d - 1]).join(' ')}</td>
-                      <td>{c.languages.join(', ') || '—'}</td>
+                      <td><input type="checkbox" data-row-select aria-label={tf("Select {name}", { name: c.name })} checked={selected.has(c.id)} onChange={(e) => select([c.id], e.target.checked)} /></td>
+                      <td><button className="link-button" title={t("Open Data Room")} onClick={() => setRoom(c)}>{lastNameOf(c)}</button></td>
+                      <td>{firstNameOf(c) || '—'}</td>
+                      <td>{c.gender ? GENDER_LABEL[c.gender] : '—'}</td>
+                      <td>{c.residenceCountry ?? '—'}{c.residenceRegion && <> · <span title={NL_REGION_LABEL[c.residenceRegion]}>{c.residenceRegion}</span></>}</td>
+                      <td>{c.languages.slice(0, 3).map(languageName).join(', ') || '—'}</td>
                       <td>{c.brandCertifications.join(', ') || '—'}</td>
-                      <td>{c.homeRegion ?? '—'}</td>
-                      <td>{c.openVisits}</td>
-                      <td>{c.vehicleId ?? '—'}</td>
+                      <td>{c.drivingLicenceValid ? <StatusBadge status="active" label={t("Valid")} /> : <span className="muted">{t("Not valid / unknown")}</span>}</td>
+                      <td><StatusBadge status={c.availability === 'available' ? 'active' : c.availability === 'busy' ? 'needs_follow_up' : 'archived'} label={AVAILABILITY_LABEL[c.availability]} /></td>
                       <td><button onClick={() => setEditing(c)}>{t("Edit")}</button></td>
                     </tr>
                   ))}
@@ -248,6 +323,11 @@ export function CrewView({ initialAvailability }: { initialAvailability?: string
             </TableWrap>
           )}
         </>
+      )}
+      {room && (
+        <Drawer title={tf("Data Room – {name}", { name: room.name })} onClose={() => setRoom(null)}>
+          <EmptyState title={t("No Data Room yet")}>{t("This crew member has no personal Data Room yet. Personal documents are not stored in Agera.")}</EmptyState>
+        </Drawer>
       )}
       {editing && (
         <Drawer title={editing === 'new' ? t("Add crew member") : t("Edit crew member")} onClose={() => setEditing(null)}>
@@ -267,23 +347,45 @@ function position(): Promise<{ lat: number; lng: number } | undefined> {
   });
 }
 
+const stopTime = (s: RoundStop) => (s.windowStart ? `${s.windowStart}–${s.windowEnd}` : new Date(s.visitDate).toLocaleTimeString(numberLocale(), { hour: '2-digit', minute: '2-digit' }));
+
 function ClockCard({ onChange }: { onChange: () => void }) {
   const open = useLoad(() => api.myOpenShift());
+  const round = useLoad(() => api.myRound());
   const stores = useStores();
   const [storeId, setStoreId] = useState('');
   const { busy, error, run } = useAction();
   const shift = open.data;
+  const stops = round.data ?? [];
+  const next = stops.find((s) => !s.clockedOut);
+  useEffect(() => { if (next && !shift) setStoreId(next.storeId); }, [next?.id, shift?.id]);
   const clockIn = async () => {
     const pos = await position();
-    if (await run(() => api.clockIn({ storeId: storeId || null, ...pos }))) { open.reload(); onChange(); }
+    const visitId = next && next.storeId === storeId ? next.id : null;
+    if (await run(() => api.clockIn({ storeId: storeId || null, visitId, ...pos }))) { open.reload(); round.reload(); onChange(); }
   };
   const clockOut = async () => {
     const pos = await position();
-    if (await run(() => api.clockOut({ ...pos }))) { open.reload(); onChange(); }
+    if (await run(() => api.clockOut({ ...pos }))) { open.reload(); round.reload(); onChange(); }
   };
   return (
     <section className="card-panel">
       <h2>{t("My shift")}</h2>
+      {stops.length > 0 && (
+        <div className="round-list">
+          <h3>{tf("Today's round · {done} of {n} stops done", { done: stops.filter((s) => s.clockedOut).length, n: stops.length })}</h3>
+          <ol>
+            {stops.map((s) => (
+              <li key={s.id} className={s.clockedOut ? 'done' : s.id === next?.id ? 'next' : undefined}>
+                <span className="model-badge">{s.visitModel === 'dedicated' ? 'B' : 'A'}</span>
+                {s.visitModel === 'dedicated' && s.plannedMinutes ? `${t("Dedicated")} ${Math.round(s.plannedMinutes / 6) / 10} h` : stopTime(s)} · {s.storeName}{s.city ? `, ${s.city}` : ''}{s.region ? ` · ${s.region}` : ''}
+                {s.clockedOut ? ` · ${t("done")}` : s.id === next?.id ? ` · ${shift ? t("current stop") : t("next stop")}` : ''}
+              </li>
+            ))}
+          </ol>
+          <p className="muted">{t("After you clock out, the next stop moves up automatically.")}</p>
+        </div>
+      )}
       {open.data === null && !open.error && open.data !== undefined && !shift && (
         <div className="list-toolbar">
           <label>{t("Store")} <select value={storeId} onChange={(e) => setStoreId(e.target.value)}><option value="">{t("No store")}</option>{stores.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
@@ -299,6 +401,49 @@ function ClockCard({ onChange }: { onChange: () => void }) {
       )}
       <p className="muted">{t("Your location is only used to check the distance to the store (geofence).")}</p>
       <ErrorText error={error ?? open.error} />
+    </section>
+  );
+}
+
+const hm = (m: number) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
+
+function ruleText(r: WorkspaceSettings): string {
+  const parts = [t("time on site")];
+  if (r.billInterStore) parts.push(t("travel between stores"));
+  if (r.billHomeToFirst) parts.push(tf("home → first store ({n} min)", { n: r.homeLegMinutes }));
+  if (r.billLastToHome) parts.push(tf("last store → home ({n} min)", { n: r.homeLegMinutes }));
+  const lunch = r.paidLunch ? t("lunch is paid") : tf("unpaid lunch of {n} min deducted on days of 5 hours or more", { n: r.lunchMinutes });
+  return `${t("Billable:")} ${parts.join(' + ')} · ${lunch}.`;
+}
+
+function BillableSection({ from, to }: { from: string; to: string }) {
+  const rule = useLoad(() => api.workspaceSettings());
+  const days = useLoad(() => api.billableDays(new Date(`${from}T00:00`).toISOString(), new Date(`${to}T23:59:59`).toISOString()), [from, to]);
+  return (
+    <section className="card-panel">
+      <h2>{t("Billable time per person per day")}</h2>
+      {rule.data && <p className="muted">{ruleText(rule.data)} {canEditFinancePlans(userContext()) && <a href="#/symphony/workspace">{t("Change the rule")}</a>}</p>}
+      {!days.data && <Loading error={days.error} />}
+      {days.data?.length === 0 && <p className="muted">{t("No closed shifts in this period")}</p>}
+      {days.data && days.data.length > 0 && (
+        <TableWrap>
+          <table className="grid">
+            <thead><tr><th>{t("Person")}</th><th>{t("Day")}</th><th className="num">{t("Stops")}</th><th>{t("First in")}</th><th>{t("Last out")}</th><th className="num">{t("On site")}</th><th className="num">{t("Travel between stores")}</th><th className="num">{t("Home legs")}</th><th className="num">{t("Lunch deducted")}</th><th className="num">{t("Billable")}</th><th className="num">{t("Awaiting sign-off")}</th></tr></thead>
+            <tbody>
+              {days.data.map((d) => (
+                <tr key={`${d.userId}|${d.day}`}>
+                  <td>{d.name}</td><td>{formatDate(d.day)}</td><td className="num">{d.stops}</td>
+                  <td>{new Date(d.firstIn).toLocaleTimeString(numberLocale(), { hour: '2-digit', minute: '2-digit' })}</td>
+                  <td>{new Date(d.lastOut).toLocaleTimeString(numberLocale(), { hour: '2-digit', minute: '2-digit' })}</td>
+                  <td className="num">{hm(d.onSiteMinutes)}</td><td className="num">{hm(d.interStoreMinutes)}</td><td className="num">{hm(d.homeLegMinutes)}</td>
+                  <td className="num">{d.lunchDeductedMinutes ? `−${hm(d.lunchDeductedMinutes)}` : '—'}</td>
+                  <td className="num"><strong>{hm(d.billableMinutes)}</strong></td><td className="num">{d.pendingShifts || '—'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </TableWrap>
+      )}
     </section>
   );
 }
@@ -350,9 +495,10 @@ export function HoursView() {
     }
     if (await run(() => api.validateShift(s.id, decision, reason))) list.reload();
   };
+  const me = useLoad(() => api.me());
   const exportCsv = () => run(() => api.exportHours(new Date(`${from}T00:00`).toISOString(), new Date(`${to}T23:59:59`).toISOString()));
   return (
-    <ViewFrame title={t("Validated hours")} subtitle={t("Shifts are signed off by a coordinator before they go to HR")} crumbs={[SUITE, { label: t("Validated hours") }]}
+    <ViewFrame title={t("Validated hours")} subtitle={t("Shifts are signed off by a coordinator before they go to HR. Nobody can sign off their own hours.")} crumbs={[SUITE, { label: t("Validated hours") }]}
       actions={<button onClick={() => setRecording(true)}>{t("+ Record shift")}</button>}>
       <ClockCard onChange={list.reload} />
       <section className="card-panel">
@@ -363,6 +509,7 @@ export function HoursView() {
           <button disabled={busy} onClick={exportCsv}>{t("Download CSV")}</button>
         </div>
       </section>
+      {isCoordinator() && <BillableSection from={from} to={to} />}
       <div className="list-toolbar">
         <FilterChips value={status} onChange={setStatus} chips={[{ value: 'pending', label: t("Awaiting sign-off") }, { value: 'approved', label: t("Approved") }, { value: 'rejected', label: t("Rejected") }, { value: 'all', label: t("All") }]} />
       </div>
@@ -384,9 +531,11 @@ export function HoursView() {
                   <td>{s.geofenceDistanceM === null ? '—' : <span className={s.geofenceDistanceM > 250 ? 'error' : undefined}>{num(s.geofenceDistanceM / 1000, 2)} km</span>}</td>
                   <td><WorkflowStepper compact current={s.validationStatus === 'approved' ? 'approved' : 'pending'} stopped={s.validationStatus === 'rejected' ? SHIFT_LABEL.rejected : undefined} record={`${s.userName} · ${formatDate(s.clockInAt)}`} link="/retailpower/hours" onChanged={list.reload}
                     steps={[{ key: 'pending', label: t("Hours recorded"), done: { by: s.userName, at: s.clockOutAt } }, { key: 'approved', label: SHIFT_LABEL.approved, owner: t("a coordinator"), nudgeRole: 'HQ_ADMIN', prerequisite: s.clockOutAt ? undefined : t("The person has to clock out first."), done: s.validatedByName ? { by: s.validatedByName, at: s.validatedAt } : undefined }]} />{s.rejectionReason && <><br /><span className="muted">{s.rejectionReason}</span></>}{s.validatedByName && <><br /><span className="muted">{s.validatedByName}</span></>}</td>
-                  <td>{s.validationStatus === 'pending' && s.clockOutAt && (
+                  <td>{s.validationStatus === 'pending' && s.clockOutAt && (s.userId === me.data?.id ? (
+                    <span className="muted" title={t("Segregation of duties: nobody signs off their own hours")}>{t("Own hours: another coordinator signs off")}</span>
+                  ) : (
                     <><button className="primary" disabled={busy} onClick={() => decide(s, 'approved')}>{t("Approve")}</button> <button disabled={busy} onClick={() => decide(s, 'rejected')}>{t("Reject")}</button></>
-                  )}</td>
+                  ))}</td>
                 </tr>
               ))}
             </tbody>
@@ -645,13 +794,18 @@ function ClaimsTab({ storeId }: { storeId: string | null }) {
   );
 }
 
+function ModuleOff() {
+  return <EmptyState title={t("This module is turned off")}>{t("Turn it on under Symphony › Workspace setup.")}</EmptyState>;
+}
+
 export function FleetView() {
-  const [tab, setTab] = useState('fleet');
+  const tabs = [{ id: 'fleet', label: t("Vehicles"), on: moduleOn('fleet') }, { id: 'apparel', label: t("Apparel"), on: moduleOn('apparel') }].filter((x) => x.on);
+  const [tab, setTab] = useState(tabs[0]?.id ?? 'fleet');
   return (
     <ViewFrame title={t("Fleet & apparel")} subtitle={t("Vehicles with a mandatory four-photo pre-trip check, and crew apparel. Merchandise returns are under Rackjobbing & RMA.")} crumbs={[SUITE, { label: t("Fleet & apparel") }]}>
-      <Tabs active={tab} onChange={setTab} tabs={[{ id: 'fleet', label: t("Vehicles") }, { id: 'apparel', label: t("Apparel") }]} />
-      {tab === 'fleet' && <FleetTab />}
-      {tab === 'apparel' && <ApparelTab />}
+      {tabs.length === 0 ? <ModuleOff /> : <Tabs active={tab} onChange={setTab} tabs={tabs} />}
+      {tab === 'fleet' && moduleOn('fleet') && <FleetTab />}
+      {tab === 'apparel' && moduleOn('apparel') && <ApparelTab />}
     </ViewFrame>
   );
 }
@@ -798,13 +952,18 @@ function RackjobTab({ storeId }: { storeId: string | null }) {
 }
 
 export function RackjobbingView({ storeId = null }: { storeId?: string | null }) {
-  const [tab, setTab] = useState('checklists');
+  const tabs = [
+    { id: 'checklists', label: t("Rackjobbing checklists"), on: moduleOn('rackjobbing') },
+    { id: 'rma', label: t("Returns (RMA)"), on: moduleOn('rma') },
+    { id: 'claims', label: t("Stock rotation"), on: moduleOn('rma') },
+  ].filter((x) => x.on);
+  const [tab, setTab] = useState(tabs[0]?.id ?? 'checklists');
   return (
     <ViewFrame title={t("Rackjobbing & RMA")} subtitle={t("Merchandise only: rackjobbing checklists, return cases and stock rotation claims. Vehicle returns are under Fleet & apparel.")} crumbs={[SUITE, { label: t("Rackjobbing & RMA") }]}>
-      <Tabs active={tab} onChange={setTab} tabs={[{ id: 'checklists', label: t("Rackjobbing checklists") }, { id: 'rma', label: t("Returns (RMA)") }, { id: 'claims', label: t("Stock rotation") }]} />
-      {tab === 'checklists' && <RackjobTab storeId={storeId} />}
-      {tab === 'rma' && <RmaTab storeId={storeId} />}
-      {tab === 'claims' && <ClaimsTab storeId={storeId} />}
+      {tabs.length === 0 ? <ModuleOff /> : <Tabs active={tab} onChange={setTab} tabs={tabs} />}
+      {tab === 'checklists' && moduleOn('rackjobbing') && <RackjobTab storeId={storeId} />}
+      {tab === 'rma' && moduleOn('rma') && <RmaTab storeId={storeId} />}
+      {tab === 'claims' && moduleOn('rma') && <ClaimsTab storeId={storeId} />}
     </ViewFrame>
   );
 }

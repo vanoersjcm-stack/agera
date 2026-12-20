@@ -1,15 +1,15 @@
 import { userContext } from '../context';
 import { matchesClient, useClientFilter } from '../clientFilter';
-import { useState } from 'react';
+import { type FormEvent, type MouseEvent, useMemo, useState } from 'react';
 import { api, type Alert, type Store } from '../api';
 import { EditStoreDrawer } from '../EditForms';
 import { type ClientRef, useClients, useUsers, userName } from '../directory';
-import { formatDate, STORE_STATUS, VISIT_STATUS } from '../labels';
+import { formatDate, formatDateTime, STORE_STATUS, VISIT_STATUS } from '../labels';
 import { EmptyState, ViewFrame } from '../Layout';
 import { navigate, type Route, withParams } from '../router';
 import { useShell } from '../shell';
-import { DetailList, FilterChips, includesText, Loading, SearchInput, StatusBadge, useLoad, TableWrap } from '../ui';
-import { t, live } from '../i18n';
+import { DetailList, Drawer, Field, FilterChips, FormActions, includesText, Loading, SearchInput, StatusBadge, useLoad, TableWrap } from '../ui';
+import { t, tf, live } from '../i18n';
 import { addressText, postcodeStarts } from '../address';
 
 const SUITE_CRUMB = live(() => ({ label: t("RetailPower"), href: '#/retailpower' }));
@@ -38,18 +38,27 @@ export function StoresView({ route }: { route: Route }) {
   const items = stores.data?.items ?? [];
   const clientFilter = useClientFilter();
   const clients = useClients();
-  const [partner, chain, pc, city, country] = ['partner', 'chain', 'pc', 'city', 'country'].map((k) => route.params.get(k) ?? '');
+  const [partner, chain, pc, city, country, area] = ['partner', 'chain', 'pc', 'city', 'country', 'area'].map((k) => route.params.get(k) ?? '');
+  const [mailing, setMailing] = useState<Store | null>(null);
+  const loadedAt = useMemo(() => new Date().toISOString(), [stores.data]);
+  const chainName = (s: Store) => (chainOf(s) ? relName(clients, chainOf(s)) : null);
+  const drill = (params: Record<string, string | null>) => (e: MouseEvent) => { e.stopPropagation(); navigate(withParams(route, params)); };
   const setParam = (k: string) => (e: { target: { value: string } }) => navigate(withParams(route, { [k]: e.target.value || null }));
   const filtered = items.filter((x) => matchesClient(clientFilter, x.clientId)).filter(
     (s) =>
       (compliance === 'all' || (compliance === 'not_compliant' && flagged.has(s.id)) || (compliance === 'compliant' && !flagged.has(s.id))
         || (compliance === 'open_issues' && issues.has(s.id)) || (compliance === 'ok' && !issues.has(s.id))) &&
       (!partner || s.partnerId === partner) && (!chain || chainOf(s) === chain) && postcodeStarts(s.postalCode, pc) &&
-      (!city || s.city === city) && (!country || s.country === country) &&
+      (!city || s.city === city) && (!country || s.country === country) && (!area || s.region === area) &&
       includesText([s.name, s.storeCode, s.city, s.address, s.region], q),
-  );
+  ).sort((a, b) => cmp(a.country, b.country) || cmp(chainName(a), chainName(b)) || cmp(a.city, b.city) || cmp(a.postalCode, b.postalCode) || a.name.localeCompare(b.name));
   return (
-    <ViewFrame title={t("Stores")} crumbs={[SUITE_CRUMB, { label: t("Stores") }]} actions={<button className="primary" onClick={() => openNew('store')}>{t("+ New store")}</button>}>
+    <ViewFrame title={t("Stores")} subtitle={t("Sorted by country, chain, city and postal code. Click a country, chain, city or area to drill down.")} crumbs={[SUITE_CRUMB, { label: t("Stores") }]}
+      actions={<>
+        {stores.data && <span className="updated-at" title={t("When this list was loaded")}>{tf("Updated {time}", { time: formatDateTime(loadedAt) })}</span>}
+        <button className="secondary" onClick={stores.reload}>{t("Refresh")}</button>
+        <button className="primary" onClick={() => openNew('store')}>{t("+ New store")}</button>
+      </>}>
       <div className="list-toolbar">
         <FilterChips
           value={compliance}
@@ -70,7 +79,17 @@ export function StoresView({ route }: { route: Route }) {
         <input aria-label={t("Postcode starts with")} placeholder={t("Postcode starts with")} maxLength={10} size={12} value={pc} onChange={setParam('pc')} />
         <select aria-label={t("City")} value={city} onChange={setParam('city')}><option value="">{t("All cities")}</option>{distinctValues(items.map((s) => s.city)).map((c) => <option key={c} value={c}>{c}</option>)}</select>
         <select aria-label={t("Country")} value={country} onChange={setParam('country')}><option value="">{t("All countries")}</option>{distinctValues(items.map((s) => s.country)).map((c) => <option key={c} value={c}>{c}</option>)}</select>
+        <select aria-label={t("Area")} value={area} onChange={setParam('area')}><option value="">{t("All areas")}</option>{distinctValues(items.map((s) => s.region)).map((c) => <option key={c} value={c}>{c}</option>)}</select>
       </div>
+      {(country || chain || city || area) && (
+        <nav className="drill-path" aria-label={t("Filters")}>
+          <button className="link-button" onClick={drill({ country: null, chain: null, city: null, area: null })}>{t("All stores")}</button>
+          {country && <>› <button className="link-button" onClick={drill({ chain: null, city: null, area: null })}>{country}</button></>}
+          {chain && <>› <button className="link-button" onClick={drill({ city: null, area: null })}>{relName(clients, chain)}</button></>}
+          {city && <>› <button className="link-button" onClick={drill({ area: null })}>{city}</button></>}
+          {area && <>› <strong>{area}</strong></>}
+        </nav>
+      )}
       {!stores.data && <Loading error={stores.error} />}
       {stores.data && filtered.length === 0 && (
         <EmptyState title={items.length === 0 ? t("No stores yet") : t("No stores match this filter")} action={items.length > 0 && <button className="secondary" onClick={() => navigate('/retailpower/stores')}>{t("Reset filters")}</button>}>
@@ -81,34 +100,39 @@ export function StoresView({ route }: { route: Route }) {
         <TableWrap><table className="grid clickable">
           <thead>
             <tr>
+              <th>{t("Country")}</th>
+              <th>{t("Chain")}</th>
+              <th>{t("City")}</th>
+              <th>{t("Postal code")}</th>
               <th>{t("Store")}</th>
               <th>{t("Code")}</th>
-              <th>{t("Postal code")}</th>
-              <th>{t("City")}</th>
-              <th>{t("Chain")}</th>
+              <th>{t("Area")}</th>
               <th>{t("Partner")}</th>
-              <th>{t("Region")}</th>
               <th>{t("Compliance")}</th>
               <th>{t("Open issues")}</th>
+              <th>{t("E-mail")}</th>
             </tr>
           </thead>
           <tbody>
             {filtered.map((s) => (
               <tr key={s.id} onClick={() => navigate(`/retailpower/stores/${s.id}`)}>
+                <td>{s.country ? <button className="link-button" onClick={drill({ country: s.country })}>{s.country}</button> : '—'}</td>
+                <td>{chainOf(s) ? <button className="link-button" onClick={drill({ chain: chainOf(s) })}>{relName(clients, chainOf(s))}</button> : '—'}</td>
+                <td>{s.city ? <button className="link-button" onClick={drill({ city: s.city })}>{s.city}</button> : '—'}</td>
+                <td>{s.postalCode ?? '—'}</td>
                 <td><a href={`#/retailpower/stores/${s.id}`}>{s.name}</a></td>
                 <td>{s.storeCode}</td>
-                <td>{s.postalCode ?? '—'}</td>
-                <td>{s.city ?? '—'}</td>
-                <td>{relName(clients, chainOf(s))}</td>
+                <td>{s.region ? <button className="link-button" onClick={drill({ area: s.region })}>{s.region}</button> : '—'}</td>
                 <td>{s.partnerId ? <span className="badge">{relName(clients, s.partnerId)}</span> : '—'}</td>
-                <td>{s.region ?? '—'}</td>
                 <td>{flagged.has(s.id) ? <StatusBadge status="not_compliant" label={t("Not compliant")} /> : <span className="muted">{t("Compliant")}</span>}</td>
                 <td>{issues.get(s.id) ? <a href={`#/symphony/alerts?type=store_compliance&q=${encodeURIComponent(s.name)}`} onClick={(e) => e.stopPropagation()}>{issues.get(s.id)}</a> : <span className="muted">0</span>}</td>
+                <td><button className="secondary" onClick={(e) => { e.stopPropagation(); setMailing(s); }}>{t("E-mail")}</button></td>
               </tr>
             ))}
           </tbody>
         </table></TableWrap>
       )}
+      {mailing && <StoreMailDrawer store={mailing} clients={clients} onClose={() => setMailing(null)} />}
     </ViewFrame>
   );
 }
@@ -116,9 +140,61 @@ export function StoresView({ route }: { route: Route }) {
 /** The chain (retailer) of a store, independent of its client; empty until a chain is set. */
 const chainOf = (s: Store) => s.chainId;
 const relName = (clients: ClientRef[], id: string | null) => (id ? clients.find((c) => c.clientId === id)?.name ?? '—' : '—');
+const cmp = (x: string | null, y: string | null) => (x ?? '\uffff').localeCompare(y ?? '\uffff');
 const distinctValues = (xs: (string | null)[]) => [...new Set(xs.filter((x): x is string => !!x))].sort((a, b) => a.localeCompare(b));
 const relOptions = (clients: ClientRef[], ids: (string | null)[]) =>
   distinctValues(ids).map((id) => ({ id, name: relName(clients, id) })).sort((a, b) => a.name.localeCompare(b.name)).map((r) => <option key={r.id} value={r.id}>{r.name}</option>);
+
+type MailTemplate = 'visit' | 'collection' | 'free';
+
+/** Subject and text of an e-mail to a store, pre-filled with the store and its relations. */
+function storeMail(kind: MailTemplate, s: Store, clients: ClientRef[]): { subject: string; body: string } {
+  const facts = [
+    `${t("Store")}: ${s.name} (${s.storeCode})`,
+    `${t("Address")}: ${addressText(s)}`,
+    s.chainId ? `${t("Chain")}: ${relName(clients, s.chainId)}` : null,
+    s.clientId ? `${t("Client")}: ${relName(clients, s.clientId)}` : null,
+    s.partnerId ? `${t("Partner")}: ${relName(clients, s.partnerId)}` : null,
+  ].filter(Boolean).join('\n');
+  if (kind === 'free') return { subject: s.name, body: `\n\n${facts}` };
+  const [subject, text] = kind === 'visit'
+    ? [tf("Planned visit to {store}", { store: s.name }), t("Our merchandiser will visit your store soon. Please let us know if a specific day or time doesn't suit you.")]
+    : [tf("Collection of returns at {store}", { store: s.name }), t("We would like to collect returned goods at your store. Please confirm when the goods are ready for collection.")];
+  return { subject, body: `${t("Dear store manager,")}\n\n${text}\n\n${facts}\n\n${t("Kind regards,")}` };
+}
+
+export function StoreMailDrawer({ store, clients, onClose }: { store: Store; clients: ClientRef[]; onClose: () => void }) {
+  const first = storeMail('visit', store, clients);
+  const [kind, setKind] = useState<MailTemplate>('visit');
+  const [to, setTo] = useState(store.email ?? '');
+  const [subject, setSubject] = useState(first.subject);
+  const [body, setBody] = useState(first.body);
+  const pick = (k: MailTemplate) => { const m = storeMail(k, store, clients); setKind(k); setSubject(m.subject); setBody(m.body); };
+  const send = (e: FormEvent) => {
+    e.preventDefault();
+    window.location.href = `mailto:${to.trim()}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+    onClose();
+  };
+  return (
+    <Drawer title={tf("E-mail {store}", { store: store.name })} onClose={onClose}>
+      <form onSubmit={send}>
+        <Field label={t("Template")}>
+          <select value={kind} onChange={(e) => pick(e.target.value as MailTemplate)}>
+            <option value="visit">{t("Visit announcement")}</option>
+            <option value="collection">{t("Collection of returns")}</option>
+            <option value="free">{t("Free text")}</option>
+          </select>
+        </Field>
+        <Field label={t("To")} hint={store.email ? undefined : t("This store has no e-mail address yet; add it under Edit store.")}>
+          <input type="email" value={to} onChange={(e) => setTo(e.target.value)} />
+        </Field>
+        <Field label={t("Subject")}><input required value={subject} onChange={(e) => setSubject(e.target.value)} /></Field>
+        <Field label={t("Message")}><textarea rows={12} value={body} onChange={(e) => setBody(e.target.value)} /></Field>
+        <FormActions busy={false} submitLabel={t("Open in e-mail program")} onCancel={onClose} />
+      </form>
+    </Drawer>
+  );
+}
 
 /** RetailPower › Client › Partner › Chain › Store; empty levels are left out and a chain equal to the client is shown once.
  *  The store crumb switches between the stores of the same client and chain. */
@@ -143,6 +219,7 @@ function storeCrumbs(store: Store, all: Store[], clients: ClientRef[]) {
 export function StoreDossier({ id }: { id: string }) {
   const { openNew, notify } = useShell();
   const [editing, setEditing] = useState(false);
+  const [mailing, setMailing] = useState(false);
   const users = useUsers();
   const stores = useLoad(() => api.stores(), [id]);
   const visits = useLoad(() => api.visits(id), [id]);
@@ -170,6 +247,7 @@ export function StoreDossier({ id }: { id: string }) {
       actions={
         <>
           <button className="secondary" onClick={() => setEditing(true)}>{t("Edit")}</button>
+          <button className="secondary" onClick={() => setMailing(true)}>{t("E-mail")}</button>
           {store.status === 'active' && <button className="primary" onClick={() => openNew('store_visit', { storeId: id })}>{t("+ Plan store visit")}</button>}
         </>
       }
@@ -184,6 +262,8 @@ export function StoreDossier({ id }: { id: string }) {
           ['Chain', relName(clients, chainOf(store))],
           ['Address', addressText(store)],
           ['Region', store.region ?? '—'],
+          ['E-mail', store.email ?? '—'],
+          ['Phone', store.phone ?? '—'],
           ['Added', formatDate(store.createdAt)],
         ]}
       />
@@ -210,6 +290,7 @@ export function StoreDossier({ id }: { id: string }) {
           </tbody>
         </table></TableWrap>
       )}
+      {mailing && <StoreMailDrawer store={store} clients={clients} onClose={() => setMailing(false)} />}
       {editing && (
         <EditStoreDrawer
           record={store}

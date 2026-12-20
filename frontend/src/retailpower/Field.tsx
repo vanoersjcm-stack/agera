@@ -1,6 +1,6 @@
 import { matchesClient, useClientFilter } from '../clientFilter';
-import { type FormEvent, useMemo, useState } from 'react';
-import { api, type AuditRound, type FieldOrder, type FieldOrderStatus, type Planogram, type Product, type Store } from '../api';
+import { type FormEvent, Fragment, useMemo, useState } from 'react';
+import { api, type AuditRound, type Visit, type FieldOrder, type FieldOrderStatus, type Planogram, type Product, type Store } from '../api';
 import { postcodeStarts } from '../address';
 import { useClients, useUsers, userName } from '../directory';
 import { COMPLIANCE, formatDate, formatDateTime, VISIT_STATUS } from '../labels';
@@ -691,9 +691,11 @@ export function AuditRoundDossier({ id }: { id: string }) {
   );
 }
 
-/* ---------- Field calendar ---------- */
+/* ---------- Field calendar (merchandising agenda) ---------- */
 
-const MAX_VISITS_PER_DAY = 6;
+/** Model A: a day round of 8–12 stops; model B: 1–2 dedicated visits a day. */
+const ROUND_CAPACITY = 12;
+const DEDICATED_CAPACITY = 2;
 
 function startOfWeek(d: Date): Date {
   const x = new Date(d);
@@ -702,23 +704,41 @@ function startOfWeek(d: Date): Date {
   return x;
 }
 
+async function visitsBetween(from: Date, to: Date): Promise<Visit[]> {
+  const out: Visit[] = [];
+  for (let page = 1; page <= 30; page++) {
+    const p = await api.visits(undefined, undefined, { from: from.toISOString(), to: to.toISOString(), page });
+    out.push(...p.items);
+    if (p.items.length === 0 || out.length >= p.total) break;
+  }
+  return out;
+}
+
+const clock = (v: Visit) => new Date(v.visitDate).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
+const slot = (v: Visit) => (v.windowStart ? `${v.windowStart}–${v.windowEnd}` : clock(v));
+
 export function FieldCalendarView({ route }: { route: Route }) {
   const users = useUsers();
-  const visits = useLoad(() => api.visits(), []);
   const stores = useLoad(() => api.stores(), []);
   const offset = Number(route.params.get('week') ?? 0) || 0;
+  const model = route.params.get('model') ?? 'all';
   const monday = useMemo(() => {
     const m = startOfWeek(new Date());
     m.setDate(m.getDate() + offset * 7);
     return m;
   }, [offset]);
+  const visits = useLoad(() => visitsBetween(monday, new Date(monday.getTime() + 7 * 86400000)), [monday.getTime()]);
   const days = Array.from({ length: 7 }, (_, i) => new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i));
   const key = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
-  const week = (visits.data?.items ?? []).filter((v) => v.status !== 'CANCELLED' && new Date(v.visitDate) >= monday && new Date(v.visitDate) < new Date(monday.getTime() + 7 * 86400000));
-  const reps = [...new Set(week.map((v) => v.fieldRepId))];
-  const storeName = (id: string) => stores.data?.items.find((s) => s.id === id)?.name ?? '…';
+  const active = (visits.data ?? []).filter((v) => v.status !== 'CANCELLED');
+  const week = active.filter((v) => model === 'all' || v.visitModel === model);
+  const reps = [...new Set(week.map((v) => v.fieldRepId))].sort((a, b) => userName(users, a).localeCompare(userName(users, b)));
+  const storeOf = (id: string) => stores.data?.items.find((s) => s.id === id);
+  const regionOf = (v: Visit) => storeOf(v.storeId)?.region ?? null;
+  const startOf = (v: Visit) => v.windowStart ?? clock(v);
+  const routeOrder = (a: Visit, b: Visit) => (regionOf(a) ?? '\uffff').localeCompare(regionOf(b) ?? '\uffff') || startOf(a).localeCompare(startOf(b));
   return (
-    <ViewFrame title={t("Field agenda")} subtitle={tf("Week of {date} · capacity {n} visits per rep per day", { date: formatDate(monday.toISOString()), n: MAX_VISITS_PER_DAY })} crumbs={[SUITE, { label: t("Field agenda") }]}
+    <ViewFrame title={t("Field agenda")} subtitle={tf("Week of {date} · rounds up to {a} stops, dedicated visits up to {b} per rep per day", { date: formatDate(monday.toISOString()), a: ROUND_CAPACITY, b: DEDICATED_CAPACITY })} crumbs={[SUITE, { label: t("Field agenda") }]}
       actions={
         <>
           <button className="secondary" onClick={() => navigate(withParams(route, { week: String(offset - 1) }))}>{t("‹ Previous week")}</button>
@@ -727,10 +747,19 @@ export function FieldCalendarView({ route }: { route: Route }) {
         </>
       }
     >
+      <div className="list-toolbar">
+        <FilterChips value={model} onChange={(v) => navigate(withParams(route, { model: v === 'all' ? null : v }))} chips={[
+          { value: 'all', label: t("All"), count: active.length },
+          { value: 'round', label: t("Round stops (A)"), count: active.filter((v) => v.visitModel !== 'dedicated').length },
+          { value: 'dedicated', label: t("Dedicated visits (B)"), count: active.filter((v) => v.visitModel === 'dedicated').length },
+        ]} />
+      </div>
+      <p className="muted">{t("A = round stop: 8–12 a day, a time window instead of a fixed time, grouped by region. B = dedicated visit: 1–2 a day, for demo days or long merchandising builds.")}</p>
       {!visits.data && <Loading error={visits.error} />}
       {visits.data && reps.length === 0 && <EmptyState title={t("No visits planned this week")}>{t("Plan visits with “+ New → Store visit” or an audit round.")}</EmptyState>}
       {reps.length > 0 && (
-        <div className="calendar">
+        <div className="calendar merch-agenda">
+          <div className="merch-title">{t("Merchandising agenda")}</div>
           <div className="cal-row cal-head">
             <div>{t("Field rep")}</div>
             {days.map((d) => <div key={key(d)}>{d.toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' })}</div>)}
@@ -739,15 +768,28 @@ export function FieldCalendarView({ route }: { route: Route }) {
             <div key={rep} className="cal-row">
               <div className="cal-rep">{userName(users, rep)}</div>
               {days.map((d) => {
-                const cell = week.filter((v) => v.fieldRepId === rep && key(new Date(v.visitDate)) === key(d)).sort((a, b) => a.visitDate.localeCompare(b.visitDate));
+                const cell = week.filter((v) => v.fieldRepId === rep && key(new Date(v.visitDate)) === key(d)).sort(routeOrder);
+                const rounds = cell.filter((v) => v.visitModel !== 'dedicated').length;
+                const over = rounds > ROUND_CAPACITY || cell.length - rounds > DEDICATED_CAPACITY;
                 return (
-                  <div key={key(d)} className={`cal-cell${cell.length > MAX_VISITS_PER_DAY ? ' over' : ''}`}>
-                    {cell.length > MAX_VISITS_PER_DAY && <span className="cal-warn">{t("Over capacity (")}{cell.length})</span>}
-                    {cell.map((v) => (
-                      <a key={v.id} href={`#/retailpower/store-visits/${v.id}`} className={`cal-visit st-${v.status.toLowerCase()}`}>
-                        {new Date(v.visitDate).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })} {storeName(v.storeId)}
-                      </a>
-                    ))}
+                  <div key={key(d)} className={`cal-cell${over ? ' over' : ''}`}>
+                    {over && <span className="cal-warn">{tf("Over capacity ({n})", { n: cell.length })}</span>}
+                    {cell.map((v, i) => {
+                      const region = regionOf(v);
+                      const showRegion = rounds > 1 && region && (i === 0 || regionOf(cell[i - 1]) !== region);
+                      const dedicated = v.visitModel === 'dedicated';
+                      return (
+                        <Fragment key={v.id}>
+                          {showRegion && <span className="cal-region">{region}</span>}
+                          <a href={`#/retailpower/store-visits/${v.id}`} className={`cal-visit st-${v.status.toLowerCase()}${dedicated ? ' dedicated' : ''}`}
+                            title={`${dedicated ? t("Dedicated visit (model B)") : t("Round stop (model A)")} · ${VISIT_STATUS[v.status]}`}>
+                            <span className="model-badge">{dedicated ? 'B' : 'A'}</span>
+                            {dedicated && v.plannedMinutes ? `${clock(v)} · ${Math.round(v.plannedMinutes / 6) / 10} h` : slot(v)} {storeOf(v.storeId)?.name ?? '…'}
+                          </a>
+                        </Fragment>
+                      );
+                    })}
+                    {rounds > 1 && <span className="cal-count">{tf("{n} stops", { n: rounds })}</span>}
                   </div>
                 );
               })}

@@ -35,6 +35,8 @@ import { InvoicesView } from './symphony/Invoices';
 import { PurchaseInvoicesView } from './symphony/PurchaseInvoices';
 import { RetentionView } from './Idms';
 import { PeopleView } from './symphony/People';
+import { WorkspaceSetupView } from './symphony/WorkspaceSetup';
+import { applyWorkspace } from './workspace';
 import { PrognosisView } from './symphony/Prognosis';
 import { setClientFilter, useClientFilter } from './clientFilter';
 import { MailMergeView } from './nexus/MailMerge';
@@ -121,6 +123,8 @@ function InternalView({ route, user }: { route: Route; user: UserContext }) {
       return <ActivityLogView route={route} />;
     case 'symphony/people':
       return user.role === 'admin' || user.isPlatformAdmin ? <PeopleView route={route} user={user} /> : <NotAvailable path={route.path} />;
+    case 'symphony/workspace':
+      return canEditFinancePlans(user) ? <WorkspaceSetupView /> : <NotAvailable path={route.path} />;
     case 'symphony/organisations':
       return user.isPlatformAdmin ? <OrganisationsView route={route} /> : <NotAvailable path={route.path} />;
     case 'symphony/integrations':
@@ -638,12 +642,14 @@ export function App() {
   const [tenant, setTenant] = useState<Tenant | null>(null);
   const [creating, setCreating] = useState<{ kind: NewKind; defaults: NewDefaults } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [, setWorkspaceRev] = useState(0);
   useEffect(() => startOfflineSync((n) => setToast(`${n} ${tr("queued visit items synced")}`)), []);
 
   useEffect(() => {
     api.tenant().then((t) => {
       if (!t.readOnly && viewingOrganisation()) sessionStorage.removeItem('agera.viewOrganisation');
       setTenant(t);
+      if (!external && !t.readOnly) void api.workspaceSettings().then((w) => applyWorkspace(w) && setWorkspaceRev((n) => n + 1), () => undefined);
       // Records who works on this device, so queued visit items are only ever sent as this user and organisation.
       if (!external && !t.readOnly && keycloak.tokenParsed?.sub) {
         setOwner({ userId: keycloak.tokenParsed.sub, tenantId: t.id, name: displayName(), tenantName: t.name, savedAt: Date.now() });

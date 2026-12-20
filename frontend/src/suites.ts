@@ -1,3 +1,4 @@
+import { pageOff } from './workspace';
 import type { LicenseTier } from './api';
 import type { UserContext } from './context';
 import { t, live } from './i18n';
@@ -67,7 +68,7 @@ export function hiddenForRole(user: UserContext, path: string): boolean {
 }
 
 export function navFor(suite: SuiteId, user: UserContext): NavItem[] {
-  const items = navItems(suite, user);
+  const items = navItems(suite, user).filter((i) => !pageOff(i.path));
   return user.jobRole === 'ACCOUNT_MANAGER' ? items.filter((i) => !MANAGER_HIDDEN.has(i.path)) : items;
 }
 
@@ -98,6 +99,7 @@ function navItems(suite: SuiteId, user: UserContext): NavItem[] {
         { path: '/symphony/clients', label: t("Client dossiers"), description: t("Open360: master data, contacts, contracts and stores per client") },
         { path: '/symphony/third-parties', label: t("Third parties"), description: t("Vendors, advisers, banks, landlords and other relations, with A–Z filter") },
         { path: '/symphony/activity', label: t("Activity log"), description: t("Who did what, and when") },
+        ...(canEditFinancePlans(user) ? [{ path: '/symphony/workspace', label: t("Workspace setup"), description: t("Sector preset, modules and the billable hours & travel rule") }] : []),
         { path: '/symphony/retention', label: t("Retention & erasure"), description: t("Document lifecycle, retention periods and GDPR erasure") },
         ...(user.role === 'admin' || user.isPlatformAdmin
           ? [{ path: '/symphony/people', label: t("People & access"), description: t("Invite colleagues and clients, roles, deactivate accounts") }]
@@ -249,7 +251,7 @@ const TOPICS: Record<SuiteId, [TopicId, string, string[]][]> = {
     ['products', 'Products & Prices', ['/symphony/products', '/symphony/price-lists']],
     ['clients', 'Clients', ['/symphony/clients', '/symphony/health', '/symphony/feedback']],
     ['workflow', 'Workflow', ['/symphony/approvals', '/symphony/automations', '/symphony/agenda']],
-    ['governance', 'Governance & admin', ['/symphony/activity', '/symphony/retention', '/symphony/people', '/symphony/organisations', '/symphony/integrations', '/symphony/connections']],
+    ['governance', 'Governance & admin', ['/symphony/activity', '/symphony/retention', '/symphony/people', '/symphony/workspace', '/symphony/organisations', '/symphony/integrations', '/symphony/connections']],
   ],
   nexus: [
     ['overview', 'Overview', ['/nexus']],

@@ -27,6 +27,8 @@ export function EditStoreDrawer({ record, onClose, onSaved }: EditProps<Store>) 
     storeCode: record.storeCode,
     name: record.name,
     region: record.region ?? '',
+    email: record.email ?? '',
+    phone: record.phone ?? '',
     status: record.status,
     clientId: record.clientId ?? '',
     chainId: record.chainId ?? '',
@@ -44,6 +46,8 @@ export function EditStoreDrawer({ record, onClose, onSaved }: EditProps<Store>) 
         name: form.name.trim(),
         ...addressBody(addr),
         region: opt(form.region),
+        email: opt(form.email),
+        phone: opt(form.phone),
         status: form.status,
         clientId: form.clientId || null,
         chainId: form.chainId || null,
@@ -58,6 +62,8 @@ export function EditStoreDrawer({ record, onClose, onSaved }: EditProps<Store>) 
         <Field label={t("Store code")} hint={t("Must be unique")}><input required maxLength={50} value={form.storeCode} onChange={set('storeCode')} /></Field>
         <AddressFields value={addr} onChange={setAddr} />
         <Field label={t("Region")} hint={t("Used to select stores for campaign rounds")}><input maxLength={100} value={form.region} onChange={set('region')} /></Field>
+        <Field label={t("Store e-mail")} hint={t("Used for the pre-filled e-mail to the store")}><input type="email" maxLength={254} value={form.email} onChange={set('email')} /></Field>
+        <Field label={t("Phone")}><input maxLength={40} value={form.phone} onChange={set('phone')} /></Field>
         <Field label={t("Client")} hint={t("The brand or client whose products this store carries")}>
           <select value={form.clientId} onChange={set('clientId')}>
             <option value="">{t("No client")}</option>
