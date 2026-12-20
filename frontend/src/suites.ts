@@ -113,7 +113,7 @@ function navItems(suite: SuiteId, user: UserContext): NavItem[] {
         { path: '/nexus/templates', label: t("Document templates"), description: t("Proposals and letters filled with client data") },
         { path: '/nexus/exceptions', label: t("Issues"), description: t("Issues with an owner, severity and resolution") },
         { path: '/nexus/alerts', label: t("Alerts"), description: t("Plan deviations, inactive rooms, non-compliant stores") },
-        { path: '/nexus/mail-merge', label: t("ManyMail"), description: t("Personalised e-mail to a group of clients from a template") },
+        { path: '/nexus/mail-merge', label: t("Mail merge"), description: t("Personalised e-mail to a group of clients from a template") },
         { path: '/nexus/print', label: t("Print & Scan"), description: t("Pull printing with a release code, and scans into the client's document vault") },
         { path: '/nexus/surveys', label: t("Surveys & feedback"), description: t("Design surveys, send them to clients and see the answers") },
       ];
@@ -127,7 +127,7 @@ function navItems(suite: SuiteId, user: UserContext): NavItem[] {
         ...(user.jobRole === null || ['PLATFORM_ADMIN', 'HQ_ADMIN', 'ACCOUNT_MANAGER'].includes(user.jobRole)
           ? [{ path: '/retailpower/procurement', label: t("Procurement & POs"), description: t("Purchase orders for car rental, apparel and POS material, matched to supplier invoices") }]
           : []),
-        { path: '/retailpower/rackjobbing', label: t("Rackjobbing & RMA"), description: t("Rackjobbing checklists, merchandise returns (RMA) and stock-protection claims") },
+        { path: '/retailpower/rackjobbing', label: t("Rackjobbing & RMA"), description: t("Rackjobbing checklists, merchandise returns (RMA) and stock rotation claims") },
         { path: '/retailpower/work-orders', label: t("Work orders"), description: t("Client-commissioned execution jobs: assignment and status") },
         { path: '/retailpower/store-visits', label: t("Store visits"), description: t("Plan visits, write reports, add photos") },
         { path: '/retailpower/stores', label: t("Stores"), description: t("Store list and compliance") },
@@ -242,8 +242,8 @@ const TOPICS: Record<SuiteId, [TopicId, string, string[]][]> = {
   ],
   retailpower: [
     ['overview', 'Overview', ['/retailpower', '/retailpower/back-office']],
-    ['field', 'Field work', ['/retailpower/work-orders', '/retailpower/store-visits', '/retailpower/calendar', '/retailpower/agenda', '/retailpower/audit-rounds', '/retailpower/scan']],
-    ['stores', 'Stores & products', ['/retailpower/stores', '/retailpower/products', '/retailpower/planograms', '/retailpower/orders']],
+    ['field', 'Field work', ['/retailpower/work-orders', '/retailpower/store-visits', '/retailpower/calendar', '/retailpower/agenda', '/retailpower/audit-rounds', '/retailpower/orders', '/retailpower/scan']],
+    ['stores', 'Stores & products', ['/retailpower/stores', '/retailpower/products', '/retailpower/planograms']],
     ['people', 'People', ['/retailpower/crew', '/retailpower/hours']],
     ['fleet', 'Fleet & apparel', ['/retailpower/fleet', '/retailpower/procurement']],
     ['rackjobbing', 'Rackjobbing & RMA', ['/retailpower/rackjobbing']],

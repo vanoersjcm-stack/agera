@@ -109,7 +109,7 @@ function LedgerSection({ year, onYear }: { year: number; onYear: (y: number) => 
   return (
     <section className="card-panel">
       <h2>{t("From the books")} <select aria-label={t("Year")} value={year} onChange={(e) => onYear(Number(e.target.value))}>
-        {[0, 1, 2].map((d) => new Date().getFullYear() - d).map((y) => <option key={y} value={y}>{y}</option>)}
+        {(data?.years ?? [year]).map((y) => <option key={y} value={y}>{y}</option>)}
       </select></h2>
       <p className="hint">{t("Every amount is the sum of the documents behind it: click it to see them. Excl. VAT unless stated.")}</p>
       {!data && <Loading error={error} />}

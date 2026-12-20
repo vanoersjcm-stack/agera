@@ -68,7 +68,7 @@ export class WorkOrdersService {
       await logs.save(
         logs.create({ workOrderId: created.id, previousStatus: null, newStatus: 'PENDING', changedByUserId: actor.id }),
       );
-      return created;
+      return (await workOrders.findOneBy({ id: created.id })) ?? created;
     });
 
     this.audit.logAction(this.context.tenantId, actor.id, 'work_order.created', {

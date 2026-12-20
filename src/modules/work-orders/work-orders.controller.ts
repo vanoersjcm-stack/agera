@@ -52,6 +52,7 @@ export function toWorkOrderResponse(workOrder: WorkOrder): WorkOrderDto {
   return {
     id: workOrder.id,
     tenantId: workOrder.tenantId,
+    number: workOrder.number,
     title: workOrder.title,
     description: workOrder.description ?? null,
     status: workOrder.status,

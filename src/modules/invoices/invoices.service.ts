@@ -1,3 +1,4 @@
+import { CLIENT_CATEGORIES } from '../clients/entities/client.entity.js';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { type EntityManager, QueryFailedError, type Repository } from 'typeorm';
@@ -259,7 +260,7 @@ export class InvoicesService {
   private async assertInvoiceable(m: EntityManager, clientId: string, thirdPartyOneOff: boolean): Promise<void> {
     const [row]: { entity_category: string }[] = await m.query('SELECT entity_category FROM clients WHERE tenant_id = $1 AND id = $2', [this.context.tenantId, clientId]);
     if (!row) throw new BadRequestException('clientId must be a client of the active tenant');
-    if (row.entity_category !== 'client' && !thirdPartyOneOff) {
+    if (!(CLIENT_CATEGORIES as readonly string[]).includes(row.entity_category) && !thirdPartyOneOff) {
       throw new BadRequestException('Third parties are not invoiced like clients; create a special one-off invoice for a third party instead');
     }
   }

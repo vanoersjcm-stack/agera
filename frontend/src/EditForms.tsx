@@ -66,7 +66,7 @@ export function EditStoreDrawer({ record, onClose, onSaved }: EditProps<Store>) 
         </Field>
         <Field label={t("Chain")} hint={t("Optional: the retailer this store belongs to; leave empty if it is the client itself")}>
           <select value={form.chainId} onChange={(e) => { const chainId = e.target.value; const def = storeClients.find((c) => c.clientId === chainId)?.defaultPartnerId; setForm({ ...form, chainId, partnerId: form.partnerId || def || '' }); }}>
-            <option value="">{t("No chain (same as client)")}</option>
+            <option value="">{t("No chain")}</option>
             {chainRelations(storeClients).concat(storeClients.filter((c) => c.clientId === record.chainId && c.status !== 'active')).map((c) => <option key={c.clientId} value={c.clientId}>{c.name}</option>)}
           </select>
         </Field>

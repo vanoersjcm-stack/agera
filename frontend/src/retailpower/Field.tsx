@@ -443,7 +443,7 @@ export function NewCampaignRoundForm({ onDone, onCancel }: FormProps) {
   const [checklist, setChecklist] = useState('');
   const { busy, error, run } = useAction();
   const all = (stores.data?.items ?? []).filter((s) => s.status !== 'closed');
-  const chainOf = (s: Store) => s.chainId ?? s.clientId;
+  const chainOf = (s: Store) => s.chainId;
   const shown = all.filter((s) => (!chain || chainOf(s) === chain) && (!partner || s.partnerId === partner) && postcodeStarts(s.postalCode, pc) && (!city || s.city === city) && (!region || s.region === region) && (!country || s.country === country));
   const chains = clients.filter((c) => all.some((s) => chainOf(s) === c.clientId));
   const partners = clients.filter((c) => all.some((s) => s.partnerId === c.clientId));

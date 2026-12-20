@@ -1,3 +1,4 @@
+import { isClientCategory } from './ThirdParties';
 import { type FormEvent, useRef, useState } from 'react';
 import { api, type BillingFrequency, type CommercialModel, type DocumentTemplate, type PriceLineExtra, type PriceList, type PriceListItem, type Product, type TemplateKind } from '../api';
 import { downloadXlsx } from '../xlsx';
@@ -53,7 +54,7 @@ function PriceListEditor({ list, clientId, onDone, onCancel }: { list?: PriceLis
       <Field label={tr("Client")} hint={tr("A client price list replaces catalogue prices on that client's field orders")}>
         <select value={client} onChange={(e) => setClient(e.target.value)}>
           <option value="">{tr("General (no client)")}</option>
-          {clients.data?.filter((c) => c.status === 'active' && c.entityCategory === 'client').map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          {clients.data?.filter((c) => c.status === 'active' && isClientCategory(c.entityCategory)).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
       </Field>
       <div className="form-grid two">
@@ -268,7 +269,7 @@ export function TemplatesView() {
       {data.data?.items.length === 0 && <EmptyState title={tr("No templates")}>{tr("Create one with “+ New template”, then use “Generate from template” in a client room's Documents tab.")}</EmptyState>}
       {data.data && data.data.items.length > 0 && (
         <TableWrap><table className="grid">
-          <thead><tr><th>{tr("Template")}</th><th>{tr("Type")}</th><th>{tr("Updated")}</th><th>{tr("Status")}</th><th /></tr></thead>
+          <thead><tr><th>{tr("Template")}</th><th>{tr("Type")}</th><th>{tr("Updated")}</th><th>{tr("Status")}</th><th className="col-action">{tr("Edit")}</th><th className="col-action">{tr("Active")}</th></tr></thead>
           <tbody>
             {data.data.items.map((t) => (
               <tr key={t.id}>
@@ -276,9 +277,9 @@ export function TemplatesView() {
                 <td>{TEMPLATE_KIND[t.kind]}</td>
                 <td>{formatDate(t.updatedAt)}</td>
                 <td>{t.active ? <StatusBadge status="active" label={tr("Active")} /> : <StatusBadge status="archived" label={tr("Inactive")} />}</td>
-                <td className="row-actions">
-                  <button className="link-button" onClick={() => setEditing(t)}>{tr("Edit")}</button>
-                  <button className="link-button" disabled={action.busy} onClick={() => void action.run(() => api.updateDocumentTemplate(t.id, { active: !t.active })).then((r) => r && (notify(r.active ? tr("Template activated") : tr("Template deactivated")), data.reload()))}>{t.active ? tr("Deactivate") : tr("Activate")}</button>
+                <td className="col-action"><button className="secondary" onClick={() => setEditing(t)}>{tr("Edit")}</button></td>
+                <td className="col-action">
+                  <button className={t.active ? 'secondary danger' : 'primary'} disabled={action.busy} onClick={() => void action.run(() => api.updateDocumentTemplate(t.id, { active: !t.active })).then((r) => r && (notify(r.active ? tr("Template activated") : tr("Template deactivated")), data.reload()))}>{t.active ? tr("Deactivate") : tr("Activate")}</button>
                 </td>
               </tr>
             ))}

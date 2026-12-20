@@ -1012,10 +1012,10 @@ tr.row-error td { background: color-mix(in srgb, var(--danger, #c0392b) 12%, tra
 .phone-copy .icon-button { padding: 0 0.3rem; font-size: 0.85rem; }
 /* Nov 25: pinned day headers in the agenda and the leave grid */
 .agenda-grid { overflow: clip; }
-.agenda-head { position: sticky; top: var(--bars-height, 105px); z-index: 20; background: var(--surface-2, var(--surface)); }
+.agenda-head { position: sticky; top: var(--bars-height, 105px); z-index: 5; background: var(--surface-2, var(--surface)); }
 .leave-grid-wrap { max-height: calc(100vh - 220px); overflow: auto; }
-.leave-grid thead th { position: sticky; top: 0; z-index: 20; background: var(--surface); }
-.leave-grid thead th.leave-name { z-index: 21; }
+.leave-grid thead th { position: sticky; top: 0; z-index: 5; background: var(--surface); }
+.leave-grid thead th.leave-name { z-index: 6; }
 .contact-name { border: 1px solid var(--border); border-radius: 8px; padding: 0.5rem 0.75rem; margin: 0.5rem 0; }
 .contact-name legend { font-size: 0.8rem; color: var(--muted); padding: 0 0.3rem; }
 .workflow-stepper { display: flex; flex-wrap: wrap; align-items: center; gap: 0.2rem; list-style: none; padding: 0; margin: 0.5rem 0; }
@@ -1101,3 +1101,9 @@ tr.row-error td { background: color-mix(in srgb, var(--danger, #c0392b) 12%, tra
 .offline-visits { list-style: none; padding: 0; display: grid; gap: 0.5rem; }
 .offline-visits li { display: flex; align-items: center; gap: 0.5rem; padding: 0.75rem 1rem; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
 .offline-visits button.link { background: none; border: 0; padding: 0; text-align: start; cursor: pointer; color: inherit; font: inherit; flex: 1; }
+
+/* Round 2: sub-menus stand out from the main menu */
+.nav-flyout { border-top: 3px solid var(--accent); background: color-mix(in srgb, var(--accent) 3%, var(--surface)); }
+.nav-flyout-title { color: var(--accent); font-weight: 700; border-bottom: 1px solid var(--border); margin-bottom: 0.25rem; }
+.grid td.col-action, .grid th.col-action { width: 8.5rem; white-space: nowrap; text-align: center; }
+.grid td.col-action button { min-width: 7rem; }

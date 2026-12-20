@@ -15,7 +15,7 @@ function csvCell(v: string): string {
   return /[";\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
 }
 
-/** Agera ManyMail: cohort → template → preview → send (SMTP) or export / open one by one. */
+/** Agera Mail merge: cohort → template → preview → send (SMTP) or export / open one by one. */
 export function MailMergeView() {
   const users = useUsers();
   const [mode, setMode] = useState<'single_client' | 'client_cohort' | 'client_list'>('client_cohort');
@@ -67,7 +67,7 @@ export function MailMergeView() {
   const step = preview ? 2 : templateId || message.trim() ? 1 : 0;
 
   return (
-    <ViewFrame title={tr("ManyMail")} crumbs={[SUITE, { label: tr("ManyMail") }]}>
+    <ViewFrame title={tr("Mail merge")} crumbs={[SUITE, { label: tr("Mail merge") }]}>
       <Stepper steps={[tr("Choose clients"), tr("Choose template"), tr("Preview and send")]} current={step} />
       <div className="doc-form">
         <Field label={tr("Send to")}>

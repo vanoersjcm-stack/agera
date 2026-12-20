@@ -1,8 +1,8 @@
-/** Wave B: RetailPower back office — dashboard, crew directory, validated hours, fleet, apparel, RMA and stock-protection claims. */
+/** Wave B: RetailPower back office — dashboard, crew directory, validated hours, fleet, apparel, RMA and stock rotation claims. */
 import { type FormEvent, useEffect, useMemo, useState } from 'react';
 import {
   api, type ApparelAssignment, type ClaimStatus, type CrewAvailability, type CrewMember, type OpsDashboard, type PoBilling, type PoCategory, type PurchaseOrder, type RackjobCheck, type ReturnChannel,
-  type RmaCase, type RmaStatus, type RotationRule, type Shift, type StockClaim, type VehicleAllocation, type VehicleSide,
+  type RmaCase, type RmaStatus, type RotationRule, type SwapRatio, type Shift, type StockClaim, type VehicleAllocation, type VehicleSide,
 } from '../api';
 import { WorkflowStepper } from '../WorkflowStepper';
 import { userContext } from '../context';
@@ -26,10 +26,10 @@ const CHANNEL_LABEL: Record<ReturnChannel, string> = live(() => ({ merchandiser:
 function ChannelFields({ channel, tracking, onChannel, onTracking }: { channel: ReturnChannel; tracking: string; onChannel: (c: ReturnChannel) => void; onTracking: (v: string) => void }) {
   return (
     <>
-      <select aria-label={t("Return channel")} value={channel} onChange={(e) => onChannel(e.target.value as ReturnChannel)}>
+      <select aria-label={t("Shipping mode")} title={t("Shipping mode")} value={channel} onChange={(e) => onChannel(e.target.value as ReturnChannel)}>
         {(Object.keys(CHANNEL_LABEL) as ReturnChannel[]).map((c) => <option key={c} value={c}>{CHANNEL_LABEL[c]}</option>)}
       </select>
-      {channel === 'store' && <input aria-label={t("Tracking / reference")} placeholder={t("Tracking / reference (optional)")} maxLength={100} value={tracking} onChange={(e) => onTracking(e.target.value)} />}
+      {channel === 'store' && <input aria-label={t("Tracking reference")} title={t("The track & trace code on the carrier's shipping label (PostNL, DHL …) that the store sends the goods with")} placeholder={t("Carrier track & trace code (optional)")} maxLength={100} value={tracking} onChange={(e) => onTracking(e.target.value)} />}
     </>
   );
 }
@@ -81,31 +81,32 @@ export function BackOfficeView() {
       {data && k && (
         <>
           <div className="kpi-grid" aria-label={t("KPIs across chains")}>
-            <div className="kpi kpi-purple"><span>{t("Chains")}</span><strong>{num(k.chains)}</strong></div>
-            <div className="kpi kpi-indigo"><span>{t("Stores")}</span><strong>{num(k.stores)}</strong></div>
-            <div className="kpi kpi-blue"><span>{t("Visits completed")}</span><strong>{num(k.completed30)} / {num(k.visits30)}</strong></div>
-            <div className="kpi kpi-emerald"><span>{t("Compliance")}</span><strong>{k.compliancePercent === null ? '—' : `${num(k.compliancePercent)}%`}</strong></div>
+            <div className="kpi kpi-purple"><span>{t("Chains")}</span><strong><a href="#/retailpower/back-office" onClick={(e) => { e.preventDefault(); document.getElementById('chain-performance')?.scrollIntoView({ behavior: 'smooth' }); }}>{num(k.chains)}</a></strong></div>
+            <div className="kpi kpi-indigo"><span>{t("Stores")}</span><strong><a href="#/retailpower/stores">{num(k.stores)}</a></strong></div>
+            <div className="kpi kpi-blue"><span>{t("Visits completed")}</span><strong><a href="#/retailpower/store-visits?status=COMPLETED">{num(k.completed30)} / {num(k.visits30)}</a></strong></div>
+            <div className="kpi kpi-emerald"><span>{t("Average compliance")}</span><strong><a href="#/retailpower/stores?compliance=not_compliant">{k.compliancePercent === null ? '—' : `${num(k.compliancePercent)}%`}</a></strong></div>
             <div className="kpi kpi-purple"><span>{t("Photos")}</span><strong>{num(k.photos30)}</strong></div>
             <div className="kpi kpi-indigo"><span>{t("Hours awaiting sign-off")}</span><strong><a href="#/retailpower/hours">{num(k.pendingShifts)}</a></strong></div>
             <div className="kpi kpi-blue"><span>{t("Open returns / claims")}</span><strong><a href="#/retailpower/fleet">{num(k.openRma)} / {num(k.openClaims)}</a></strong></div>
-            <div className="kpi kpi-emerald"><span>{t("Crew available")}</span><strong><a href="#/retailpower/crew">{num(k.availableCrew)}</a></strong></div>
+            <div className="kpi kpi-emerald"><span>{t("Crew available")}</span><strong><a href="#/retailpower/crew?availability=available">{num(k.availableCrew)}</a></strong></div>
           </div>
-          <section className="card-panel">
+          <section className="card-panel" id="chain-performance">
             <h2>{t("Chain performance")}</h2>
             {(
 
               <TableWrap>
                 <table className="grid">
-                  <thead><tr><th>{t("Chain")}</th><th>{t("Stores")}</th><th>{t("Visits")}</th><th>{t("Completed")}</th><th>{t("Compliant")}</th><th>{t("Not compliant")}</th><th>{t("Photos")}</th><th>{t("Last visit")}</th></tr></thead>
+                  <thead><tr><th>{t("Chain")}</th><th>{t("Stores")}</th><th>{t("Visits")}</th><th>{t("Completed")}</th><th>{t("Compliant")}</th><th>{t("Not compliant")}</th><th title={t("Stores without a compliance check in the last 30 days")}>{t("Not checked yet")}</th><th>{t("Photos")}</th><th>{t("Last visit")}</th></tr></thead>
                   <tbody>
                     {data.chains.length === 0 && (
-                      <tr className="muted"><td>{t("No chains yet")}</td><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td><td>—</td></tr>
+                      <tr className="muted"><td>{t("No chains yet")}</td><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td><td>—</td></tr>
                     )}
                     {data.chains.map((c) => (
                       <tr key={c.clientId ?? 'none'}>
                         <td>{c.clientId ? <a href={`#/nexus/clients/${c.clientId}`}>{c.chain}</a> : c.chain ? t(c.chain) : <span className="muted">{t("No chain")}</span>}</td>
                         <td>{num(c.stores)}</td><td>{num(c.visits30)}</td><td>{num(c.completed30)}</td><td>{num(c.compliant)}</td>
                         <td>{c.nonCompliant > 0 ? <StatusBadge status="not_compliant" label={num(c.nonCompliant)} /> : 0}</td>
+                        <td>{num(Math.max(0, c.stores - c.compliant - c.nonCompliant))}</td>
                         <td>{num(c.photos30)}</td><td>{c.lastVisit ? formatDate(c.lastVisit) : '—'}</td>
                       </tr>
                     ))}
@@ -193,9 +194,9 @@ function CrewForm({ member, onDone, onCancel }: { member: CrewMember | null; onD
   );
 }
 
-export function CrewView() {
+export function CrewView({ initialAvailability }: { initialAvailability?: string | null }) {
   const list = useLoad(() => api.crew());
-  const [availability, setAvailability] = useState('all');
+  const [availability, setAvailability] = useState(initialAvailability || 'all');
   const [contract, setContract] = useState('all');
   const [language, setLanguage] = useState('');
   const [cert, setCert] = useState('');
@@ -371,7 +372,7 @@ export function HoursView() {
       {list.data && list.data.length > 0 && (
         <TableWrap>
           <table className="grid">
-            <thead><tr><th>{t("Person")}</th><th>{t("Store")}</th><th>{t("Clock in")}</th><th>{t("Clock out")}</th><th>{t("Hours")}</th><th>{t("Distance to store")}</th><th>{t("Status")}</th><th /></tr></thead>
+            <thead><tr><th>{t("Person")}</th><th>{t("Store")}</th><th>{t("Clock in")}</th><th>{t("Clock out")}</th><th>{t("Hours")}</th><th>{t("Distance to store (km)")}</th><th>{t("Status")}</th><th /></tr></thead>
             <tbody>
               {list.data.map((s) => (
                 <tr key={s.id}>
@@ -380,7 +381,7 @@ export function HoursView() {
                   <td>{formatDateTime(s.clockInAt)}</td>
                   <td>{s.clockOutAt ? formatDateTime(s.clockOutAt) : <StatusBadge status="needs_follow_up" label={t("Running")} />}</td>
                   <td>{num(s.hours, 2)}</td>
-                  <td>{s.geofenceDistanceM === null ? '—' : <span className={s.geofenceDistanceM > 250 ? 'error' : undefined}>{num(s.geofenceDistanceM)} m</span>}</td>
+                  <td>{s.geofenceDistanceM === null ? '—' : <span className={s.geofenceDistanceM > 250 ? 'error' : undefined}>{num(s.geofenceDistanceM / 1000, 2)} km</span>}</td>
                   <td><WorkflowStepper compact current={s.validationStatus === 'approved' ? 'approved' : 'pending'} stopped={s.validationStatus === 'rejected' ? SHIFT_LABEL.rejected : undefined} record={`${s.userName} · ${formatDate(s.clockInAt)}`} link="/retailpower/hours" onChanged={list.reload}
                     steps={[{ key: 'pending', label: t("Hours recorded"), done: { by: s.userName, at: s.clockOutAt } }, { key: 'approved', label: SHIFT_LABEL.approved, owner: t("a coordinator"), nudgeRole: 'HQ_ADMIN', prerequisite: s.clockOutAt ? undefined : t("The person has to clock out first."), done: s.validatedByName ? { by: s.validatedByName, at: s.validatedAt } : undefined }]} />{s.rejectionReason && <><br /><span className="muted">{s.rejectionReason}</span></>}{s.validatedByName && <><br /><span className="muted">{s.validatedByName}</span></>}</td>
                   <td>{s.validationStatus === 'pending' && s.clockOutAt && (
@@ -527,22 +528,36 @@ function ApparelTab() {
   );
 }
 
-function StoreProductClient({ value, onChange }: { value: { storeId: string; productId: string; clientId: string }; onChange: (v: { storeId: string; productId: string; clientId: string }) => void }) {
+interface StoreRef { storeId: string; productId: string; clientId: string }
+
+/** Store, product and client of a rackjob/RMA/claim; all three are required. With a store context (?store=… on the page) the store is fixed. */
+function StoreProductClient({ value, onChange, lockedStoreId, hideProduct }: { value: StoreRef; onChange: (v: StoreRef) => void; lockedStoreId?: string | null; hideProduct?: boolean }) {
   const stores = useStores();
   const products = useLoad(() => api.products()).data ?? [];
   const clients = useClients();
+  const storeId = lockedStoreId || value.storeId;
+  const pickStore = (id: string) => onChange({ ...value, storeId: id, clientId: value.clientId || stores.find((s) => s.id === id)?.clientId || '' });
+  useEffect(() => { if (lockedStoreId && value.storeId !== lockedStoreId) pickStore(lockedStoreId); });
   return (
     <>
-      <select required aria-label={t("Store")} value={value.storeId} onChange={(e) => onChange({ ...value, storeId: e.target.value })}><option value="">{t("Store…")}</option>{stores.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
-      <select aria-label={t("Product")} value={value.productId} onChange={(e) => onChange({ ...value, productId: e.target.value })}><option value="">{t("Product (optional)")}</option>{products.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
-      <select aria-label={t("Client")} value={value.clientId} onChange={(e) => onChange({ ...value, clientId: e.target.value })}><option value="">{t("Client (optional)")}</option>{clients.map((c) => <option key={c.clientId} value={c.clientId}>{c.name}</option>)}</select>
+      <select required disabled={!!lockedStoreId} title={lockedStoreId ? t("Fixed to the store you opened this page from") : undefined} aria-label={t("Store")} value={storeId} onChange={(e) => pickStore(e.target.value)}><option value="">{t("Store…")}</option>{stores.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
+      {!hideProduct && <select required aria-label={t("Product")} value={value.productId} onChange={(e) => onChange({ ...value, productId: e.target.value })}><option value="">{t("Product…")}</option>{products.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>}
+      <select required aria-label={t("Client")} value={value.clientId} onChange={(e) => onChange({ ...value, clientId: e.target.value })}><option value="">{t("Client…")}</option>{clients.map((c) => <option key={c.clientId} value={c.clientId}>{c.name}</option>)}</select>
     </>
   );
 }
 
-function RmaTab() {
+/** One-click e-mail to the store confirming that the rackjobber collected the returned goods. */
+function collectionMail(r: RmaCase): string {
+  const subject = tf("Collection confirmation {n}", { n: r.caseNumber });
+  const body = tf("Dear {store},\n\nToday our rackjobber collected the following returned goods from your store:\n\nReturn case: {n}\nProduct: {product}\nQuantity: {qty}\n\nThe goods are on their way back to the supplier. You do not need to do anything else.\n\nKind regards,\nAgera", { store: r.storeName, n: r.caseNumber, product: r.productName ?? '—', qty: r.quantity });
+  return `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+}
+
+function RmaTab({ storeId }: { storeId: string | null }) {
   const list = useLoad(() => api.rmaCases());
-  const [ref, setRef] = useState({ storeId: '', productId: '', clientId: '' });
+  const empty = { storeId: storeId ?? '', productId: '', clientId: '' };
+  const [ref, setRef] = useState(empty);
   const [reason, setReason] = useState('damaged');
   const [quantity, setQuantity] = useState('1');
   const [description, setDescription] = useState('');
@@ -551,12 +566,12 @@ function RmaTab() {
   const { busy, error, run } = useAction();
   const open = async (e: FormEvent) => {
     e.preventDefault();
-    if (await run(() => api.openRma({ storeId: ref.storeId, productId: ref.productId || null, clientId: ref.clientId || null, quantity: Number(quantity), reason, description: description || null, returnChannel: channel, trackingReference: channel === 'store' ? tracking || null : null }))) { setDescription(''); setTracking(''); list.reload(); }
+    if (await run(() => api.openRma({ storeId: ref.storeId, productId: ref.productId || null, clientId: ref.clientId || null, quantity: Number(quantity), reason, description: description || null, returnChannel: channel, trackingReference: channel === 'store' ? tracking || null : null }))) { setRef(empty); setReason('damaged'); setQuantity('1'); setChannel('merchandiser'); setDescription(''); setTracking(''); list.reload(); }
   };
   return (
     <>
       <form className="list-toolbar" onSubmit={open}>
-        <StoreProductClient value={ref} onChange={setRef} />
+        <StoreProductClient value={ref} onChange={setRef} lockedStoreId={storeId} />
         <select aria-label={t("Reason")} value={reason} onChange={(e) => setReason(e.target.value)}>{Object.entries(RMA_REASON).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
         <input aria-label={t("Quantity")} type="number" min={1} value={quantity} onChange={(e) => setQuantity(e.target.value)} style={{ width: '5rem' }} />
         <input aria-label={t("Description")} placeholder={t("Description")} maxLength={2000} value={description} onChange={(e) => setDescription(e.target.value)} />
@@ -568,14 +583,15 @@ function RmaTab() {
       {list.data?.length === 0 && <EmptyState title={t("No return cases yet")} />}
       {list.data && list.data.length > 0 && (
         <TableWrap><table className="grid">
-          <thead><tr><th>{t("Case")}</th><th>{t("Store")}</th><th>{t("Product")}</th><th>{t("Client")}</th><th>{t("Quantity")}</th><th>{t("Reason")}</th><th>{t("Return channel")}</th><th>{t("Status")}</th><th>{t("Opened")}</th><th /></tr></thead>
+          <thead><tr><th>{t("Case")}</th><th>{t("Store")}</th><th>{t("Product")}</th><th>{t("Client")}</th><th>{t("Quantity")}</th><th>{t("Reason")}</th><th>{t("Shipping mode")}</th><th>{t("Status")}</th><th>{t("Opened")}</th><th /></tr></thead>
           <tbody>{list.data.map((r: RmaCase) => (
             <tr key={r.id}>
               <td>{r.caseNumber}</td><td>{r.storeName}</td><td>{r.productName ?? '—'}</td><td>{r.clientName ?? '—'}</td><td>{r.quantity}</td><td>{RMA_REASON[r.reason] ?? r.reason}</td><ChannelCell channel={r.returnChannel} tracking={r.trackingReference} />
               <td><WorkflowStepper compact current={r.status === 'rejected' ? 'open' : r.status} stopped={r.status === 'rejected' ? RMA_LABEL.rejected : undefined} record={tf("RMA {n}", { n: r.caseNumber })} link="/retailpower/rackjobbing" onChanged={list.reload}
-                steps={RMA_FLOW.map((s) => ({ key: s, label: RMA_LABEL[s], owner: t("a coordinator"), nudgeRole: 'HQ_ADMIN' as const, advance: RMA_NEXT[r.status].includes(s) ? () => api.setRmaStatus(r.id, s) : undefined, done: s === 'open' ? { by: r.openedByName, at: r.createdAt } : undefined }))} /></td>
+                steps={RMA_FLOW.map((s) => ({ key: s, label: RMA_LABEL[s], owner: t("a coordinator"), nudgeRole: 'HQ_ADMIN' as const, advance: RMA_NEXT[r.status].includes(s) ? () => api.setRmaStatus(r.id, s) : undefined, done: s === 'open' ? { by: r.openedByName, at: r.createdAt } : undefined }))} />
+                {RMA_NEXT[r.status].filter((s) => s === 'rejected').map((s) => <button key={s} className="secondary danger small-btn" disabled={busy} onClick={async () => { if (await run(() => api.setRmaStatus(r.id, s))) list.reload(); }}>{RMA_LABEL[s]}</button>)}</td>
               <td>{formatDate(r.createdAt)} · {r.openedByName}</td>
-              <td>{RMA_NEXT[r.status].filter((s) => s === 'rejected').map((s) => <button key={s} disabled={busy} onClick={async () => { if (await run(() => api.setRmaStatus(r.id, s))) list.reload(); }}>{RMA_LABEL[s]}</button>)}</td>
+              <td>{r.returnChannel === 'merchandiser' && r.status !== 'rejected' && <a className="button-link" href={collectionMail(r)}>{t("E-mail collection confirmation to store")}</a>}</td>
             </tr>
           ))}</tbody>
         </table></TableWrap>
@@ -584,10 +600,11 @@ function RmaTab() {
   );
 }
 
-function ClaimsTab() {
+function ClaimsTab({ storeId }: { storeId: string | null }) {
   const list = useLoad(() => api.stockClaims());
-  const [ref, setRef] = useState({ storeId: '', productId: '', clientId: '' });
-  const [claimType, setClaimType] = useState('price_protection');
+  const empty = { storeId: storeId ?? '', productId: '', clientId: '' };
+  const [ref, setRef] = useState(empty);
+  const [claimType, setClaimType] = useState('damaged');
   const [quantity, setQuantity] = useState('1');
   const [amount, setAmount] = useState('');
   const [channel, setChannel] = useState<ReturnChannel>('merchandiser');
@@ -595,31 +612,31 @@ function ClaimsTab() {
   const { busy, error, run } = useAction();
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (await run(() => api.submitClaim({ storeId: ref.storeId, productId: ref.productId || null, clientId: ref.clientId || null, claimType, quantity: Number(quantity), amount: amount || 0, description: null, returnChannel: channel, trackingReference: channel === 'store' ? tracking || null : null }))) { setAmount(''); setTracking(''); list.reload(); }
+    if (await run(() => api.submitClaim({ storeId: ref.storeId, productId: ref.productId || null, clientId: ref.clientId || null, claimType, quantity: Number(quantity), amount: amount ? decimal(amount) : 0, description: null, returnChannel: channel, trackingReference: channel === 'store' ? tracking || null : null }))) { setRef(empty); setClaimType('damaged'); setQuantity('1'); setChannel('merchandiser'); setAmount(''); setTracking(''); list.reload(); }
   };
   return (
     <>
       <form className="list-toolbar" onSubmit={submit}>
-        <StoreProductClient value={ref} onChange={setRef} />
-        <select aria-label={t("Claim type")} value={claimType} onChange={(e) => setClaimType(e.target.value)}>{Object.entries(CLAIM_TYPE).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+        <StoreProductClient value={ref} onChange={setRef} lockedStoreId={storeId} />
+        <select aria-label={t("Claim type")} value={claimType} onChange={(e) => setClaimType(e.target.value)}>{Object.entries(CLAIM_TYPE).filter(([v]) => v !== 'price_protection').map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
         <input aria-label={t("Quantity")} type="number" min={1} value={quantity} onChange={(e) => setQuantity(e.target.value)} style={{ width: '5rem' }} />
-        <input aria-label={t("Amount (EUR)")} placeholder={t("Amount (EUR)")} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} style={{ width: '8rem' }} />
+        <input aria-label={t("Amount (EUR)")} placeholder={t("Amount (EUR)")} title={t("A positive amount in euros, e.g. 12,50")} inputMode="decimal" pattern="[0-9]+([.,][0-9]{1,2})?" value={amount} onChange={(e) => setAmount(e.target.value)} style={{ width: '8rem' }} />
         <ChannelFields channel={channel} tracking={tracking} onChannel={setChannel} onTracking={setTracking} />
         <button className="primary" disabled={busy}>{t("Submit claim")}</button>
       </form>
       <p className="muted">{t("A claim is decided by someone other than the person who submitted it.")}</p>
       <ErrorText error={error} />
       {!list.data && <Loading error={list.error} />}
-      {list.data?.length === 0 && <EmptyState title={t("No stock-protection claims yet")} />}
+      {list.data?.length === 0 && <EmptyState title={t("No stock rotation claims yet")} />}
       {list.data && list.data.length > 0 && (
         <TableWrap><table className="grid">
-          <thead><tr><th>{t("Store")}</th><th>{t("Product")}</th><th>{t("Client")}</th><th>{t("Type")}</th><th>{t("Quantity")}</th><th>{t("Amount")}</th><th>{t("Return channel")}</th><th>{t("Status")}</th><th>{t("Submitted")}</th><th /></tr></thead>
+          <thead><tr><th>{t("Store")}</th><th>{t("Product")}</th><th>{t("Client")}</th><th>{t("Type")}</th><th>{t("Quantity")}</th><th>{t("Amount")}</th><th>{t("Shipping mode")}</th><th>{t("Status")}</th><th>{t("Submitted")}</th></tr></thead>
           <tbody>{list.data.map((c: StockClaim) => (
             <tr key={c.id}>
               <td>{c.storeName}</td><td>{c.productName ?? '—'}</td><td>{c.clientName ?? '—'}</td><td>{CLAIM_TYPE[c.claimType] ?? c.claimType}</td><td>{c.quantity}</td><td>{euro(c.amount)}</td><ChannelCell channel={c.returnChannel} tracking={c.trackingReference} />
-              <td><StatusBadge status={c.status === 'paid' ? 'approved' : c.status} label={CLAIM_LABEL[c.status]} />{c.decidedByName && <><br /><span className="muted">{c.decidedByName}</span></>}</td>
+              <td><StatusBadge status={c.status === 'paid' ? 'approved' : c.status} label={CLAIM_LABEL[c.status]} />{c.decidedByName && <><br /><span className="muted">{c.decidedByName}</span></>}
+                <div className="button-row">{CLAIM_NEXT[c.status].map((s) => <button key={s} className={s === 'rejected' ? 'secondary danger' : 'secondary'} disabled={busy} onClick={async () => { if (await run(() => api.setClaimStatus(c.id, s))) list.reload(); }}>{CLAIM_LABEL[s]}</button>)}</div></td>
               <td>{formatDate(c.createdAt)} · {c.submittedByName}</td>
-              <td>{CLAIM_NEXT[c.status].map((s) => <button key={s} disabled={busy} onClick={async () => { if (await run(() => api.setClaimStatus(c.id, s))) list.reload(); }}>{CLAIM_LABEL[s]}</button>)}</td>
             </tr>
           ))}</tbody>
         </table></TableWrap>
@@ -649,30 +666,69 @@ function isCoordinator(): boolean {
 
 const ROTATION_LABEL: Record<RotationRule, string> = live(() => ({ fifo: t("FIFO (first in, first out)"), expiry_check: t("Expiry date check"), none: t("No rotation") }));
 
-function NewRackjobForm({ onDone, onCancel }: { onDone: () => void; onCancel: () => void }) {
-  const [ref, setRef] = useState({ storeId: '', productId: '', clientId: '' });
-  const [pickup, setPickup] = useState('0');
-  const [dropoff, setDropoff] = useState('0');
+const SWAP_LABEL: Record<SwapRatio, string> = live(() => ({ '1:1': t("1:1 (one new for each one taken)"), '1:2': t("1:2 (two new for each one taken)"), '2:3': t("2:3 (three new for every two taken)"), destock: t("De-stock only (take away, nothing back)"), destock_restock: t("De-stock and re-stock (enter both)") }));
+
+/** Drop-off quantity that follows from the pick-up quantity and the swap ratio; null when it is entered by hand. */
+function dropoffFor(ratio: SwapRatio, pickup: number): number | null {
+  switch (ratio) {
+    case '1:1': return pickup;
+    case '1:2': return pickup * 2;
+    case '2:3': return Math.round((pickup * 3) / 2);
+    case 'destock': return 0;
+    default: return null;
+  }
+}
+
+interface RackjobLine { productId: string; pickup: string; dropoff: string }
+
+function NewRackjobForm({ storeId, onDone, onCancel }: { storeId: string | null; onDone: () => void; onCancel: () => void }) {
+  const products = useLoad(() => api.products()).data ?? [];
+  const [ref, setRef] = useState<StoreRef>({ storeId: storeId ?? '', productId: '', clientId: '' });
+  const [lines, setLines] = useState<RackjobLine[]>([{ productId: '', pickup: '0', dropoff: '0' }]);
+  const [ratio, setRatio] = useState<SwapRatio>('1:1');
   const [rotation, setRotation] = useState<RotationRule>('fifo');
-  const [priceProtection, setPriceProtection] = useState(false);
-  const [instructions, setInstructions] = useState('');
+  const [instructions, setInstructions] = useState(() => t("Move short-dated products to the front"));
   const { busy, error, run } = useAction();
+  const setLine = (i: number, patch: Partial<RackjobLine>) => setLines((ls) => ls.map((l, j) => {
+    if (j !== i) return l;
+    const next = { ...l, ...patch };
+    const auto = dropoffFor(ratio, Number(next.pickup) || 0);
+    return auto === null ? next : { ...next, dropoff: String(auto) };
+  }));
+  const pickRatio = (r: SwapRatio) => { setRatio(r); setLines((ls) => ls.map((l) => { const auto = dropoffFor(r, Number(l.pickup) || 0); return auto === null ? l : { ...l, dropoff: String(auto) }; })); };
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (await run(() => api.createRackjobCheck({ storeId: ref.storeId, productId: ref.productId || null, visitId: null, rmaCaseId: null, pickupQty: Number(pickup), dropoffQty: Number(dropoff), rotationRule: rotation, priceProtectionEligible: priceProtection, instructions: instructions.trim() || null }))) onDone();
+    const ok = await run(async () => {
+      for (const l of lines) {
+        await api.createRackjobCheck({ storeId: ref.storeId, productId: l.productId, visitId: null, rmaCaseId: null, pickupQty: Number(l.pickup), dropoffQty: Number(l.dropoff), rotationRule: rotation, swapRatio: ratio, priceProtectionEligible: false, instructions: instructions.trim() || null });
+      }
+      return true;
+    });
+    if (ok) onDone();
   };
+  const manual = dropoffFor(ratio, 0) === null;
   return (
     <form onSubmit={submit}>
-      <Field label={t("Store and product")}><div className="list-toolbar"><StoreProductClient value={ref} onChange={setRef} /></div></Field>
-      <div className="field-row">
-        <Field label={t("Pick up (units)")} hint={t("Old or returned stock to take away")}><input type="number" min={0} max={100000} value={pickup} onChange={(e) => setPickup(e.target.value)} /></Field>
-        <Field label={t("Drop off (units)")} hint={t("New stock to put on the shelf")}><input type="number" min={0} max={100000} value={dropoff} onChange={(e) => setDropoff(e.target.value)} /></Field>
-      </div>
+      <Field label={t("Store and client")}><div className="list-toolbar"><StoreProductClient value={ref} onChange={setRef} lockedStoreId={storeId} hideProduct /></div></Field>
+      <Field label={t("Swap ratio")} hint={t("How the stock you take away is replaced; the drop-off quantity follows from it")}>
+        <select value={ratio} onChange={(e) => pickRatio(e.target.value as SwapRatio)}>{(Object.keys(SWAP_LABEL) as SwapRatio[]).map((r) => <option key={r} value={r}>{SWAP_LABEL[r]}</option>)}</select>
+      </Field>
+      <TableWrap><table className="grid">
+        <thead><tr><th>{t("Product")}</th><th className="num">{t("Pick up (units)")}</th><th className="num">{t("Drop off (units)")}</th><th /></tr></thead>
+        <tbody>{lines.map((l, i) => (
+          <tr key={i}>
+            <td><select required aria-label={t("Product")} value={l.productId} onChange={(e) => setLine(i, { productId: e.target.value })}><option value="">{t("Product…")}</option>{products.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></td>
+            <td className="num"><input aria-label={t("Pick up (units)")} type="number" min={0} max={100000} value={l.pickup} onChange={(e) => setLine(i, { pickup: e.target.value })} style={{ width: '6rem' }} /></td>
+            <td className="num"><input aria-label={t("Drop off (units)")} type="number" min={0} max={100000} value={l.dropoff} readOnly={!manual} onChange={(e) => setLine(i, { dropoff: e.target.value })} style={{ width: '6rem' }} /></td>
+            <td>{lines.length > 1 && <button type="button" className="secondary" onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))}>{t("Remove")}</button>}</td>
+          </tr>
+        ))}</tbody>
+      </table></TableWrap>
+      <button type="button" className="secondary" onClick={() => setLines((ls) => [...ls, { productId: '', pickup: '0', dropoff: '0' }])}>{t("+ Add product")}</button>
       <Field label={t("Stock rotation")}><select value={rotation} onChange={(e) => setRotation(e.target.value as RotationRule)}>{Object.entries(ROTATION_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
-      <label className="check-row"><input type="checkbox" checked={priceProtection} onChange={(e) => setPriceProtection(e.target.checked)} /> {t("Eligible for price protection")}</label>
-      <Field label={t("Instructions")}><textarea rows={3} maxLength={2000} value={instructions} onChange={(e) => setInstructions(e.target.value)} placeholder={t("e.g. Move short-dated stock to the front")} /></Field>
+      <Field label={t("Instructions")}><textarea rows={3} maxLength={2000} value={instructions} onChange={(e) => setInstructions(e.target.value)} /></Field>
       <ErrorText error={error} />
-      <FormActions busy={busy || !ref.storeId} submitLabel={t("Create checklist")} onCancel={onCancel} />
+      <FormActions busy={busy || !ref.storeId} submitLabel={lines.length > 1 ? tf("Create {n} checklists", { n: lines.length }) : t("Create checklist")} onCancel={onCancel} />
     </form>
   );
 }
@@ -702,7 +758,7 @@ function CompleteRackjobForm({ check, onDone, onCancel }: { check: RackjobCheck;
   );
 }
 
-function RackjobTab() {
+function RackjobTab({ storeId }: { storeId: string | null }) {
   const list = useLoad(() => api.rackjobChecks());
   const coordinator = isCoordinator();
   const fieldRep = userContext().jobRole === 'FIELD_REPRESENTATIVE';
@@ -725,7 +781,7 @@ function RackjobTab() {
               <td>{k.productName ?? '—'}{k.productSku && <div className="muted small">{k.productSku}</div>}</td>
               <td className="num">{k.pickupQty}{k.status === 'done' && <div className="muted small">{tf("actual {n}", { n: k.actualPickupQty ?? 0 })}</div>}</td>
               <td className="num">{k.dropoffQty}{k.status === 'done' && <div className="muted small">{tf("actual {n}", { n: k.actualDropoffQty ?? 0 })}</div>}</td>
-              <td>{ROTATION_LABEL[k.rotationRule]}{k.status === 'done' && <div className="muted small">{k.rotationDone ? t("Done") : t("Not done")}</div>}</td>
+              <td>{ROTATION_LABEL[k.rotationRule]}<div className="muted small">{SWAP_LABEL[k.swapRatio] ?? k.swapRatio}</div>{k.status === 'done' && <div className="muted small">{k.rotationDone ? t("Done") : t("Not done")}</div>}</td>
               <td>{k.priceProtectionEligible ? <StatusBadge status="approved" label={t("Eligible")} /> : <span className="muted">{t("No")}</span>}</td>
               <td>{k.instructions ?? '—'}{k.resultNotes && <div className="muted small">{k.resultNotes}</div>}</td>
               <td><WorkflowStepper compact current={k.status} record={`${k.storeName}${k.productName ? ` · ${k.productName}` : ''}`} link="/retailpower/rackjobbing" onChanged={list.reload}
@@ -735,20 +791,20 @@ function RackjobTab() {
           ))}</tbody>
         </table></TableWrap>
       )}
-      {adding && <Drawer title={t("New rackjobbing checklist")} onClose={() => setAdding(false)}><NewRackjobForm onCancel={() => setAdding(false)} onDone={() => { setAdding(false); list.reload(); }} /></Drawer>}
+      {adding && <Drawer title={t("New rackjobbing checklist")} onClose={() => setAdding(false)}><NewRackjobForm storeId={storeId} onCancel={() => setAdding(false)} onDone={() => { setAdding(false); list.reload(); }} /></Drawer>}
       {completing && <Drawer title={t("Record rackjobbing result")} onClose={() => setCompleting(null)}><CompleteRackjobForm check={completing} onCancel={() => setCompleting(null)} onDone={() => { setCompleting(null); list.reload(); }} /></Drawer>}
     </>
   );
 }
 
-export function RackjobbingView() {
+export function RackjobbingView({ storeId = null }: { storeId?: string | null }) {
   const [tab, setTab] = useState('checklists');
   return (
-    <ViewFrame title={t("Rackjobbing & RMA")} subtitle={t("Merchandise only: rackjobbing checklists, return cases and stock-protection claims. Vehicle returns are under Fleet & apparel.")} crumbs={[SUITE, { label: t("Rackjobbing & RMA") }]}>
-      <Tabs active={tab} onChange={setTab} tabs={[{ id: 'checklists', label: t("Rackjobbing checklists") }, { id: 'rma', label: t("Returns (RMA)") }, { id: 'claims', label: t("Stock protection") }]} />
-      {tab === 'checklists' && <RackjobTab />}
-      {tab === 'rma' && <RmaTab />}
-      {tab === 'claims' && <ClaimsTab />}
+    <ViewFrame title={t("Rackjobbing & RMA")} subtitle={t("Merchandise only: rackjobbing checklists, return cases and stock rotation claims. Vehicle returns are under Fleet & apparel.")} crumbs={[SUITE, { label: t("Rackjobbing & RMA") }]}>
+      <Tabs active={tab} onChange={setTab} tabs={[{ id: 'checklists', label: t("Rackjobbing checklists") }, { id: 'rma', label: t("Returns (RMA)") }, { id: 'claims', label: t("Stock rotation") }]} />
+      {tab === 'checklists' && <RackjobTab storeId={storeId} />}
+      {tab === 'rma' && <RmaTab storeId={storeId} />}
+      {tab === 'claims' && <ClaimsTab storeId={storeId} />}
     </ViewFrame>
   );
 }

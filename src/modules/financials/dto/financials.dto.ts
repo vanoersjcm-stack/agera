@@ -203,6 +203,7 @@ export class AgeingBucketDto {
 
 export class LedgerDto {
   @ApiProperty({ example: 2026 }) year!: number;
+  @ApiProperty({ type: [Number], example: [2026, 2025, 2024, 2023], description: 'Fiscal years that have documents in the books, newest first' }) years!: number[];
   @ApiProperty({ type: [LedgerPeriodDto] }) quarters!: LedgerPeriodDto[];
   @ApiProperty({ type: LedgerPeriodDto }) total!: LedgerPeriodDto;
   @ApiProperty({ type: [AgeingBucketDto], description: 'Open receivables today by days past the due date' }) ageing!: AgeingBucketDto[];

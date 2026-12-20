@@ -85,6 +85,8 @@ export interface AgeingBucket {
 
 export interface LedgerResult {
   year: number;
+  /** Every fiscal year that has an issued sales or purchase document, newest first (always includes `year`). */
+  years: number[];
   quarters: LedgerPeriod[];
   total: LedgerPeriod;
   ageing: AgeingBucket[];
@@ -397,7 +399,14 @@ export class FinancialsService {
       const ageing = (['not_due', '1_30', '31_60', '61_90', '90_plus'] as const).map(
         (bucket) => ageingRows.find((r) => r.bucket === bucket) ?? { bucket, count: 0, amount: '0.00' },
       );
-      return { year, quarters: periods.slice(0, 4), total: periods[4], ageing };
+      const yearRows: { y: number }[] = await manager.query(
+        `SELECT DISTINCT y::int AS y FROM (
+           SELECT extract(year FROM issue_date) AS y FROM invoices WHERE tenant_id = $1 AND status IN ('issued', 'paid', 'credited') AND issue_date IS NOT NULL
+           UNION SELECT extract(year FROM invoice_date) FROM purchase_invoices WHERE tenant_id = $1) x`,
+        [t],
+      );
+      const years = [...new Set([year, ...yearRows.map((r) => Number(r.y))])].sort((a, b) => b - a);
+      return { year, years, quarters: periods.slice(0, 4), total: periods[4], ageing };
     });
   }
 

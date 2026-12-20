@@ -61,6 +61,9 @@ export class WorkOrderDto {
   @ApiProperty({ format: 'uuid' })
   tenantId!: string;
 
+  @ApiProperty({ example: 7, description: 'Readable number per organisation, shown as WO-0007' })
+  number!: number;
+
   @ApiProperty()
   title!: string;
 

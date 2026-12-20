@@ -29,6 +29,10 @@ export class WorkOrder {
   @Column({ type: 'varchar', length: 255 })
   title!: string;
 
+  /** Readable number per organisation, set by the database on insert (WO-0001). */
+  @Column({ type: 'integer', insert: false, update: false })
+  number!: number;
+
   @Column({ type: 'text', nullable: true })
   description!: string | null;
 

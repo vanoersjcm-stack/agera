@@ -37,7 +37,7 @@ export interface MailMergePreview {
 const MAX_MAILS = 2000;
 const fullName = (first: string | null, last: string | null) => [first, last].filter((x) => x && x.trim()).join(' ');
 
-/** Agera ManyMail: one personalised e-mail per contact of a client cohort, from a mail template. */
+/** Agera Mail merge: one personalised e-mail per contact of a client cohort, from a mail template. */
 @Injectable()
 export class MailMergeService {
   constructor(

@@ -12,7 +12,7 @@ import { detectImageMimeType, IMAGE_MIME_TYPES, MAX_UPLOAD_BYTES } from '../reta
 import { UploadExceptionFilter } from '../retailcare/media/upload-exception.filter.js';
 import {
   APPAREL_ITEMS, AVAILABILITY, CLAIM_STATUSES, CLAIM_TYPES, CONTRACT_TYPES, type CrewInput, DEFAULT_BILLING, OperationsService, PO_BILLING, PO_CATEGORIES, type PoLineInput, type Position,
-  RETURN_CHANNELS, type ReturnChannel, RMA_REASONS, RMA_STATUSES, ROTATION_RULES, SHIFT_DECISIONS, VEHICLE_SIDES,
+  RETURN_CHANNELS, type ReturnChannel, RMA_REASONS, RMA_STATUSES, ROTATION_RULES, SWAP_RATIOS, SHIFT_DECISIONS, VEHICLE_SIDES,
 } from './operations.service.js';
 
 /** Tracking/reference only applies to direct returns by the store. */
@@ -342,8 +342,8 @@ export class OperationsController {
     return this.ops.openRma(
       {
         storeId: required('storeId', optionalUuid('storeId', raw.storeId)),
-        productId: optionalUuid('productId', raw.productId),
-        clientId: optionalUuid('clientId', raw.clientId),
+        productId: required('productId', optionalUuid('productId', raw.productId)),
+        clientId: required('clientId', optionalUuid('clientId', raw.clientId)),
         quantity: int('quantity', raw.quantity, 1, 100000, 1),
         reason: oneOf('reason', raw.reason, RMA_REASONS),
         description: optionalString('description', raw.description, 2000),
@@ -378,8 +378,8 @@ export class OperationsController {
     return this.ops.submitClaim(
       {
         storeId: required('storeId', optionalUuid('storeId', raw.storeId)),
-        productId: optionalUuid('productId', raw.productId),
-        clientId: optionalUuid('clientId', raw.clientId),
+        productId: required('productId', optionalUuid('productId', raw.productId)),
+        clientId: required('clientId', optionalUuid('clientId', raw.clientId)),
         claimType: oneOf('claimType', raw.claimType, CLAIM_TYPES),
         quantity: int('quantity', raw.quantity, 1, 100000, 1),
         amount: amount('amount', raw.amount ?? 0),
@@ -416,12 +416,13 @@ export class OperationsController {
     return this.ops.createRackjobCheck(
       {
         storeId: required('storeId', optionalUuid('storeId', raw.storeId)),
-        productId: optionalUuid('productId', raw.productId),
+        productId: required('productId', optionalUuid('productId', raw.productId)),
         visitId: optionalUuid('visitId', raw.visitId),
         rmaCaseId: optionalUuid('rmaCaseId', raw.rmaCaseId),
         pickupQty: int('pickupQty', raw.pickupQty, 0, 100000, 0),
         dropoffQty: int('dropoffQty', raw.dropoffQty, 0, 100000, 0),
         rotationRule: oneOf('rotationRule', raw.rotationRule ?? 'fifo', ROTATION_RULES),
+        swapRatio: oneOf('swapRatio', raw.swapRatio ?? '1:1', SWAP_RATIOS),
         priceProtectionEligible: bool('priceProtectionEligible', raw.priceProtectionEligible, false),
         instructions: optionalString('instructions', raw.instructions, 2000),
       },

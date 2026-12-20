@@ -182,13 +182,13 @@ function InternalView({ route, user }: { route: Route; user: UserContext }) {
     case 'retailpower/back-office':
       return <BackOfficeView />;
     case 'retailpower/crew':
-      return <CrewView />;
+      return <CrewView initialAvailability={route.params.get('availability')} />;
     case 'retailpower/hours':
       return <HoursView />;
     case 'retailpower/fleet':
       return <FleetView />;
     case 'retailpower/rackjobbing':
-      return <RackjobbingView />;
+      return <RackjobbingView storeId={route.params.get('store')} />;
     case 'symphony/agenda':
     case 'nexus/agenda':
     case 'retailpower/agenda':

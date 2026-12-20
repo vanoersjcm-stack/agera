@@ -44,7 +44,7 @@ export function SymphonyOverview() {
       </div>
       {!noActivity && (<>
       <div className="section-head">
-        <h2 className="section-title">{tr("Recent activity")}</h2>
+        <h2 className="section-title"><a href="#/symphony/activity">{tr("Activity Log")}</a></h2>
         <a href="#/symphony/activity">{tr("View full activity log")}</a>
       </div>
       {!activity.data && <Loading error={activity.error} />}
@@ -183,8 +183,8 @@ const ACTION_SCREENS: [prefix: string, label: string, href: string][] = [
   ['retention_policy.', 'Retention', '/symphony/retention'],
   ['clients.bulk_imported', 'Clients', '/nexus/clients'],
   ['print.', 'Print & Scan', '/nexus/print'],
-  ['mail_merge.', 'ManyMail', '/nexus/mail-merge'],
-  ['mail.', 'ManyMail', '/nexus/mail-merge'],
+  ['mail_merge.', 'Mail merge', '/nexus/mail-merge'],
+  ['mail.', 'Mail merge', '/nexus/mail-merge'],
   ['user.', 'People', '/symphony/people'],
   ['tenant.', 'Organisations', '/symphony/organisations'],
 ];

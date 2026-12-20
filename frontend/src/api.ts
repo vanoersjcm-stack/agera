@@ -375,6 +375,7 @@ export type WorkOrderPriority = 'low' | 'normal' | 'high' | 'urgent';
 
 export interface WorkOrder {
   id: string;
+  number: number;
   title: string;
   description: string | null;
   status: WorkOrderStatus;
@@ -501,7 +502,7 @@ export interface LedgerPeriod {
   vatCharged: string; vatOnPurchases: string; vatPayable: string; invoiceCount: number; creditNoteCount: number; purchaseCount: number;
 }
 export type AgeingBucketId = 'not_due' | '1_30' | '31_60' | '61_90' | '90_plus';
-export interface Ledger { year: number; quarters: LedgerPeriod[]; total: LedgerPeriod; ageing: { bucket: AgeingBucketId; count: number; amount: string }[] }
+export interface Ledger { year: number; years: number[]; quarters: LedgerPeriod[]; total: LedgerPeriod; ageing: { bucket: AgeingBucketId; count: number; amount: string }[] }
 
 export interface Pnl {
   rows: PnlAggregate[];
@@ -893,9 +894,10 @@ export interface ApparelAssignment { id: string; userId: string; userName: strin
 export type RmaStatus = 'open' | 'approved' | 'shipped' | 'credited' | 'rejected';
 export interface ScanNotification { requested: boolean; smtp: 'connected' | 'not_connected'; recipients: number; sent: number; failed: number }
 export type RotationRule = 'fifo' | 'expiry_check' | 'none';
+export type SwapRatio = '1:1' | '1:2' | '2:3' | 'destock' | 'destock_restock';
 export interface RackjobCheck {
   id: string; storeId: string; storeName: string; productId: string | null; productName: string | null; productSku: string | null; visitId: string | null; visitDate: string | null;
-  rmaCaseId: string | null; rmaCaseNumber: string | null; pickupQty: number; dropoffQty: number; rotationRule: RotationRule; priceProtectionEligible: boolean; instructions: string | null;
+  rmaCaseId: string | null; rmaCaseNumber: string | null; pickupQty: number; dropoffQty: number; rotationRule: RotationRule; swapRatio: SwapRatio; priceProtectionEligible: boolean; instructions: string | null;
   status: 'planned' | 'done'; actualPickupQty: number | null; actualDropoffQty: number | null; rotationDone: boolean | null; resultNotes: string | null; completedByName: string | null; completedAt: string | null;
   createdByName: string; createdAt: string;
 }
@@ -1027,7 +1029,7 @@ export const api = {
   setRmaStatus: (id: string, status: RmaStatus) => request<RmaCase>('PATCH', `/v1/operations/rma/${id}/status`, { status }),
   stockClaims: () => request<StockClaim[]>('GET', '/v1/operations/stock-claims'),
   rackjobChecks: () => request<RackjobCheck[]>('GET', '/v1/operations/rackjobbing'),
-  createRackjobCheck: (body: { storeId: string; productId: string | null; visitId: string | null; rmaCaseId: string | null; pickupQty: number; dropoffQty: number; rotationRule: RotationRule; priceProtectionEligible: boolean; instructions: string | null }) =>
+  createRackjobCheck: (body: { storeId: string; productId: string | null; visitId: string | null; rmaCaseId: string | null; pickupQty: number; dropoffQty: number; rotationRule: RotationRule; swapRatio: SwapRatio; priceProtectionEligible: boolean; instructions: string | null }) =>
     request<RackjobCheck>('POST', '/v1/operations/rackjobbing', body),
   completeRackjobCheck: (id: string, body: { actualPickupQty: number; actualDropoffQty: number; rotationDone: boolean; notes: string | null }) => request<RackjobCheck>('POST', `/v1/operations/rackjobbing/${id}/complete`, body),
   purchaseOrders: () => request<PurchaseOrder[]>('GET', '/v1/operations/purchase-orders'),

@@ -41,6 +41,8 @@ const CLAIM_TRANSITIONS: Record<ClaimStatus, ClaimStatus[]> = {
   paid: [],
 };
 export const ROTATION_RULES = ['fifo', 'expiry_check', 'none'] as const;
+/** How picked-up stock is replaced: 1 out → 1 in, 1 → 2, 2 → 3, only taken away, or taken away and re-stocked by count. */
+export const SWAP_RATIOS = ['1:1', '1:2', '2:3', 'destock', 'destock_restock'] as const;
 export const PO_CATEGORIES = ['car_rental', 'apparel', 'pos_material'] as const;
 export type PoCategory = (typeof PO_CATEGORIES)[number];
 export const PO_BILLING = ['client', 'included'] as const;
@@ -67,7 +69,7 @@ export interface CrewInput {
 export interface Position { lat: number; lng: number }
 export interface RackjobInput {
   storeId: string; productId: string | null; visitId: string | null; rmaCaseId: string | null; pickupQty: number; dropoffQty: number;
-  rotationRule: (typeof ROTATION_RULES)[number]; priceProtectionEligible: boolean; instructions: string | null;
+  rotationRule: (typeof ROTATION_RULES)[number]; swapRatio: (typeof SWAP_RATIOS)[number]; priceProtectionEligible: boolean; instructions: string | null;
 }
 export interface RackjobResult { actualPickupQty: number; actualDropoffQty: number; rotationDone: boolean; notes: string | null }
 export interface PoLineInput { category: PoCategory; description: string; quantity: string; unitPrice: string; billing: PoBilling }
@@ -137,7 +139,7 @@ const RMA_SQL = `
 const RACKJOB_SQL = `
   SELECT k.id, k.store_id AS "storeId", s.name AS "storeName", k.product_id AS "productId", p.name AS "productName", p.sku AS "productSku",
          k.visit_id AS "visitId", v.visit_date AS "visitDate", k.rma_case_id AS "rmaCaseId", r.case_number AS "rmaCaseNumber",
-         k.pickup_qty AS "pickupQty", k.dropoff_qty AS "dropoffQty", k.rotation_rule AS "rotationRule", k.price_protection_eligible AS "priceProtectionEligible",
+         k.pickup_qty AS "pickupQty", k.dropoff_qty AS "dropoffQty", k.rotation_rule AS "rotationRule", k.swap_ratio AS "swapRatio", k.price_protection_eligible AS "priceProtectionEligible",
          k.instructions, k.status, k.actual_pickup_qty AS "actualPickupQty", k.actual_dropoff_qty AS "actualDropoffQty", k.rotation_done AS "rotationDone",
          k.result_notes AS "resultNotes", ${PERSON('cu')} AS "completedByName", k.completed_at AS "completedAt", ${PERSON('u')} AS "createdByName", k.created_at AS "createdAt"
     FROM rackjob_checks k JOIN stores s ON s.id = k.store_id JOIN users u ON u.id = k.created_by
@@ -738,9 +740,9 @@ export class OperationsService {
       await this.assertRow(m, 'merchandising_visits', input.visitId, 'store visit');
       await this.assertRow(m, 'rma_cases', input.rmaCaseId, 'return case');
       const [r] = await m.query(
-        `INSERT INTO rackjob_checks (tenant_id, store_id, product_id, visit_id, rma_case_id, pickup_qty, dropoff_qty, rotation_rule, price_protection_eligible, instructions, created_by)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
-        [this.t, input.storeId, input.productId, input.visitId, input.rmaCaseId, input.pickupQty, input.dropoffQty, input.rotationRule, input.priceProtectionEligible, input.instructions, actor],
+        `INSERT INTO rackjob_checks (tenant_id, store_id, product_id, visit_id, rma_case_id, pickup_qty, dropoff_qty, rotation_rule, price_protection_eligible, instructions, created_by, swap_ratio)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id`,
+        [this.t, input.storeId, input.productId, input.visitId, input.rmaCaseId, input.pickupQty, input.dropoffQty, input.rotationRule, input.priceProtectionEligible, input.instructions, actor, input.swapRatio],
       );
       return r.id as string;
     });

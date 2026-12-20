@@ -31,7 +31,7 @@ export class MailMergeController {
 
   @Post('preview')
   @HttpCode(200)
-  @ApiOperation({ summary: 'ManyMail: personalised e-mail per contact for a client cohort (same filters as survey dispatch) and a mail template' })
+  @ApiOperation({ summary: 'Mail merge: personalised e-mail per contact for a client cohort (same filters as survey dispatch) and a mail template' })
   @ApiBody(OBJ)
   @ApiOkResponse(OBJ)
   preview(@Body() body: unknown, @CurrentUser() identity: AuthenticatedUser): Promise<MailMergePreview> {
@@ -40,7 +40,7 @@ export class MailMergeController {
 
   @Post('send')
   @HttpCode(202)
-  @ApiOperation({ summary: 'ManyMail: send the merged batch through the SMTP relay (503 when not connected; audit: mail_merge.sent)' })
+  @ApiOperation({ summary: 'Mail merge: send the merged batch through the SMTP relay (503 when not connected; audit: mail_merge.sent)' })
   @ApiBody(OBJ)
   @ApiOkResponse(OBJ)
   @ApiErrors(503)

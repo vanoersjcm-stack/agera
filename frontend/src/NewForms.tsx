@@ -229,7 +229,7 @@ function StoreForm({ onDone, onCancel }: FormProps) {
       </Field>
       <Field label={tr("Chain")} hint={tr("Optional: the retailer this store belongs to; leave empty if it is the client itself")}>
         <select value={form.chainId} onChange={(e) => { const chainId = e.target.value; const def = allRelations.find((c) => c.clientId === chainId)?.defaultPartnerId; setForm({ ...form, chainId, partnerId: form.partnerId || def || '' }); }}>
-          <option value="">{tr("No chain (same as client)")}</option>
+          <option value="">{tr("No chain")}</option>
           {chainRelations(allRelations).map((c) => <option key={c.clientId} value={c.clientId}>{c.name}</option>)}
         </select>
       </Field>

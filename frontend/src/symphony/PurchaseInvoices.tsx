@@ -1,3 +1,4 @@
+import { isClientCategory } from '../nexus/ThirdParties';
 import { type FormEvent, useState } from 'react';
 import { api, type CostType, type PurchaseCategory, type PurchaseInvoice } from '../api';
 import { useClients } from '../directory';
@@ -46,7 +47,7 @@ function NewPurchaseDrawer({ onClose, onDone }: { onClose: () => void; onDone: (
         </Field>
         <Field label={t("Cost type")}><select value={f.costType} onChange={set('costType')}>{(Object.keys(COST_TYPE) as CostType[]).map((c) => <option key={c} value={c}>{COST_TYPE[c]}</option>)}</select></Field>
         <Field label={t("For client")} hint={t("Optional: books the cost on this client's margin")}>
-          <select value={f.clientId} onChange={set('clientId')}><option value="">{t("No client (general cost)")}</option>{relations.filter((r) => r.entityCategory === 'client').map((r) => <option key={r.clientId} value={r.clientId}>{r.name}</option>)}</select>
+          <select value={f.clientId} onChange={set('clientId')}><option value="">{t("No client (general cost)")}</option>{relations.filter((r) => isClientCategory(r.entityCategory)).map((r) => <option key={r.clientId} value={r.clientId}>{r.name}</option>)}</select>
         </Field>
         <Field label={t("Description")}><input maxLength={255} value={f.description} onChange={set('description')} /></Field>
         <Field label={t("Amount excl. VAT")}><input type="number" step="0.01" min="0" required value={f.amountExclVat} onChange={set('amountExclVat')} /></Field>

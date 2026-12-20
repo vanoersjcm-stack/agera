@@ -10,6 +10,9 @@ import { useShell } from '../shell';
 import { DetailList, ErrorText, FilterChips, includesText, Loading, SearchInput, StatusBadge, Tabs, useAction, useLoad, TableWrap } from '../ui';
 import { t, tf, live } from '../i18n';
 
+/** Readable work-order number, e.g. WO-0007. */
+export const workOrderNumber = (n: number | undefined) => (n ? `WO-${String(n).padStart(4, '0')}` : '—');
+
 const SUITE_CRUMB = live(() => ({ label: t("RetailPower"), href: '#/retailpower' }));
 const LIST_CRUMB = live(() => ({ label: t("Work orders"), href: '#/retailpower/work-orders' }));
 
@@ -36,12 +39,18 @@ export function WorkOrdersView({ route }: { route: Route }) {
   const q = route.params.get('q') ?? '';
   const clientFilter = useClientFilter();
   const { data, error } = useLoad(() => api.workOrders(clientFilter?.id), [clientFilter?.id]);
+  const visits = useLoad(() => api.visits());
+  const stores = useLoad(() => api.stores());
   const items = data?.items ?? [];
+  const planned = (woId: string) => (visits.data?.items ?? [])
+    .filter((v) => v.workOrderId === woId && (v.status === 'PLANNED' || v.status === 'IN_PROGRESS'))
+    .sort((a, b) => a.visitDate.localeCompare(b.visitDate))[0];
+  const storeName = (id: string) => stores.data?.items.find((s) => s.id === id)?.name ?? '';
   const count = (s: WorkOrderStatus) => items.filter((w) => w.status === s).length;
   const filtered = items.filter(
     (w) =>
       (status === 'all' || (status === 'open' ? w.status === 'PENDING' || w.status === 'IN_PROGRESS' : w.status === status)) &&
-      includesText([w.title, w.description, userName(users, w.assignedUserId, '')], q),
+      includesText([workOrderNumber(w.number), w.title, w.description, userName(users, w.assignedUserId, '')], q),
   );
   return (
     <ViewFrame
@@ -80,7 +89,9 @@ export function WorkOrdersView({ route }: { route: Route }) {
         <TableWrap><table className="grid clickable">
           <thead>
             <tr>
+              <th>{t("No.")}</th>
               <th>{t("Title")}</th>
+              <th>{t("Planned")}</th>
               <th>{t("Status")}</th>
               <th>{t("Assigned to")}</th>
               <th>{t("Last change")}</th>
@@ -89,7 +100,9 @@ export function WorkOrdersView({ route }: { route: Route }) {
           <tbody>
             {filtered.map((w) => (
               <tr key={w.id} onClick={() => navigate(`/retailpower/work-orders/${w.id}`)}>
+                <td>{workOrderNumber(w.number)}</td>
                 <td><a href={`#/retailpower/work-orders/${w.id}`}>{w.title}</a></td>
+                <td>{((v) => (v ? <>{formatDateTime(v.visitDate)}<div className="small muted">{storeName(v.storeId)}</div></> : <span className="muted">{t("Not planned")}</span>))(planned(w.id))}</td>
                 <td><StatusBadge status={w.status} label={WORK_ORDER_STATUS[w.status]} /></td>
                 <td>{userName(users, w.assignedUserId, t("Not assigned"))}</td>
                 <td>{formatDateTime(w.updatedAt)}</td>
@@ -131,7 +144,7 @@ export function WorkOrderDossier({ id }: { id: string }) {
 
   return (
     <ViewFrame
-      title={w.title}
+      title={`${workOrderNumber(w.number)} · ${w.title}`}
       subtitle={
         <>
           <StatusBadge status={w.status} label={WORK_ORDER_STATUS[w.status]} />

@@ -20,6 +20,13 @@ export function nonCompliantStores(alerts: Alert[] | undefined): Map<string, Ale
   return new Map((alerts ?? []).filter((a) => a.anomalyType === 'store_compliance').map((a) => [a.sourceId, a]));
 }
 
+/** Open alerts of any kind per store (compliance, stock, visits …), separate from the compliance status. */
+function openIssueCounts(alerts: Alert[] | undefined): Map<string, number> {
+  const m = new Map<string, number>();
+  for (const a of alerts ?? []) m.set(a.sourceId, (m.get(a.sourceId) ?? 0) + 1);
+  return m;
+}
+
 export function StoresView({ route }: { route: Route }) {
   const { openNew } = useShell();
   const compliance = route.params.get('compliance') ?? 'all';
@@ -27,6 +34,7 @@ export function StoresView({ route }: { route: Route }) {
   const stores = useLoad(() => api.stores());
   const alerts = useLoad(() => (userContext().jobRole === 'FIELD_REPRESENTATIVE' ? Promise.resolve(null) : api.alerts()));
   const flagged = nonCompliantStores(alerts.data?.anomalies);
+  const issues = openIssueCounts(alerts.data?.anomalies);
   const items = stores.data?.items ?? [];
   const clientFilter = useClientFilter();
   const clients = useClients();
@@ -34,7 +42,8 @@ export function StoresView({ route }: { route: Route }) {
   const setParam = (k: string) => (e: { target: { value: string } }) => navigate(withParams(route, { [k]: e.target.value || null }));
   const filtered = items.filter((x) => matchesClient(clientFilter, x.clientId)).filter(
     (s) =>
-      (compliance === 'all' || (compliance === 'not_compliant') === flagged.has(s.id)) &&
+      (compliance === 'all' || (compliance === 'not_compliant' && flagged.has(s.id)) || (compliance === 'compliant' && !flagged.has(s.id))
+        || (compliance === 'open_issues' && issues.has(s.id)) || (compliance === 'ok' && !issues.has(s.id))) &&
       (!partner || s.partnerId === partner) && (!chain || chainOf(s) === chain) && postcodeStarts(s.postalCode, pc) &&
       (!city || s.city === city) && (!country || s.country === country) &&
       includesText([s.name, s.storeCode, s.city, s.address, s.region], q),
@@ -48,7 +57,9 @@ export function StoresView({ route }: { route: Route }) {
           chips={[
             { value: 'all', label: t("All stores"), count: items.filter((s) => matchesClient(clientFilter, s.clientId)).length },
             { value: 'not_compliant', label: t("Not compliant"), count: items.filter((s) => matchesClient(clientFilter, s.clientId) && flagged.has(s.id)).length },
-            { value: 'ok', label: t("No open issues"), count: items.filter((s) => matchesClient(clientFilter, s.clientId) && !flagged.has(s.id)).length },
+            { value: 'compliant', label: t("Compliant"), count: items.filter((s) => matchesClient(clientFilter, s.clientId) && !flagged.has(s.id)).length },
+            { value: 'open_issues', label: t("Open issues"), count: items.filter((s) => matchesClient(clientFilter, s.clientId) && issues.has(s.id)).length },
+            { value: 'ok', label: t("No open issues"), count: items.filter((s) => matchesClient(clientFilter, s.clientId) && !issues.has(s.id)).length },
           ]}
         />
         <SearchInput value={q} onChange={(v) => navigate(withParams(route, { q: v }))} placeholder={t("Filter by name, code or city")} />
@@ -62,8 +73,8 @@ export function StoresView({ route }: { route: Route }) {
       </div>
       {!stores.data && <Loading error={stores.error} />}
       {stores.data && filtered.length === 0 && (
-        <EmptyState title={items.length === 0 ? t("No stores yet") : t("No stores match this filter")} action={<button className="primary" onClick={() => openNew('store')}>{t("+ New store")}</button>}>
-          {items.length === 0 ? t("Add the stores your field team visits.") : t("Try another filter.")}
+        <EmptyState title={items.length === 0 ? t("No stores yet") : t("No stores match this filter")} action={items.length > 0 && <button className="secondary" onClick={() => navigate('/retailpower/stores')}>{t("Reset filters")}</button>}>
+          {items.length === 0 ? t("Add the stores your field team visits with “+ New store” above.") : t("No store matches all filters. Reset the filters to see every store again.")}
         </EmptyState>
       )}
       {filtered.length > 0 && (
@@ -78,6 +89,7 @@ export function StoresView({ route }: { route: Route }) {
               <th>{t("Partner")}</th>
               <th>{t("Region")}</th>
               <th>{t("Compliance")}</th>
+              <th>{t("Open issues")}</th>
             </tr>
           </thead>
           <tbody>
@@ -90,7 +102,8 @@ export function StoresView({ route }: { route: Route }) {
                 <td>{relName(clients, chainOf(s))}</td>
                 <td>{s.partnerId ? <span className="badge">{relName(clients, s.partnerId)}</span> : '—'}</td>
                 <td>{s.region ?? '—'}</td>
-                <td>{flagged.has(s.id) ? <StatusBadge status="not_compliant" label={t("Not compliant")} /> : <span className="muted">{t("No open issues")}</span>}</td>
+                <td>{flagged.has(s.id) ? <StatusBadge status="not_compliant" label={t("Not compliant")} /> : <span className="muted">{t("Compliant")}</span>}</td>
+                <td>{issues.get(s.id) ? <a href={`#/nexus/alerts?q=${encodeURIComponent(s.name)}`} onClick={(e) => e.stopPropagation()}>{issues.get(s.id)}</a> : <span className="muted">0</span>}</td>
               </tr>
             ))}
           </tbody>
@@ -100,8 +113,8 @@ export function StoresView({ route }: { route: Route }) {
   );
 }
 
-/** The chain (retailer) of a store; until a chain is set the store's client is its chain. */
-const chainOf = (s: Store) => s.chainId ?? s.clientId;
+/** The chain (retailer) of a store, independent of its client; empty until a chain is set. */
+const chainOf = (s: Store) => s.chainId;
 const relName = (clients: ClientRef[], id: string | null) => (id ? clients.find((c) => c.clientId === id)?.name ?? '—' : '—');
 const distinctValues = (xs: (string | null)[]) => [...new Set(xs.filter((x): x is string => !!x))].sort((a, b) => a.localeCompare(b));
 const relOptions = (clients: ClientRef[], ids: (string | null)[]) =>
