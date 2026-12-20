@@ -441,8 +441,8 @@ export interface Visit {
 
 export type VisitModel = 'round' | 'dedicated';
 export type SectorPreset = 'retail' | 'b2b' | 'cleaning';
-export type OptionalModule = 'rackjobbing' | 'rma' | 'apparel' | 'fleet';
-export interface WorkspaceSettings { sectorPreset: SectorPreset; disabledModules: OptionalModule[]; billHomeToFirst: boolean; billInterStore: boolean; billLastToHome: boolean; homeLegMinutes: number; paidLunch: boolean; lunchMinutes: number; updatedAt: string | null }
+export type OptionalModule = 'rackjobbing' | 'rma' | 'apparel' | 'fleet' | 'planograms';
+export interface WorkspaceSettings { sectorPreset: SectorPreset; disabledModules: OptionalModule[]; billHomeToFirst: boolean; billInterStore: boolean; billLastToHome: boolean; homeLegMinutes: number; paidLunch: boolean; lunchMinutes: number; roundCapacity: number; dedicatedCapacity: number; updatedAt: string | null }
 export interface RoundStop { id: string; storeId: string; storeName: string; city: string | null; region: string | null; visitModel: VisitModel; windowStart: string | null; windowEnd: string | null; plannedMinutes: number | null; visitDate: string; status: VisitStatus; clockedOut: boolean; clockedIn: boolean }
 export interface BillableDay { userId: string; name: string; day: string; stops: number; firstIn: string; lastOut: string; onSiteMinutes: number; interStoreMinutes: number; homeLegMinutes: number; lunchDeductedMinutes: number; billableMinutes: number; pendingShifts: number }
 

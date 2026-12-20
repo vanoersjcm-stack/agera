@@ -693,7 +693,7 @@ export function AuditRoundDossier({ id }: { id: string }) {
 
 /* ---------- Field calendar (merchandising agenda) ---------- */
 
-/** Model A: a day round of 8–12 stops; model B: 1–2 dedicated visits a day. */
+/** Defaults when Workspace setup can't be read; model A: a day round of 8–12 stops, model B: 1–2 dedicated visits a day. */
 const ROUND_CAPACITY = 12;
 const DEDICATED_CAPACITY = 2;
 
@@ -728,6 +728,9 @@ export function FieldCalendarView({ route }: { route: Route }) {
     return m;
   }, [offset]);
   const visits = useLoad(() => visitsBetween(monday, new Date(monday.getTime() + 7 * 86400000)), [monday.getTime()]);
+  const setup = useLoad(() => api.workspaceSettings());
+  const roundCap = setup.data?.roundCapacity ?? ROUND_CAPACITY;
+  const dedicatedCap = setup.data?.dedicatedCapacity ?? DEDICATED_CAPACITY;
   const days = Array.from({ length: 7 }, (_, i) => new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i));
   const key = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
   const active = (visits.data ?? []).filter((v) => v.status !== 'CANCELLED');
@@ -738,7 +741,7 @@ export function FieldCalendarView({ route }: { route: Route }) {
   const startOf = (v: Visit) => v.windowStart ?? clock(v);
   const routeOrder = (a: Visit, b: Visit) => (regionOf(a) ?? '\uffff').localeCompare(regionOf(b) ?? '\uffff') || startOf(a).localeCompare(startOf(b));
   return (
-    <ViewFrame title={t("Field agenda")} subtitle={tf("Week of {date} · rounds up to {a} stops, dedicated visits up to {b} per rep per day", { date: formatDate(monday.toISOString()), a: ROUND_CAPACITY, b: DEDICATED_CAPACITY })} crumbs={[SUITE, { label: t("Field agenda") }]}
+    <ViewFrame title={t("Field agenda")} subtitle={tf("Week of {date} · rounds up to {a} stops, dedicated visits up to {b} per rep per day", { date: formatDate(monday.toISOString()), a: roundCap, b: dedicatedCap })} crumbs={[SUITE, { label: t("Field agenda") }]}
       actions={
         <>
           <button className="secondary" onClick={() => navigate(withParams(route, { week: String(offset - 1) }))}>{t("‹ Previous week")}</button>
@@ -770,7 +773,7 @@ export function FieldCalendarView({ route }: { route: Route }) {
               {days.map((d) => {
                 const cell = week.filter((v) => v.fieldRepId === rep && key(new Date(v.visitDate)) === key(d)).sort(routeOrder);
                 const rounds = cell.filter((v) => v.visitModel !== 'dedicated').length;
-                const over = rounds > ROUND_CAPACITY || cell.length - rounds > DEDICATED_CAPACITY;
+                const over = rounds > roundCap || cell.length - rounds > dedicatedCap;
                 return (
                   <div key={key(d)} className={`cal-cell${over ? ' over' : ''}`}>
                     {over && <span className="cal-warn">{tf("Over capacity ({n})", { n: cell.length })}</span>}

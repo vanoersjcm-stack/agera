@@ -8,12 +8,13 @@ import { ErrorText, Field, Loading, useAction, useLoad } from '../ui';
 import { live, t, tf } from '../i18n';
 import { applyWorkspace } from '../workspace';
 
-const ALL_MODULES: OptionalModule[] = ['rackjobbing', 'rma', 'apparel', 'fleet'];
+const RETAIL_MODULES: OptionalModule[] = ['rackjobbing', 'rma', 'apparel', 'fleet'];
+const PRESET_OFF: Record<SectorPreset, OptionalModule[]> = { retail: [], b2b: RETAIL_MODULES, cleaning: [...RETAIL_MODULES, 'planograms'] };
 
 const PRESETS: { id: SectorPreset; label: string; description: string }[] = live(() => [
-  { id: 'retail', label: t("Retail"), description: t("Stores, merchandising, rackjobbing, RMA, apparel and fleet") },
+  { id: 'retail', label: t("Retail"), description: t("Stores, merchandising, planograms, rackjobbing, RMA, apparel and fleet") },
   { id: 'b2b', label: t("B2B"), description: t("Business locations; rackjobbing, RMA, apparel and fleet are turned off") },
-  { id: 'cleaning', label: t("Commercial cleaning"), description: t("Sites and cleaning visits; rackjobbing, RMA, apparel and fleet are turned off") },
+  { id: 'cleaning', label: t("Commercial cleaning"), description: t("Sites and cleaning visits; rackjobbing, RMA, apparel, fleet and planograms are turned off") },
 ]);
 
 const MODULES: { id: OptionalModule; label: string }[] = live(() => [
@@ -21,6 +22,7 @@ const MODULES: { id: OptionalModule; label: string }[] = live(() => [
   { id: 'rma', label: t("Returns (RMA) and stock rotation") },
   { id: 'apparel', label: t("Apparel") },
   { id: 'fleet', label: t("Fleet") },
+  { id: 'planograms', label: t("Planograms") },
 ]);
 
 export const hoursMinutes = (m: number) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
@@ -49,7 +51,7 @@ function SetupForm({ initial }: { initial: WorkspaceSettings }) {
   const { notify } = useShell();
   const { busy, error, run } = useAction();
   const set = <K extends keyof WorkspaceSettings>(key: K, value: WorkspaceSettings[K]) => setS({ ...s, [key]: value });
-  const preset = (id: SectorPreset) => setS({ ...s, sectorPreset: id, disabledModules: id === 'retail' ? [] : [...ALL_MODULES] });
+  const preset = (id: SectorPreset) => setS({ ...s, sectorPreset: id, disabledModules: [...PRESET_OFF[id]] });
   const toggle = (m: OptionalModule, on: boolean) => set('disabledModules', on ? s.disabledModules.filter((x) => x !== m) : [...s.disabledModules, m]);
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -97,6 +99,16 @@ function SetupForm({ initial }: { initial: WorkspaceSettings }) {
         )}
         <p className="muted">{tf("Example: 3 stops of 2 hours with 30 minutes between them → {billable} billable.", { billable: hoursMinutes(example(s)) })}</p>
         <p className="muted">{t("Segregation of duties: nobody can sign off their own hours; another coordinator approves them under RetailPower › Validated hours.")}</p>
+      </section>
+      <section className="card-panel">
+        <h2>{t("Agenda capacity")}</h2>
+        <Field label={t("Round stops per rep per day (model A)")}>
+          <input type="number" min={1} max={30} required value={s.roundCapacity} onChange={(e) => set('roundCapacity', Number(e.target.value))} />
+        </Field>
+        <Field label={t("Dedicated visits per rep per day (model B)")}>
+          <input type="number" min={1} max={10} required value={s.dedicatedCapacity} onChange={(e) => set('dedicatedCapacity', Number(e.target.value))} />
+        </Field>
+        <p className="muted">{t("The Field agenda warns when a rep's day has more than this.")}</p>
       </section>
       {s.updatedAt && <p className="muted">{tf("Last changed {date}", { date: formatDateTime(s.updatedAt) })}</p>}
       <ErrorText error={error} />

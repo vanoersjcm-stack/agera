@@ -99,7 +99,7 @@ export function BackOfficeView() {
 
               <TableWrap>
                 <table className="grid">
-                  <thead><tr><th>{t("Chain")}</th><th>{t("Stores")}</th><th>{t("Visits")}</th><th>{t("Completed")}</th><th>{t("Compliant")}</th><th>{t("Not compliant")}</th><th title={t("Stores without a compliance check in the last 30 days")}>{t("Not checked yet")}</th><th>{t("Photos")}</th><th>{t("Last visit")}</th></tr></thead>
+                  <thead><tr><th>{t("Chain")}</th><th>{t("Stores")}</th><th>{t("Visits")}</th><th>{t("Completed")}</th><th>{t("Compliant")}</th><th>{t("Not compliant")}</th><th title={t("Stores without a compliance check yet")}>{t("Not checked yet")}</th><th>{t("Photos")}</th><th>{t("Last visit")}</th></tr></thead>
                   <tbody>
                     {data.chains.length === 0 && (
                       <tr className="muted"><td>{t("No chains yet")}</td><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td><td>—</td></tr>
@@ -395,7 +395,7 @@ function ClockCard({ onChange }: { onChange: () => void }) {
       {shift && (
         <p>
           {t("Clocked in since")} {formatDateTime(shift.clockInAt)}{shift.storeName ? ` · ${shift.storeName}` : ''}
-          {shift.geofenceDistanceM !== null && ` · ${num(shift.geofenceDistanceM)} m ${t("from the store")}`}
+          {shift.geofenceDistanceM !== null && ` · ${num(shift.geofenceDistanceM / 1000, 2)} km ${t("from the store")}`}
           {' '}<button className="primary" disabled={busy} onClick={clockOut}>{t("Clock out")}</button>
         </p>
       )}

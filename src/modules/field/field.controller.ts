@@ -1,10 +1,11 @@
-import { BadRequestException, Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query, UseInterceptors } from '@nestjs/common';
 import { ApiBearerAuth, ApiBody, ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiParam, ApiQuery, ApiTags } from '@nestjs/swagger';
 import type { AuthenticatedUser } from '../auth/authenticated-user.js';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { AllowJobRoles } from '../auth/job-roles.js';
 import { ApiErrors, BEARER_AUTH } from '../core/http/api-docs.js';
 import { amount, asObject, oneOf, optionalDate, optionalString, optionalUuid, parseTimestamp, requiredString } from '../core/http/validation.js';
+import { ModuleSwitchInterceptor } from '../operations/module-switch.interceptor.js';
 import { FieldService, ORDER_STATUSES, type OrderLineInput, type PlanogramItemInput, type ProductInput } from './field.service.js';
 
 const OBJ = { schema: { type: 'object' } };
@@ -103,6 +104,7 @@ export class ProductsController {
 @ApiBearerAuth(BEARER_AUTH)
 @ApiErrors(401, 403)
 @Controller({ path: 'field', version: '1' })
+@UseInterceptors(ModuleSwitchInterceptor)
 export class FieldController {
   constructor(private readonly field: FieldService) {}
 

@@ -19,6 +19,7 @@ const LABELS: Record<SectorPreset, Record<string, string>> = { retail: {}, b2b: 
 const PAGE_MODULES: Record<string, OptionalModule[]> = {
   '/retailpower/rackjobbing': ['rackjobbing', 'rma'],
   '/retailpower/fleet': ['fleet', 'apparel'],
+  '/retailpower/planograms': ['planograms'],
 };
 
 function cached(): Workspace {

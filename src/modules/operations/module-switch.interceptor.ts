@@ -8,6 +8,7 @@ const MODULE_OF: Record<string, OptionalModule> = {
   rma: 'rma',
   'stock-claims': 'rma',
   rackjobbing: 'rackjobbing',
+  planograms: 'planograms',
 };
 
 /** Changes in a module that Workspace setup turned off are refused; existing records stay readable. */
@@ -18,7 +19,7 @@ export class ModuleSwitchInterceptor implements NestInterceptor {
   async intercept(context: ExecutionContext, next: CallHandler): Promise<Observable<unknown>> {
     const request = context.switchToHttp().getRequest<{ method: string; originalUrl?: string; url: string }>();
     if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method)) {
-      const segment = /\/operations\/([a-z-]+)/.exec(request.originalUrl ?? request.url)?.[1];
+      const segment = /\/(?:operations|field)\/([a-z-]+)/.exec(request.originalUrl ?? request.url)?.[1];
       const module = segment ? MODULE_OF[segment] : undefined;
       if (module) await this.ops.assertModule(module);
     }

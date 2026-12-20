@@ -9,5 +9,6 @@ import { OperationsService } from './operations.service.js';
   imports: [CoreModule, UserModule, InvoicesModule],
   controllers: [OperationsController],
   providers: [OperationsService],
+  exports: [OperationsService],
 })
 export class OperationsModule {}

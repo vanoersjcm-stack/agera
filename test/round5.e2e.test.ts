@@ -27,7 +27,7 @@ before(async () => {
 
 after(async () => {
   await api(hq, 'PATCH', `${base}/settings`, {
-    sectorPreset: 'retail', disabledModules: [], billHomeToFirst: false, billInterStore: true, billLastToHome: false, homeLegMinutes: 30, paidLunch: false, lunchMinutes: 30,
+    sectorPreset: 'retail', disabledModules: [], billHomeToFirst: false, billInterStore: true, billLastToHome: false, homeLegMinutes: 30, paidLunch: false, lunchMinutes: 30, roundCapacity: 12, dedicatedCapacity: 2,
   });
 });
 
@@ -53,6 +53,21 @@ describe('workspace setup', () => {
     assert.equal((await api(hq, 'GET', `${base}/rma`)).status, 200);
     await api(hq, 'PATCH', `${base}/settings`, { disabledModules: [] });
     assert.equal((await api(hq, 'POST', `${base}/rma`, {})).status, 400, 'back on: normal validation');
+  });
+
+  it('turns planograms off as a module and sets the agenda capacity per organisation', async () => {
+    assert.equal((await api(hq, 'PATCH', `${base}/settings`, { roundCapacity: 0 })).status, 400);
+    assert.equal((await api(hq, 'PATCH', `${base}/settings`, { dedicatedCapacity: 11 })).status, 400);
+    const saved = await api<{ disabledModules: string[]; roundCapacity: number; dedicatedCapacity: number }>(hq, 'PATCH', `${base}/settings`, {
+      disabledModules: ['planograms'], roundCapacity: 10, dedicatedCapacity: 3,
+    });
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    assert.deepEqual([saved.body.disabledModules, saved.body.roundCapacity, saved.body.dedicatedCapacity], [['planograms'], 10, 3]);
+    const refused = await api<{ message: string }>(hq, 'POST', '/v1/field/planograms', { name: 'Off' });
+    assert.equal(refused.status, 403);
+    assert.match(refused.body.message, /Planograms is turned off/);
+    assert.equal((await api(hq, 'GET', '/v1/field/planograms')).status, 200, 'existing planograms stay readable');
+    await api(hq, 'PATCH', `${base}/settings`, { disabledModules: [], roundCapacity: 12, dedicatedCapacity: 2 });
   });
 });
 

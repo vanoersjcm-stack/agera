@@ -105,6 +105,8 @@ function settingsFields(raw: Record<string, unknown>): SettingsInput {
   }
   if (raw.homeLegMinutes !== undefined) out.homeLegMinutes = int('homeLegMinutes', raw.homeLegMinutes, 0, 240);
   if (raw.lunchMinutes !== undefined) out.lunchMinutes = int('lunchMinutes', raw.lunchMinutes, 0, 120);
+  if (raw.roundCapacity !== undefined) out.roundCapacity = int('roundCapacity', raw.roundCapacity, 1, 30);
+  if (raw.dedicatedCapacity !== undefined) out.dedicatedCapacity = int('dedicatedCapacity', raw.dedicatedCapacity, 1, 10);
   if (Object.keys(out).length === 0) throw new BadRequestException('Nothing to change');
   return out;
 }
