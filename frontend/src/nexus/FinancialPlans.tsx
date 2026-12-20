@@ -7,6 +7,8 @@ import { IdmsBadge, IdmsControl } from '../Idms';
 import { EmptyState, ViewFrame } from '../Layout';
 import { navigate, type Route, withParams } from '../router';
 import { useShell } from '../shell';
+import { userContext } from '../context';
+import { canEditFinancePlans } from '../suites';
 import { type ClientRef, useClients } from '../directory';
 import { DetailList, ErrorText, Field, FilterChips, includesText, Loading, SearchInput, StatusBadge, useAction, useLoad, TableWrap } from '../ui';
 import { t as tr, locale, live } from '../i18n';
@@ -29,7 +31,7 @@ export function FinancialPlansView({ route }: { route: Route }) {
   const clients = useClients();
   const filtered = items.filter((m) => (status === 'all' || m.status === status) && includesText([m.modelName, planClient(m.metadata, clients)], q));
   return (
-    <ViewFrame title={tr("Financial plans")} crumbs={[SUITE_CRUMB, { label: tr("Financial plans") }]} actions={<button className="primary" onClick={() => openNew('financial_plan')}>{tr("+ New financial plan")}</button>}>
+    <ViewFrame title={tr("Financial plans")} crumbs={[SUITE_CRUMB, { label: tr("Financial plans") }]} actions={canEditFinancePlans(userContext()) && <button className="primary" onClick={() => openNew('financial_plan')}>{tr("+ New financial plan")}</button>}>
       <div className="list-toolbar">
         <FilterChips
           value={status}
@@ -45,7 +47,7 @@ export function FinancialPlansView({ route }: { route: Route }) {
       </div>
       {!data && <Loading error={error} />}
       {data && filtered.length === 0 && (
-        <EmptyState title={items.length === 0 ? tr("No financial plans yet") : tr("No plans match this filter")} action={<button className="primary" onClick={() => openNew('financial_plan')}>{tr("+ New financial plan")}</button>}>
+        <EmptyState title={items.length === 0 ? tr("No financial plans yet") : tr("No plans match this filter")} action={canEditFinancePlans(userContext()) && <button className="primary" onClick={() => openNew('financial_plan')}>{tr("+ New financial plan")}</button>}>
           {items.length === 0 ? tr("A financial plan holds the expected revenue and costs per period, for example for one client contract.") : undefined}
         </EmptyState>
       )}
@@ -230,7 +232,8 @@ export function PlanDossier({ id }: { id: string }) {
       </ViewFrame>
     );
   }
-  const editable = m.status !== 'archived';
+  const canEdit = canEditFinancePlans(userContext());
+  const editable = canEdit && m.status !== 'archived';
   const setStatus = (status: PlanStatus, message: string, confirm?: string) => {
     if (confirm && !window.confirm(confirm)) return;
     void action.run(() => api.setModelStatus(id, status)).then((r) => r && (notify(message), plan.reload()));
@@ -249,14 +252,14 @@ export function PlanDossier({ id }: { id: string }) {
       actions={
         <>
           {m.status === 'approved' && <a className="button-link" href={`#/symphony/profit-loss?modelId=${id}`}>View in Profit &amp; loss</a>}
-          {m.status !== 'archived' && (
+          {canEdit && m.status !== 'archived' && (
             <button className="secondary" disabled={action.busy} onClick={() => setStatus('archived', 'Plan archived', 'Archive this plan? It no longer counts in Profit & loss and Alerts.')}>
               {tr("Archive")}</button>
           )}
-          {m.status === 'draft' && (
+          {canEdit && m.status === 'draft' && (
             <button className="primary" disabled={action.busy} onClick={() => setStatus('approved', 'Plan approved')}>{tr("Approve plan ✓")}</button>
           )}
-          {m.status === 'archived' && (
+          {canEdit && m.status === 'archived' && (
             <button className="secondary" disabled={action.busy} onClick={() => setStatus('draft', 'Plan restored as draft')}>{tr("Restore as draft")}</button>
           )}
         </>
@@ -268,7 +271,7 @@ export function PlanDossier({ id }: { id: string }) {
         <li className={m.status === 'archived' ? 'current' : undefined}><span className="step-index">3</span>{tr("Archived")}</li>
       </ol>
       <ErrorText error={action.error} />
-      <ApprovalPanel entityType="financial_plan" entityId={id} canRequest={m.status === 'draft'} onChanged={plan.reload} />
+      <ApprovalPanel entityType="financial_plan" entityId={id} canRequest={canEdit && m.status === 'draft'} onChanged={plan.reload} />
       <DetailList items={[['Client', planClient(m.metadata, clients)], ['Fiscal year', String(m.fiscalYear)], ['Created', formatDate(m.createdAt)]]} />
       <p className="muted">Only approved plans count in Profit &amp; loss and Alerts.</p>
       <div className="section-head">

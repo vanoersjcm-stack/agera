@@ -29,7 +29,7 @@ import { AuditRoundDossier, AuditRoundsView, FieldCalendarView, FieldOrderDossie
 import { DealDossier, DealsView, PipelineBoard } from './vanguard/Pipeline';
 import { navigate, type Route, useRoute } from './router';
 import { type NewDefaults, type NewKind, ShellContext } from './shell';
-import { editionName, hiddenForRole, LEGACY_ROUTES, lastSuite, navFor, topicsFor, readOnlySuite, suitesFor, PORTAL_NAV, previewTier, rememberSuite, setActiveTier, setPreviewTier, SUITES, type Suite, type SuiteId, suiteName } from './suites';
+import { canEditFinancePlans, editionName, FINANCE_PLAN_ROUTES, hiddenForRole, LEGACY_ROUTES, lastSuite, navFor, topicsFor, readOnlySuite, suitesFor, PORTAL_NAV, previewTier, rememberSuite, setActiveTier, setPreviewTier, SUITES, type Suite, type SuiteId, suiteName } from './suites';
 import { CREDIT_HOLDS_CHANGED, CreditControlView } from './symphony/CreditControl';
 import { InvoicesView } from './symphony/Invoices';
 import { PurchaseInvoicesView } from './symphony/PurchaseInvoices';
@@ -373,7 +373,7 @@ const SEARCH_TYPE: Record<string, string> = live(() => ({
 function NewMenu({ suite, user, tier, onPick }: { suite: SuiteId; user: UserContext; tier: LicenseTier; onPick: (kind: NewKind) => void }) {
   const { open, setOpen, ref } = useDropdown();
   const current = SUITES.find((s) => s.id === suite)!.name as 'Nexus' | 'RetailPower' | 'Symphony';
-  const allowed = NEW_ITEMS.filter((i) => (!i.platformAdminOnly || user.isPlatformAdmin) && (!i.adminOnly || user.role === 'admin' || user.isPlatformAdmin));
+  const allowed = NEW_ITEMS.filter((i) => (!i.platformAdminOnly || user.isPlatformAdmin) && (!i.adminOnly || user.role === 'admin' || user.isPlatformAdmin) && (canEditFinancePlans(user) || (i.kind !== 'financial_plan' && i.kind !== 'price_list')));
   const docs = current === 'RetailPower' ? [] : allowed.filter((i) => i.group === 'Document');
   const items = allowed.filter((i) => i.group === current || i.also?.includes(current));
   const heading = current === 'Symphony' && tier === 'vanguard' ? tr("Vanguard") : current;
@@ -683,6 +683,9 @@ export function App() {
 
   if (redirect) return null;
 
+  const financeRoute = FINANCE_PLAN_ROUTES.some((p) => route.path.startsWith(p));
+  const viewOnlySuite = readOnlySuite(suite.id, user) && !(financeRoute && canEditFinancePlans(user));
+  const financeViewOnly = financeRoute && !canEditFinancePlans(user);
   return (
     <ShellContext.Provider value={shell}>
       <div className={`shell suite-${external ? 'portal' : suite.id} tier-${tier}`}>
@@ -723,14 +726,15 @@ export function App() {
           ) : (
             <SideNav topics={topicsFor(suite.id, user)} path={route.path} heading={`${brand} · ${suite.tagline}`} />
           )}
-          <main className={!external && readOnlySuite(suite.id, user) ? 'readonly-suite' : undefined}>
+          <main className={!external && (viewOnlySuite || financeViewOnly) ? 'readonly-suite' : undefined}>
             {preview && preview !== tenant?.licenseTier && (
               <p className="callout readonly-banner">
                 {tr("Previewing the interface of")} <strong>{editionName(preview)}</strong>{tr(". Server-side limits still follow this organisation’s real edition.")}{' '}
                 <button className="link-button" onClick={() => setPreviewTier(null)}>{tr("Stop preview")}</button>
               </p>
             )}
-            {!external && readOnlySuite(suite.id, user) && <p className="callout readonly-banner">{tr("Your role can view this suite but not change it.")}</p>}
+            {!external && viewOnlySuite && <p className="callout readonly-banner">{tr("Your role can view this suite but not change it.")}</p>}
+            {!external && financeViewOnly && <p className="callout readonly-banner">{tr("Your role can view financial plans and price lists but not change them.")}</p>}
             {tenant?.readOnly && (
               <p className="callout readonly-banner">
                 {tr("You are viewing")} <strong>{tenant.name}</strong>  {tr("read-only. Changes are only possible in your own organisation.")}{' '}

@@ -29,6 +29,8 @@ const AREA: Record<string, Area> = {
   FieldController: 'retailpower', OperationsController: 'retailpower', WorkOrdersController: 'retailpower', VisitsController: 'retailpower',
   VisitRecordsController: 'retailpower', StoresController: 'retailpower',
 };
+/** Financial plans and price lists: HQ admins change them; account managers only read them (in Nexus and Symphony). */
+const FINANCE_PLANNING = new Set(['FinancialsController', 'PriceListsController']);
 /** Controllers whose POST endpoints only read (queries, exports). */
 const READ_ONLY_POSTS = new Set(['ReportsController']);
 
@@ -39,8 +41,9 @@ export function mayAccess(role: JobRole, controller: string, write: boolean, coo
   if (!area) return true;
   switch (role) {
     case 'HQ_ADMIN':
-      return area === 'symphony' || area === 'workflow' || !write || controller === 'OperationsController';
+      return area === 'symphony' || area === 'workflow' || !write || controller === 'OperationsController' || FINANCE_PLANNING.has(controller);
     case 'ACCOUNT_MANAGER':
+      if (FINANCE_PLANNING.has(controller)) return !write;
       if (area === 'nexus' || area === 'workflow') return true;
       if (['AuditController', 'CreditHoldsController', 'AutomationController', 'RetentionController'].includes(controller)) return false;
       return !write;

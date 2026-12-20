@@ -10,6 +10,8 @@ import { navigate, type Route, withParams } from '../router';
 import { type NewDefaults, useShell } from '../shell';
 import { Drawer, ErrorText, Field, FilterChips, FormActions, Loading, StatusBadge, useAction, useLoad, TableWrap } from '../ui';
 import { money } from './Clients';
+import { userContext } from '../context';
+import { canEditFinancePlans } from '../suites';
 import { t as tr, tf, live } from '../i18n';
 
 const SUITE = live(() => ({ label: tr("Nexus"), href: '#/nexus' }));
@@ -114,7 +116,7 @@ export function PriceListsView({ route }: { route: Route }) {
   const lists = useLoad(() => api.priceLists(), []);
   const items = (lists.data ?? []).filter((l) => (show === 'all' || l.active === (show === 'active')) && (!filter || l.clientId === filter.id || l.clientId === null));
   return (
-    <ViewFrame title={tr("Price lists")} subtitle={tr("Client-specific and volume prices on top of the product catalogue")} crumbs={[SUITE, { label: tr("Price lists") }]} actions={<button className="primary" onClick={() => openNew('price_list')}>{tr("+ New price list")}</button>}>
+    <ViewFrame title={tr("Price lists")} subtitle={tr("Client-specific and volume prices on top of the product catalogue")} crumbs={[SUITE, { label: tr("Price lists") }]} actions={canEditFinancePlans(userContext()) && <button className="primary" onClick={() => openNew('price_list')}>{tr("+ New price list")}</button>}>
       <div className="list-toolbar">
         <FilterChips value={show} onChange={(v) => navigate(withParams(route, { show: v === 'active' ? null : v }))} chips={[{ value: 'active', label: tr("Active") }, { value: 'inactive', label: tr("Inactive") }, { value: 'all', label: tr("All") }]} />
       </div>
@@ -166,13 +168,16 @@ export function PriceListDossier({ id }: { id: string }) {
   const crumbs = [SUITE, { label: tr("Price lists"), href: '#/nexus/price-lists' }];
   if (!list.data) return <ViewFrame title={tr("Price list")} crumbs={[...crumbs, { label: tr("Loading…") }]}><Loading error={list.error} /></ViewFrame>;
   const l = list.data;
+  const canEdit = canEditFinancePlans(userContext());
   return (
     <ViewFrame title={l.name} subtitle={l.clientName ? tf("Prices for {client}", { client: l.clientName }) : tr("General price list")} crumbs={[...crumbs, { label: l.name }]}
       actions={<>
         <button className="secondary" onClick={() => downloadPriceTemplate(l)}>{tr("Export (.xlsx)")}</button>
+        {canEdit && <>
         <button className="primary" onClick={() => setImporting(true)}>{tr("Import prices")}</button>
         <button className="secondary" onClick={() => setEditing(true)}>{tr("Edit")}</button>
         <button className="secondary" disabled={action.busy} onClick={() => void action.run(() => api.updatePriceList(id, { active: !l.active })).then((r) => r && (notify(r.active ? tr("Price list activated") : tr("Price list deactivated")), list.reload()))}>{l.active ? tr("Deactivate") : tr("Activate")}</button>
+        </>}
       </>}>
       <ErrorText error={action.error} />
       <p className="muted">{l.active ? tr("Active") : tr("Inactive")}  {tr("· valid")} {l.validFrom ? formatDate(l.validFrom) : 'always'} – {l.validTo ? formatDate(l.validTo) : 'open'}{l.clientId && <> · <a href={`#/nexus/clients/${l.clientId}`}>{tr("open client")}</a></>}</p>

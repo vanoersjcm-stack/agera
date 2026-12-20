@@ -36,6 +36,14 @@ export function readOnlySuite(suite: SuiteId, user: UserContext): boolean {
   return false;
 }
 
+/** Financial plans and price lists are changed by HQ admins (and accounts without a job role); account managers only view them. */
+export function canEditFinancePlans(user: UserContext): boolean {
+  return user.isPlatformAdmin || !user.jobRole || user.jobRole === 'HQ_ADMIN' || user.jobRole === 'PLATFORM_ADMIN';
+}
+
+/** Pages where HQ admins may make changes although the suite is otherwise view-only for them. */
+export const FINANCE_PLAN_ROUTES = ['/nexus/financial-plans', '/nexus/price-lists'];
+
 const MANAGER_HIDDEN = new Set(['/symphony/credit-control', '/symphony/automations', '/symphony/activity', '/symphony/retention']);
 
 /** Pages a job role may not open, even by typing the address. */

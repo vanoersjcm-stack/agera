@@ -118,17 +118,24 @@ describe('Profit & loss scoping and plan-line category', () => {
   });
 
   it('plan lines carry existing-contract baseline vs. new-business category', async () => {
-    const model = await api<{ id: string }>(adam, 'POST', '/v1/financials/models', { modelName: `R45 plan ${stamp}`, fiscalYear: 2026 });
+    const model = await api<{ id: string }>(hannah, 'POST', '/v1/financials/models', { modelName: `R45 plan ${stamp}`, fiscalYear: 2026 });
     assert.equal(model.status, 201, JSON.stringify(model.body));
-    const base = await api<{ id: string; lineCategory: string }>(adam, 'POST', `/v1/financials/models/${model.body.id}/line-items`, { category: 'revenue', periodCode: '2026-Q1', projectedAmount: '1000.00' });
+    // Account managers only read financial plans and price lists (Hans, 2026-12).
+    assert.equal((await api(adam, 'GET', `/v1/financials/models/${model.body.id}`)).status, 200);
+    assert.equal((await api(adam, 'POST', '/v1/financials/models', { modelName: 'AM plan', fiscalYear: 2026 })).status, 403);
+    assert.equal((await api(adam, 'POST', `/v1/financials/models/${model.body.id}/line-items`, { category: 'revenue', periodCode: '2026-Q1', projectedAmount: '1' })).status, 403);
+    assert.equal((await api(adam, 'PATCH', `/v1/financials/models/${model.body.id}/status`, { status: 'approved' })).status, 403);
+    assert.equal((await api(adam, 'GET', '/v1/price-lists')).status, 200);
+    assert.equal((await api(adam, 'POST', '/v1/price-lists', { name: 'AM list', items: [] })).status, 403);
+    const base = await api<{ id: string; lineCategory: string }>(hannah, 'POST', `/v1/financials/models/${model.body.id}/line-items`, { category: 'revenue', periodCode: '2026-Q1', projectedAmount: '1000.00' });
     assert.equal(base.status, 201, JSON.stringify(base.body));
     assert.equal(base.body.lineCategory, 'existing_contract');
-    const growth = await api<{ id: string; lineCategory: string }>(adam, 'POST', `/v1/financials/models/${model.body.id}/line-items`, { category: 'revenue', lineCategory: 'new_business', periodCode: '2026-Q2', projectedAmount: '500.00' });
+    const growth = await api<{ id: string; lineCategory: string }>(hannah, 'POST', `/v1/financials/models/${model.body.id}/line-items`, { category: 'revenue', lineCategory: 'new_business', periodCode: '2026-Q2', projectedAmount: '500.00' });
     assert.equal(growth.body.lineCategory, 'new_business');
-    const moved = await api<{ lineCategory: string }>(adam, 'PATCH', `/v1/financials/line-items/${base.body.id}`, { lineCategory: 'new_business' });
+    const moved = await api<{ lineCategory: string }>(hannah, 'PATCH', `/v1/financials/line-items/${base.body.id}`, { lineCategory: 'new_business' });
     assert.equal(moved.body.lineCategory, 'new_business');
-    assert.equal((await api(adam, 'POST', `/v1/financials/models/${model.body.id}/line-items`, { category: 'revenue', lineCategory: '   ', periodCode: '2026-Q1', projectedAmount: '1' })).status, 400);
-    assert.equal((await api(adam, 'POST', `/v1/financials/models/${model.body.id}/line-items`, { category: 'revenue', lineCategory: 'Upsell 2027', periodCode: '2026-Q1', projectedAmount: '1' })).status, 201, 'line category is free text since V45');
+    assert.equal((await api(hannah, 'POST', `/v1/financials/models/${model.body.id}/line-items`, { category: 'revenue', lineCategory: '   ', periodCode: '2026-Q1', projectedAmount: '1' })).status, 400);
+    assert.equal((await api(hannah, 'POST', `/v1/financials/models/${model.body.id}/line-items`, { category: 'revenue', lineCategory: 'Upsell 2027', periodCode: '2026-Q1', projectedAmount: '1' })).status, 201, 'line category is free text since V45');
   });
 });
 
