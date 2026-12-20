@@ -734,7 +734,7 @@ export function FieldCalendarView({ route }: { route: Route }) {
   const week = active.filter((v) => model === 'all' || v.visitModel === model);
   const reps = [...new Set(week.map((v) => v.fieldRepId))].sort((a, b) => userName(users, a).localeCompare(userName(users, b)));
   const storeOf = (id: string) => stores.data?.items.find((s) => s.id === id);
-  const regionOf = (v: Visit) => storeOf(v.storeId)?.region ?? null;
+  const regionOf = (v: Visit) => { const st = storeOf(v.storeId); return st?.region ?? st?.city ?? null; };
   const startOf = (v: Visit) => v.windowStart ?? clock(v);
   const routeOrder = (a: Visit, b: Visit) => (regionOf(a) ?? '\uffff').localeCompare(regionOf(b) ?? '\uffff') || startOf(a).localeCompare(startOf(b));
   return (
