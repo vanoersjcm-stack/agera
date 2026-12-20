@@ -31,6 +31,7 @@ export class ClientInputDto {
   @ApiProperty({ required: false, enum: ENTITY_CATEGORIES, description: "'private' is visible only to its creator" }) entityCategory?: EntityCategory;
   @ApiProperty({ required: false, nullable: true, enum: ORGANIZATION_TYPES }) organizationType?: OrganizationType | null;
   @ApiProperty({ required: false, nullable: true, enum: COMPANY_SIZES, description: 'Only for commercial_enterprise' }) companySize?: CompanySize | null;
+  @ApiProperty({ required: false, description: 'Key account: high-severity issues escalate above the account manager' }) isKeyAccount?: boolean;
   @ApiProperty({ required: false, nullable: true, type: String }) phone?: string | null;
   @ApiProperty({ required: false, nullable: true, type: String }) email?: string | null;
 }
@@ -62,6 +63,7 @@ export class ClientDto {
   @ApiProperty({ enum: ENTITY_CATEGORIES }) entityCategory!: EntityCategory;
   @ApiProperty({ type: String, nullable: true, enum: ORGANIZATION_TYPES }) organizationType!: OrganizationType | null;
   @ApiProperty({ type: String, nullable: true, enum: COMPANY_SIZES }) companySize!: CompanySize | null;
+  @ApiProperty({ description: 'Key account: high-severity issues escalate above the account manager' }) isKeyAccount!: boolean;
   @ApiProperty({ type: String, nullable: true }) phone!: string | null;
   @ApiProperty({ type: String, nullable: true }) email!: string | null;
   @ApiProperty({ type: String, nullable: true, format: 'uuid' }) createdBy!: string | null;
@@ -163,6 +165,10 @@ function clientFields(raw: Record<string, unknown>, partial: boolean): ClientUpd
   if (!partial || raw.organizationType !== undefined) out.organizationType = raw.organizationType == null || raw.organizationType === '' ? null : oneOf('organizationType', raw.organizationType, ORGANIZATION_TYPES);
   if (!partial || raw.companySize !== undefined) out.companySize = raw.companySize == null || raw.companySize === '' ? null : oneOf('companySize', raw.companySize, COMPANY_SIZES);
   if (out.companySize && out.organizationType !== undefined && out.organizationType !== 'commercial_enterprise') throw new BadRequestException('companySize only applies to commercial_enterprise');
+  if (raw.isKeyAccount !== undefined) {
+    if (typeof raw.isKeyAccount !== 'boolean') throw new BadRequestException('isKeyAccount must be true or false');
+    out.isKeyAccount = raw.isKeyAccount;
+  }
   if (!partial || raw.phone !== undefined) out.phone = optionalString('phone', raw.phone, 50)?.trim() || null;
   if (!partial || raw.email !== undefined) {
     const email = optionalString('email', raw.email, 255)?.trim().toLowerCase() || null;

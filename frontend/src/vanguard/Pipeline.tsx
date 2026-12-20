@@ -2,7 +2,7 @@ import { matchesClient, useClientFilter } from '../clientFilter';
 import { type DragEvent, type FormEvent, useState } from 'react';
 import { api, type Deal, type DealPriority, type DealRecord, type DealStage } from '../api';
 import { userContext } from '../context';
-import { readOnlySuite } from '../suites';
+import { readOnlySuite, suiteCrumb } from '../suites';
 import { WorkflowStepper } from '../WorkflowStepper';
 import { useUsers } from '../directory';
 import { formatDate, formatDateTime } from '../labels';
@@ -48,7 +48,7 @@ export function PipelineBoard() {
     <ViewFrame
       title={t("Deal pipeline")}
       subtitle={data ? tf("{n} deals · {value} open pipeline value", { n: deals.length, value: money(total) }) : undefined}
-      crumbs={[SUITE, { label: t("Pipeline") }]}
+      crumbs={[suiteCrumb(), { label: t("Deal pipeline") }]}
       actions={<button className="primary" onClick={() => openNew('deal')}>{t("+ New deal")}</button>}
     >
       <ErrorText error={action.error} />

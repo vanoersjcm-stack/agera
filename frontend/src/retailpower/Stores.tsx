@@ -103,7 +103,7 @@ export function StoresView({ route }: { route: Route }) {
                 <td>{s.partnerId ? <span className="badge">{relName(clients, s.partnerId)}</span> : '—'}</td>
                 <td>{s.region ?? '—'}</td>
                 <td>{flagged.has(s.id) ? <StatusBadge status="not_compliant" label={t("Not compliant")} /> : <span className="muted">{t("Compliant")}</span>}</td>
-                <td>{issues.get(s.id) ? <a href={`#/nexus/alerts?q=${encodeURIComponent(s.name)}`} onClick={(e) => e.stopPropagation()}>{issues.get(s.id)}</a> : <span className="muted">0</span>}</td>
+                <td>{issues.get(s.id) ? <a href={`#/symphony/alerts?type=store_compliance&q=${encodeURIComponent(s.name)}`} onClick={(e) => e.stopPropagation()}>{issues.get(s.id)}</a> : <span className="muted">0</span>}</td>
               </tr>
             ))}
           </tbody>

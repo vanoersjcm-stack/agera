@@ -160,7 +160,7 @@ export const SPECS: [key: string, spec: Spec][] = [
     sql: `SELECT first_name || ' ' || last_name AS name, email, client_id FROM contacts WHERE ${T}`,
     build: (r) => plain(r.name, r.client_id ? `/nexus/clients/${s(r.client_id)}` : null, facts(['E-mail', r.email])),
   }],
-  ['exceptionId', { type: 'Issue', sql: `SELECT title, status FROM exceptions WHERE ${T}`, build: (r, id) => plain(r.title, `/nexus/exceptions/${id}`, facts(['Status', r.status])) }],
+  ['exceptionId', { type: 'Issue', sql: `SELECT title, status FROM exceptions WHERE ${T}`, build: (r, id) => plain(r.title, `/symphony/issues/${id}`, facts(['Status', r.status])) }],
   ['automationId', { type: 'Automation', sql: `SELECT name FROM automations WHERE ${T}`, build: (r, id) => plain(r.name, `/symphony/automations/${id}`) }],
   ['assetId', { type: 'Bookable asset', sql: `SELECT name FROM bookable_assets WHERE ${T}`, build: (r) => plain(r.name, '/symphony/agenda') }],
   ['holdId', {

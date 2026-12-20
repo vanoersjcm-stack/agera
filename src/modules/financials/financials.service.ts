@@ -112,6 +112,32 @@ const PERIOD_START_SQL = `CASE WHEN g.period_code ~ '^[0-9]{4}-Q[1-4]$' THEN mak
   WHEN g.period_code ~ '^[0-9]{4}$' THEN make_date(g.period_code::int, 1, 1) END`;
 const PERIOD_LENGTH_SQL = `CASE WHEN g.period_code ~ '^[0-9]{4}-Q' THEN interval '3 months' WHEN g.period_code ~ '^[0-9]{4}-[0-9]{2}$' THEN interval '1 month' ELSE interval '1 year' END`;
 
+export interface PlanDeviation {
+  lineId: string;
+  modelId: string;
+  modelName: string;
+  clientId: string | null;
+  clientName: string | null;
+  category: FinancialCategory;
+  periodCode: string;
+  currency: string;
+  planned: string;
+  actual: string;
+  variance: string;
+  deviationPercent: number;
+  observedAt: Date;
+}
+
+export interface PlanYear {
+  modelId: string;
+  status: FinancialModelStatus;
+  year: number;
+  revenue: string;
+  costs: string;
+  actualRevenue: string;
+  actualCosts: string;
+}
+
 export interface PnlResult {
   rows: PnlAggregate[];
   totals: PnlAggregate[];
@@ -407,6 +433,46 @@ export class FinancialsService {
       );
       const years = [...new Set([year, ...yearRows.map((r) => Number(r.y))])].sort((a, b) => b - a);
       return { year, years, quarters: periods.slice(0, 4), total: periods[4], ageing };
+    });
+  }
+
+  /** Approved plan lines whose actuals fall short of (revenue) or exceed (costs) the plan, worst first. */
+  deviations(): Promise<PlanDeviation[]> {
+    return this.tx.run((manager) =>
+      manager.query(
+        `SELECT li.id AS "lineId", m.id AS "modelId", m.model_name AS "modelName", m.metadata->>'clientId' AS "clientId",
+                COALESCE(c.name, m.metadata->>'companyName') AS "clientName", li.category, li.period_code AS "periodCode", li.currency,
+                li.projected_amount::text AS planned, li.actual_amount::text AS actual, li.variance::text AS variance,
+                round(abs(li.variance) * 100 / li.projected_amount, 1)::float AS "deviationPercent", li.updated_at AS "observedAt"
+           FROM financial_line_items li
+           JOIN financial_models m ON m.tenant_id = li.tenant_id AND m.id = li.model_id
+           LEFT JOIN clients c ON c.tenant_id = m.tenant_id AND c.id::text = m.metadata->>'clientId'
+          WHERE li.tenant_id = $1 AND m.status = 'approved' AND li.actual_amount IS NOT NULL AND li.projected_amount > 0
+            AND ((li.category IN ('revenue', 'license_fee') AND li.variance < 0) OR (li.category IN ('cogs', 'opex') AND li.variance > 0))
+          ORDER BY "deviationPercent" DESC, li.period_code
+          LIMIT 2000`,
+        [this.context.tenantId],
+      ),
+    );
+  }
+
+  /** Planned and actual revenue and costs per plan per calendar year of the plan lines (draft and approved plans). */
+  planYears(from: number, to: number): Promise<PlanYear[]> {
+    return this.tx.run(async (manager) => {
+      const rows: PlanYear[] = await manager.query(
+        `SELECT m.id AS "modelId", m.status, substr(li.period_code, 1, 4)::int AS year,
+                COALESCE(sum(li.projected_amount) FILTER (WHERE li.category IN ('revenue', 'license_fee')), 0)::numeric(15,2)::text AS revenue,
+                COALESCE(sum(li.projected_amount) FILTER (WHERE li.category IN ('cogs', 'opex')), 0)::numeric(15,2)::text AS costs,
+                COALESCE(sum(li.actual_amount) FILTER (WHERE li.category IN ('revenue', 'license_fee')), 0)::numeric(15,2)::text AS "actualRevenue",
+                COALESCE(sum(li.actual_amount) FILTER (WHERE li.category IN ('cogs', 'opex')), 0)::numeric(15,2)::text AS "actualCosts"
+           FROM financial_line_items li
+           JOIN financial_models m ON m.tenant_id = li.tenant_id AND m.id = li.model_id
+          WHERE li.tenant_id = $1 AND m.status <> 'archived' AND substr(li.period_code, 1, 4)::int BETWEEN $2 AND $3
+          GROUP BY m.id, m.status, year
+          ORDER BY year, m.id`,
+        [this.context.tenantId, from, to],
+      );
+      return rows.map((r) => ({ ...r, year: Number(r.year) }));
     });
   }
 

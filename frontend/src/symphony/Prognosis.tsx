@@ -47,7 +47,7 @@ export function PrognosisView({ route }: { route: Route }) {
   const actuals = Number(data.actuals);
   const adjusted = expansionPct !== 100 || churnPct !== 100 || pipelinePct !== 0;
   const bars: Bar[] = [
-    { label: t("Baseline"), hint: t("Approved financial plans"), value: baseline, start: 0, kind: 'total', href: '#/nexus/financial-plans' },
+    { label: t("Baseline"), hint: t("Approved financial plans"), value: baseline, start: 0, kind: 'total', href: '#/symphony/financial-plans' },
     { label: t("+ Signed expansion"), hint: t("Annual value of active agreements"), value: expansion, start: baseline, kind: 'up', href: '#/nexus/agreements?status=active' },
     ...(pipelinePct > 0 ? [{ label: t("+ Pipeline won"), hint: `${pipelinePct}% of open deals`, value: pipeline, start: baseline + expansion, kind: 'up' as const, href: '#/nexus/pipeline' }] : []),
     { label: t("− Known churn"), hint: t("Agreements ending within 90 days"), value: churn, start: prognosis, kind: 'down', href: '#/nexus/agreements?status=active' },
@@ -71,7 +71,7 @@ export function PrognosisView({ route }: { route: Route }) {
       }
     >
       <div className="wf-columns">
-        <a className="wf-card" href="#/nexus/financial-plans"><small>{t("Baseline target")}</small><strong>{money(baseline)}</strong><span>{t("Approved financial plans")}</span></a>
+        <a className="wf-card" href="#/symphony/financial-plans"><small>{t("Baseline target")}</small><strong>{money(baseline)}</strong><span>{t("Approved financial plans")}</span></a>
         <a className="wf-card up" href="#/nexus/agreements?status=active"><small>{t("(+) Signed expansion")}</small><strong>{money(expansion)}</strong><span>{pipelinePct > 0 ? tf("+ {value} pipeline won", { value: money(pipeline) }) : tf("Open deal pipeline {value}", { value: money(data.openPipeline) })}</span></a>
         <a className="wf-card down" href="#/nexus/agreements?status=active"><small>{t("(−) Known churn")}</small><strong>{money(churn)}</strong><span>{t("Agreements ending within 90 days")}</span></a>
         <div className="wf-card live"><small>{adjusted ? t("Prognosis (what-if)") : t("Live prognosis run-rate")}</small><strong>{money(prognosis)}</strong><span>{t("Baseline + expansion − churn")}</span></div>

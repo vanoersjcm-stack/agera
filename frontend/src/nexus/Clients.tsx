@@ -9,7 +9,7 @@ import { ClientInvoicesPanel } from '../symphony/Invoices';
 import { HealthBadge } from '../symphony/Workflow';
 import { ACTIVITY_TYPE, AGREEMENT_STATUS, CLIENT_STATUS, CREDIT_STATUS, formatDate, formatDateTime, PLAN_STATUS, ROOM_STATUS } from '../labels';
 import { EmptyState, ViewFrame } from '../Layout';
-import { navigate, type Route, withParams } from '../router';
+import { navigate, type Route, suiteBase, withParams } from '../router';
 import { useShell } from '../shell';
 import { DetailList, Drawer, ErrorText, Field, FilterChips, FormActions, includesText, Loading, SearchInput, StatusBadge, Tabs, useAction, useLoad, TableWrap } from '../ui';
 import { ClientImportDrawer } from './ClientImport';
@@ -198,6 +198,7 @@ function EditClientDrawer({ client, onClose, onSaved }: { client: Client; onClos
     entityCategory: client.entityCategory ?? 'client',
     organizationType: client.organizationType ?? '',
     companySize: client.companySize ?? '',
+    isKeyAccount: client.isKeyAccount ? 'yes' : '',
     phone: client.phone ?? '',
     email: client.email ?? '',
   });
@@ -228,6 +229,7 @@ function EditClientDrawer({ client, onClose, onSaved }: { client: Client; onClos
         entityCategory: form.entityCategory as EntityCategory,
         organizationType: (form.organizationType || null) as OrganizationType | null,
         companySize: form.organizationType === 'commercial_enterprise' ? ((form.companySize || null) as CompanySize | null) : null,
+        isKeyAccount: isClientCategory(form.entityCategory as EntityCategory) && form.isKeyAccount === 'yes',
         phone: opt(form.phone),
         email: opt(form.email),
       }),
@@ -286,6 +288,11 @@ function EditClientDrawer({ client, onClose, onSaved }: { client: Client; onClos
           </select>
         </Field>
         {isClientCategory(form.entityCategory as EntityCategory) && <SharedManagersField value={shared} primary={form.accountManagerId} onChange={setShared} />}
+        {isClientCategory(form.entityCategory as EntityCategory) && (
+          <Field label={tr("Key account")} hint={tr("High-severity issues for a key account escalate to the account manager's team lead, or to HQ.")}>
+            <label className="check"><input type="checkbox" checked={form.isKeyAccount === 'yes'} onChange={(e) => setForm({ ...form, isKeyAccount: e.target.checked ? 'yes' : '' })} /> {tr("This client is a key account")}</label>
+          </Field>
+        )}
         <Field label={tr("Payment terms")}><input required maxLength={100} value={form.paymentTerms} onChange={set('paymentTerms')} /></Field>
         <div className="field-row">
           <Field label={tr("Credit limit (EUR)")}><input type="number" min={0} step="0.01" value={form.creditLimit} onChange={set('creditLimit')} /></Field>
@@ -606,8 +613,8 @@ export function ClientDossier({ id, route }: { id: string; route: Route }) {
               <thead><tr><th>{tr("Plan")}</th><th>{tr("Fiscal year")}</th><th>{tr("Status")}</th></tr></thead>
               <tbody>
                 {plans.map((p) => (
-                  <tr key={p.id} onClick={() => navigate(`/nexus/financial-plans/${p.id}`)}>
-                    <td><a href={`#/nexus/financial-plans/${p.id}`}>{p.modelName}</a></td>
+                  <tr key={p.id} onClick={() => navigate(`${suiteBase()}/financial-plans/${p.id}`)}>
+                    <td><a href={`#${suiteBase()}/financial-plans/${p.id}`}>{p.modelName}</a></td>
                     <td>{p.fiscalYear}</td>
                     <td><StatusBadge status={p.status} label={PLAN_STATUS[p.status]} /></td>
                   </tr>

@@ -37,7 +37,7 @@ export function SymphonyOverview() {
   return (
     <ViewFrame title={tr("Overview")} crumbs={[{ label: tr("Symphony") }]} subtitle={tr("Key figures across Nexus and RetailPower")}>
       <div className="tiles">
-        {!limited && <Tile href="#/nexus/alerts" value={n(alertCount)} label={tr("Open alerts")} tone={alertCount ? 'bad' : undefined} />}
+        {!limited && <Tile href="#/symphony/alerts" value={n(alertCount)} label={tr("Open alerts")} tone={alertCount ? 'bad' : undefined} />}
         {!limited && <Tile href="#/nexus/agreements?status=pending_approval" value={n(agreements.data?.filter((a) => a.status === 'pending_approval').length)} label={tr("Agreements awaiting approval")} />}
         <Tile href="#/retailpower/work-orders" value={n(workOrders.data?.items.filter((w) => w.status === 'PENDING' || w.status === 'IN_PROGRESS').length)} label={tr("Open work orders")} />
         <Tile href="#/retailpower/store-visits" value={n(visits.data?.items.filter((v) => v.status === 'PLANNED' || v.status === 'IN_PROGRESS').length)} label={tr("Planned and ongoing store visits")} />
@@ -75,7 +75,7 @@ const AUDIT_TARGETS: [key: string, label: string, href: (id: string) => string][
   ['eventId', 'Agenda item', (id) => `/symphony/agenda?event=${id}`],
   ['approvalId', 'Approval', (id) => `/symphony/approvals/${id}`],
   ['automationId', 'Automation', (id) => `/symphony/automations/${id}`],
-  ['exceptionId', 'Issue', (id) => `/nexus/exceptions/${id}`],
+  ['exceptionId', 'Issue', (id) => `/symphony/issues/${id}`],
   ['clientId', 'Client', (id) => `/nexus/clients/${id}`],
 ];
 

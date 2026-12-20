@@ -1,6 +1,7 @@
 import type { LicenseTier } from './api';
 import type { UserContext } from './context';
 import { t, live } from './i18n';
+import { suiteBase } from './router';
 
 export type SuiteId = 'symphony' | 'nexus' | 'retailpower';
 
@@ -16,6 +17,12 @@ export const SUITES: Suite[] = live(() => ([
   { id: 'nexus', name: 'Nexus', tagline: t("Commercial & Client Portal"), home: '/nexus' },
   { id: 'retailpower', name: 'RetailPower', tagline: t("Field & Shelf Execution"), home: '/retailpower' },
 ]));
+
+/** Breadcrumb root for a page shared by Symphony and Nexus. */
+export function suiteCrumb(): { label: string; href: string } {
+  const base = suiteBase();
+  return base === '/symphony' ? { label: brandLabel(t("Symphony")), href: '#/symphony' } : { label: t("Nexus"), href: '#/nexus' };
+}
 
 export interface NavItem {
   path: string;
@@ -71,6 +78,11 @@ function navItems(suite: SuiteId, user: UserContext): NavItem[] {
         { path: '/symphony/prognosis', label: t("Prognosis"), description: t("Run-rate waterfall with what-if sliders") },
         { path: '/symphony/invoices', label: t("Invoices"), description: t("Sales invoices, credit notes and payments") },
         { path: '/symphony/purchase-invoices', label: t("Purchase invoices"), description: t("Supplier invoices: cost of goods and operating costs") },
+        { path: '/symphony/financial-plans', label: t("Financial plans & approvals"), description: t("Financial plans per client: plan lines, actuals, difference and approval") },
+        { path: '/symphony/pipeline', label: t("Deal pipeline"), description: t("Deals per stage; move them forward with one click") },
+        { path: '/symphony/price-lists', label: t("Price lists"), description: t("Client and volume prices on top of the catalogue") },
+        { path: '/symphony/alerts', label: t("Alerts"), description: t("Plan deviations, inactive rooms, non-compliant stores") },
+        { path: '/symphony/issues', label: t("Issues"), description: t("Issues with an owner, severity and resolution") },
         ...(user.jobRole === null || ['PLATFORM_ADMIN', 'HQ_ADMIN', 'ACCOUNT_MANAGER'].includes(user.jobRole)
           ? [{ path: '/symphony/profit-loss', label: t("Profit & loss"), description: t("Internal margin report: plan versus actual per period") }]
           : []),
@@ -108,11 +120,9 @@ function navItems(suite: SuiteId, user: UserContext): NavItem[] {
         { path: '/nexus/deals', label: t("Deals"), description: t("Deal list with filters, owners and due dates") },
         { path: '/nexus/agreements', label: t("Agreements"), description: t("Client agreements and approvals") },
         { path: '/nexus/client-rooms', label: t("Client rooms"), description: t("Online rooms per client deal, with engagement") },
-        { path: '/nexus/financial-plans', label: t("Plan lines & approval"), description: t("Financial plans per client: plan lines, actuals, difference and approval") },
+        { path: '/nexus/financial-plans', label: t("Financial plans & approvals"), description: t("Financial plans per client: plan lines, actuals, difference and approval") },
         { path: '/nexus/price-lists', label: t("Price lists"), description: t("Client and volume prices on top of the catalogue") },
         { path: '/nexus/templates', label: t("Document templates"), description: t("Proposals and letters filled with client data") },
-        { path: '/nexus/exceptions', label: t("Issues"), description: t("Issues with an owner, severity and resolution") },
-        { path: '/nexus/alerts', label: t("Alerts"), description: t("Plan deviations, inactive rooms, non-compliant stores") },
         { path: '/nexus/mail-merge', label: t("Mail merge"), description: t("Personalised e-mail to a group of clients from a template") },
         { path: '/nexus/print', label: t("Print & Scan"), description: t("Pull printing with a release code, and scans into the client's document vault") },
         { path: '/nexus/surveys', label: t("Surveys & feedback"), description: t("Design surveys, send them to clients and see the answers") },
@@ -205,7 +215,9 @@ export const LEGACY_ROUTES: Record<string, { internal: string; external: string 
   '/nexus/profit-loss': { internal: '/symphony/profit-loss', external: '/portal' },
   '/dsr': { internal: '/nexus/client-rooms', external: '/portal/rooms' },
   '/rooms': { internal: '/nexus/client-rooms', external: '/portal/rooms' },
-  '/anomalies': { internal: '/nexus/alerts', external: '/portal' },
+  '/anomalies': { internal: '/symphony/alerts', external: '/portal' },
+  '/nexus/alerts': { internal: '/symphony/alerts', external: '/portal' },
+  '/nexus/exceptions': { internal: '/symphony/issues', external: '/portal' },
 };
 
 /** Edition the screens are currently showing (the organisation's, or the platform-admin preview). */
@@ -226,8 +238,10 @@ const TOP_BAR_ONLY = new Set(['/symphony/third-parties', '/nexus/third-parties']
 
 const TOPICS: Record<SuiteId, [TopicId, string, string[]][]> = {
   symphony: [
-    ['overview', 'Overview', ['/symphony']],
-    ['finance', 'Finance', ['/symphony/prognosis', '/symphony/invoices', '/symphony/purchase-invoices', '/symphony/profit-loss', '/symphony/credit-control', '/symphony/reports']],
+    ['overview', 'Overview', ['/symphony', '/symphony/reports']],
+    ['finance', 'Finance', ['/symphony/credit-control', '/symphony/financial-plans', '/symphony/invoices', '/symphony/prognosis', '/symphony/profit-loss', '/symphony/purchase-invoices']],
+    ['issues', 'Issues & Alerts', ['/symphony/alerts', '/symphony/issues']],
+    ['sales', 'Sales', ['/symphony/pipeline', '/symphony/price-lists']],
     ['clients', 'Clients', ['/symphony/clients', '/symphony/health', '/symphony/feedback']],
     ['workflow', 'Workflow', ['/symphony/approvals', '/symphony/automations', '/symphony/agenda']],
     ['governance', 'Governance & admin', ['/symphony/activity', '/symphony/retention', '/symphony/people', '/symphony/organisations', '/symphony/integrations', '/symphony/connections']],
@@ -235,10 +249,8 @@ const TOPICS: Record<SuiteId, [TopicId, string, string[]][]> = {
   nexus: [
     ['overview', 'Overview', ['/nexus']],
     ['clients', 'Clients', ['/nexus/clients', '/nexus/client-rooms', '/nexus/surveys']],
-    ['sales', 'Sales', ['/nexus/pipeline', '/nexus/deals', '/nexus/agreements', '/nexus/price-lists', '/nexus/agenda']],
-    ['finance', 'Finance', ['/nexus/financial-plans']],
+    ['sales', 'Sales', ['/nexus/pipeline', '/nexus/deals', '/nexus/agreements', '/nexus/financial-plans', '/nexus/price-lists', '/nexus/agenda']],
     ['documents', 'Documents & mail', ['/nexus/templates', '/nexus/mail-merge', '/nexus/print']],
-    ['issues', 'Issues', ['/nexus/exceptions', '/nexus/alerts']],
   ],
   retailpower: [
     ['overview', 'Overview', ['/retailpower', '/retailpower/back-office']],
@@ -259,11 +271,10 @@ export function topicsFor(suite: SuiteId, user: UserContext): NavTopic[] {
     label: t(label),
     items: paths.map((p) => byPath.get(p)).filter((i): i is NavItem => !!i),
   }));
+  // Finance submenus are alphabetical in the interface language.
+  topics.find((tp) => tp.id === 'finance')?.items.sort((a, b) => a.label.localeCompare(b.label));
   if (suite === 'symphony') {
     const add = (topic: TopicId, item: NavItem) => topics.find((tp) => tp.id === topic)?.items.push(item);
-    if (suitesFor(user).some((s) => s.id === 'nexus') && navFor('nexus', user).some((i) => i.path === '/nexus/exceptions')) {
-      add('workflow', { path: '/nexus/exceptions', label: t("Open workflow items"), description: t("Issues that still need someone") });
-    }
     if (byPath.has('/symphony/approvals')) {
       add('governance', { path: '/symphony/approvals?show=pending', label: t("Status on approvals"), description: t("Approvals waiting for a decision") });
     }

@@ -39,6 +39,7 @@ export interface ClientInput {
   customCategory?: string | null;
   organizationType: OrganizationType | null;
   companySize: CompanySize | null;
+  isKeyAccount?: boolean;
   phone: string | null;
   email: string | null;
 }

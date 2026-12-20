@@ -105,6 +105,10 @@ export class Client {
   @Column({ name: 'company_size', type: 'varchar', length: 20, nullable: true })
   companySize!: CompanySize | null;
 
+  /** High-severity issues on a key account escalate to the account manager's team lead (or an HQ admin). */
+  @Column({ name: 'is_key_account', type: 'boolean', default: false })
+  isKeyAccount!: boolean;
+
   @Column({ type: 'varchar', length: 50, nullable: true })
   phone!: string | null;
 

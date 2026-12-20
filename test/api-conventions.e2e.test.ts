@@ -288,6 +288,8 @@ describe('OpenAPI document', () => {
       '/v1/calendar/events/{id}/meeting-notes': ['post'],
       '/v1/calendar/events/{id}/respond': ['post'],
       '/v1/field/visits/{visitId}/context': ['get'],
+      '/v1/financials/deviations': ['get'],
+      '/v1/financials/plan-years': ['get'],
       '/v1/agreements/{id}/signatures/{signatureId}/image': ['get'],
       '/v1/nexus/client-rooms/{roomId}/milestones/{id}': ['delete', 'patch'],
     };
@@ -387,6 +389,7 @@ describe('JSON responses', () => {
       'createdAt',
       'description',
       'id',
+      'number',
       'priority',
       'status',
       'tenantId',

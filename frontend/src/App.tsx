@@ -93,10 +93,11 @@ function InternalView({ route, user }: { route: Route; user: UserContext }) {
     case 'symphony/connections':
       return <ExternalSystemsView />;
     case 'nexus/price-lists':
+    case 'symphony/price-lists':
       return id ? <PriceListDossier id={id} /> : <PriceListsView route={route} />;
     case 'nexus/templates':
       return <TemplatesView />;
-    case 'nexus/exceptions':
+    case 'symphony/issues':
       return id ? <ExceptionDossier id={id} /> : <ExceptionsView route={route} />;
     case 'symphony/credit-control':
       return <CreditControlView route={route} user={user} />;
@@ -126,6 +127,7 @@ function InternalView({ route, user }: { route: Route; user: UserContext }) {
         ? <IntegrationsView route={route} canManage={user.isPlatformAdmin} />
         : <NotAvailable path={route.path} />;
     case 'nexus/pipeline':
+    case 'symphony/pipeline':
       return <PipelineBoard />;
     case 'nexus/deals':
       return id ? <DealDossier id={id} /> : <DealsView route={route} />;
@@ -145,8 +147,9 @@ function InternalView({ route, user }: { route: Route; user: UserContext }) {
     case 'nexus/client-rooms':
       return id ? <ClientRoomDossier id={id} route={route} external={false} /> : <ClientRoomsView route={route} external={false} />;
     case 'nexus/financial-plans':
+    case 'symphony/financial-plans':
       return id ? <PlanDossier id={id} /> : <FinancialPlansView route={route} />;
-    case 'nexus/alerts':
+    case 'symphony/alerts':
       return <AlertsView route={route} />;
     case 'nexus/mail-merge':
       return <MailMergeView />;
@@ -460,6 +463,7 @@ function initials(name: string): string {
 function redirectFor(route: Route, external: boolean): string | null {
   const legacy = LEGACY_ROUTES[route.path];
   if (legacy) return external ? legacy.external : legacy.internal;
+  if (!external && route.path.startsWith('/nexus/exceptions/')) return route.path.replace('/nexus/exceptions/', '/symphony/issues/');
   if (route.path === '/') return external ? '/portal' : lastSuite().home;
   if (external && route.segments[0] !== 'portal') return '/portal';
   return null;

@@ -7,12 +7,12 @@ import { matchesClient, useClientFilter } from '../clientFilter';
 import { formatDate } from '../labels';
 import { formatNumber } from '../format';
 import { EmptyState, ViewFrame } from '../Layout';
-import { navigate, type Route, withParams } from '../router';
+import { navigate, type Route, suiteBase, withParams } from '../router';
 import { type NewDefaults, useShell } from '../shell';
 import { Drawer, ErrorText, Field, FilterChips, FormActions, Loading, StatusBadge, useAction, useLoad, TableWrap } from '../ui';
 import { money } from './Clients';
 import { userContext } from '../context';
-import { canEditFinancePlans } from '../suites';
+import { canEditFinancePlans, suiteCrumb } from '../suites';
 import { t as tr, tf, live } from '../i18n';
 
 const SUITE = live(() => ({ label: tr("Nexus"), href: '#/nexus' }));
@@ -107,7 +107,7 @@ function PriceListEditor({ list, clientId, onDone, onCancel }: { list?: PriceLis
 }
 
 export function NewPriceListForm({ defaults, onDone, onCancel }: FormProps) {
-  return <PriceListEditor clientId={defaults.clientId} onCancel={onCancel} onDone={(p) => onDone(`/nexus/price-lists/${p.id}`, 'Price list created')} />;
+  return <PriceListEditor clientId={defaults.clientId} onCancel={onCancel} onDone={(p) => onDone(`${suiteBase()}/price-lists/${p.id}`, 'Price list created')} />;
 }
 
 export function PriceListsView({ route }: { route: Route }) {
@@ -117,7 +117,7 @@ export function PriceListsView({ route }: { route: Route }) {
   const lists = useLoad(() => api.priceLists(), []);
   const items = (lists.data ?? []).filter((l) => (show === 'all' || l.active === (show === 'active')) && (!filter || l.clientId === filter.id || l.clientId === null));
   return (
-    <ViewFrame title={tr("Price lists")} subtitle={tr("Client-specific and volume prices on top of the product catalogue")} crumbs={[SUITE, { label: tr("Price lists") }]} actions={canEditFinancePlans(userContext()) && <button className="primary" onClick={() => openNew('price_list')}>{tr("+ New price list")}</button>}>
+    <ViewFrame title={tr("Price lists")} subtitle={tr("Client-specific and volume prices on top of the product catalogue")} crumbs={[suiteCrumb(), { label: tr("Price lists") }]} actions={canEditFinancePlans(userContext()) && <button className="primary" onClick={() => openNew('price_list')}>{tr("+ New price list")}</button>}>
       <div className="list-toolbar">
         <FilterChips value={show} onChange={(v) => navigate(withParams(route, { show: v === 'active' ? null : v }))} chips={[{ value: 'active', label: tr("Active") }, { value: 'inactive', label: tr("Inactive") }, { value: 'all', label: tr("All") }]} />
       </div>
@@ -128,8 +128,8 @@ export function PriceListsView({ route }: { route: Route }) {
           <thead><tr><th>{tr("Price list")}</th><th>{tr("Client")}</th><th>{tr("Valid")}</th><th className="num">{tr("Prices")}</th><th>{tr("Status")}</th></tr></thead>
           <tbody>
             {items.map((l) => (
-              <tr key={l.id} onClick={() => navigate(`/nexus/price-lists/${l.id}`)}>
-                <td><a href={`#/nexus/price-lists/${l.id}`}>{l.name}</a></td>
+              <tr key={l.id} onClick={() => navigate(`${suiteBase()}/price-lists/${l.id}`)}>
+                <td><a href={`#${suiteBase()}/price-lists/${l.id}`}>{l.name}</a></td>
                 <td>{l.clientName ?? tr("General")}</td>
                 <td>{l.validFrom ? formatDate(l.validFrom) : tr("always")} – {l.validTo ? formatDate(l.validTo) : 'open'}</td>
                 <td className="num">{l.itemCount}</td>
@@ -166,7 +166,7 @@ export function PriceListDossier({ id }: { id: string }) {
   const [editing, setEditing] = useState(false);
   const [importing, setImporting] = useState(false);
   const action = useAction();
-  const crumbs = [SUITE, { label: tr("Price lists"), href: '#/nexus/price-lists' }];
+  const crumbs = [suiteCrumb(), { label: tr("Price lists"), href: `#${suiteBase()}/price-lists` }];
   if (!list.data) return <ViewFrame title={tr("Price list")} crumbs={[...crumbs, { label: tr("Loading…") }]}><Loading error={list.error} /></ViewFrame>;
   const l = list.data;
   const canEdit = canEditFinancePlans(userContext());

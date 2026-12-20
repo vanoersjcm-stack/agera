@@ -14,6 +14,8 @@ let carol: string;
 let aliceId: string;
 let bobId: string;
 let storeId: string;
+let productId: string;
+let clientId: string;
 
 /** Application-role connection (the same role the backend uses), so RLS applies. */
 async function appDb(): Promise<pg.Client> {
@@ -35,6 +37,12 @@ before(async () => {
   const store = await api<{ id: string }>(alice, 'POST', '/stores', { storeCode: `OP${stamp}`.slice(0, 20), name: `Ops store ${stamp}` });
   assert.equal(store.status, 201, JSON.stringify(store.body));
   storeId = store.body.id;
+  const product = await api<{ id: string }>(alice, 'POST', '/v1/field/products', { sku: `OPS-${stamp}`, name: `Ops product ${stamp}`, unitPrice: '2.50' });
+  assert.equal(product.status, 201, JSON.stringify(product.body));
+  productId = product.body.id;
+  const client = await api<{ id: string }>(alice, 'POST', '/v1/clients', { name: `Ops client ${stamp}` });
+  assert.equal(client.status, 201, JSON.stringify(client.body));
+  clientId = client.body.id;
 });
 
 describe('crew directory', () => {
@@ -141,7 +149,7 @@ describe('apparel, RMA cases and stock-protection claims', () => {
   });
 
   it('numbers RMA cases and enforces the status flow', async () => {
-    const r = await api<{ id: string; caseNumber: string; status: string }>(bob, 'POST', `${base}/rma`, { storeId, quantity: 3, reason: 'damaged' });
+    const r = await api<{ id: string; caseNumber: string; status: string }>(bob, 'POST', `${base}/rma`, { storeId, productId, clientId, quantity: 3, reason: 'damaged' });
     assert.equal(r.status, 201, JSON.stringify(r.body));
     assert.match(r.body.caseNumber, /^RMA-\d{4}-\d{4,}$/);
     assert.equal((await api(alice, 'PATCH', `${base}/rma/${r.body.id}/status`, { status: 'credited' })).status, 409);
@@ -153,22 +161,22 @@ describe('apparel, RMA cases and stock-protection claims', () => {
 
   it('records the return channel, with a tracking reference only for direct returns by the store', async () => {
     type Row = { id: string; returnChannel: string; trackingReference: string | null };
-    const viaRep = await api<Row>(bob, 'POST', `${base}/rma`, { storeId, quantity: 1, reason: 'expired', trackingReference: 'ignored' });
+    const viaRep = await api<Row>(bob, 'POST', `${base}/rma`, { storeId, productId, clientId, quantity: 1, reason: 'expired', trackingReference: 'ignored' });
     assert.equal(viaRep.status, 201, JSON.stringify(viaRep.body));
     assert.equal(viaRep.body.returnChannel, 'merchandiser');
     assert.equal(viaRep.body.trackingReference, null);
-    const direct = await api<Row>(bob, 'POST', `${base}/rma`, { storeId, quantity: 2, reason: 'recall', returnChannel: 'store', trackingReference: 'PostNL 3SABC123' });
+    const direct = await api<Row>(bob, 'POST', `${base}/rma`, { storeId, productId, clientId, quantity: 2, reason: 'recall', returnChannel: 'store', trackingReference: 'PostNL 3SABC123' });
     assert.equal(direct.body.returnChannel, 'store');
     assert.equal(direct.body.trackingReference, 'PostNL 3SABC123');
-    const claim = await api<Row>(bob, 'POST', `${base}/stock-claims`, { storeId, claimType: 'damaged', quantity: 1, amount: 5, returnChannel: 'store' });
+    const claim = await api<Row>(bob, 'POST', `${base}/stock-claims`, { storeId, productId, clientId, claimType: 'damaged', quantity: 1, amount: 5, returnChannel: 'store' });
     assert.equal(claim.status, 201, JSON.stringify(claim.body));
     assert.equal(claim.body.returnChannel, 'store');
     assert.equal(claim.body.trackingReference, null);
-    assert.equal((await api(bob, 'POST', `${base}/rma`, { storeId, quantity: 1, reason: 'expired', returnChannel: 'post' })).status, 400);
+    assert.equal((await api(bob, 'POST', `${base}/rma`, { storeId, productId, clientId, quantity: 1, reason: 'expired', returnChannel: 'post' })).status, 400);
   });
 
   it('needs a second person to decide on a stock claim', async () => {
-    const c = await api<{ id: string; amount: string }>(bob, 'POST', `${base}/stock-claims`, { storeId, claimType: 'price_protection', quantity: 24, amount: 57.6 });
+    const c = await api<{ id: string; amount: string }>(bob, 'POST', `${base}/stock-claims`, { storeId, productId, clientId, claimType: 'price_protection', quantity: 24, amount: 57.6 });
     assert.equal(c.status, 201, JSON.stringify(c.body));
     assert.equal(c.body.amount, '57.60');
     assert.equal((await api(bob, 'PATCH', `${base}/stock-claims/${c.body.id}/status`, { status: 'approved' })).status, 409, 'own claim');

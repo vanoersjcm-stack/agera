@@ -143,6 +143,32 @@ export class WaterfallDto {
   @ApiProperty({ description: 'Value of open Vanguard deals (not yet handed to operations), for what-if analysis', example: '80000.00' }) openPipeline!: string;
 }
 
+export class PlanDeviationDto {
+  @ApiProperty({ format: 'uuid' }) lineId!: string;
+  @ApiProperty({ format: 'uuid' }) modelId!: string;
+  @ApiProperty() modelName!: string;
+  @ApiProperty({ type: String, nullable: true, format: 'uuid' }) clientId!: string | null;
+  @ApiProperty({ type: String, nullable: true }) clientName!: string | null;
+  @ApiProperty({ enum: FINANCIAL_CATEGORIES }) category!: string;
+  @ApiProperty({ example: '2026-Q1' }) periodCode!: string;
+  @ApiProperty({ example: 'EUR' }) currency!: string;
+  @ApiProperty({ example: '100000.00' }) planned!: string;
+  @ApiProperty({ example: '82000.00' }) actual!: string;
+  @ApiProperty({ example: '-18000.00', description: 'actual - planned' }) variance!: string;
+  @ApiProperty({ example: 18, description: 'Adverse deviation in % of the planned amount' }) deviationPercent!: number;
+  @ApiProperty() observedAt!: Date;
+}
+
+export class PlanYearDto {
+  @ApiProperty({ format: 'uuid' }) modelId!: string;
+  @ApiProperty({ enum: FINANCIAL_MODEL_STATUSES }) status!: string;
+  @ApiProperty({ example: 2026 }) year!: number;
+  @ApiProperty({ example: '240000.00', description: 'Planned revenue and licence fees' }) revenue!: string;
+  @ApiProperty({ example: '90000.00', description: 'Planned cost of goods and operating costs' }) costs!: string;
+  @ApiProperty({ example: '120000.00' }) actualRevenue!: string;
+  @ApiProperty({ example: '40000.00' }) actualCosts!: string;
+}
+
 @ApiTags('financials')
 @ApiBearerAuth(BEARER_AUTH)
 @ApiErrors(401, 403)
@@ -205,6 +231,28 @@ export class FinancialsController {
   @ApiErrors(400)
   ledger(@Query('year') year?: string): Promise<LedgerDto> {
     return this.financials.ledger(year === undefined || year === '' ? new Date().getFullYear() : parseFiscalYear(year));
+  }
+
+  @Get('deviations')
+  @AllowJobRoles('HQ_ADMIN', 'ACCOUNT_MANAGER')
+  @ApiOperation({ summary: 'Approved plan lines with an adverse deviation from plan (revenue short, costs over), with planned, actual and deviation %' })
+  @ApiOkResponse({ type: [PlanDeviationDto] })
+  deviations(): Promise<PlanDeviationDto[]> {
+    return this.financials.deviations();
+  }
+
+  @Get('plan-years')
+  @AllowJobRoles('HQ_ADMIN', 'ACCOUNT_MANAGER')
+  @ApiOperation({ summary: 'Planned and actual revenue and costs per financial plan per year (draft and approved plans)' })
+  @ApiQuery({ name: 'from', required: false, type: Number, example: 2025 })
+  @ApiQuery({ name: 'to', required: false, type: Number, example: 2028 })
+  @ApiOkResponse({ type: [PlanYearDto] })
+  @ApiErrors(400)
+  planYears(@Query('from') from?: string, @Query('to') to?: string): Promise<PlanYearDto[]> {
+    const start = from ? parseFiscalYear(from) : 2025;
+    const end = to ? parseFiscalYear(to) : 2028;
+    if (end < start || end - start > 10) throw new BadRequestException('to must be at most 10 years after from');
+    return this.financials.planYears(start, end);
   }
 
   @Post('models')

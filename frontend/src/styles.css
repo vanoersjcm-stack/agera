@@ -1107,3 +1107,7 @@ tr.row-error td { background: color-mix(in srgb, var(--danger, #c0392b) 12%, tra
 .nav-flyout-title { color: var(--accent); font-weight: 700; border-bottom: 1px solid var(--border); margin-bottom: 0.25rem; }
 .grid td.col-action, .grid th.col-action { width: 8.5rem; white-space: nowrap; text-align: center; }
 .grid td.col-action button { min-width: 7rem; }
+.tile.active { border-color: var(--accent, #2563eb); box-shadow: 0 0 0 1px var(--accent, #2563eb) inset; }
+.tile small { font-size: 0.78rem; }
+.plan-approvals { margin-top: 0.5rem; }
+.plan-years { margin-bottom: 0.75rem; }

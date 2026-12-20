@@ -191,7 +191,7 @@ export function ProfitLossView({ route }: { route: Route }) {
       {pnl.data && pnl.data.rows.length === 0 && (
         <EmptyState
           title={filtered ? t("No plan lines for this selection") : t("No approved financial plans yet")}
-          action={<a className="button-link" href="#/nexus/financial-plans">{t("Go to financial plans")}</a>}
+          action={<a className="button-link" href="#/symphony/financial-plans">{t("Go to financial plans")}</a>}
         >
           {filtered ? t("Try another plan or period.") : t("Approve a financial plan with plan lines to see it here.")}
         </EmptyState>

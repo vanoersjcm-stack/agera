@@ -661,7 +661,7 @@ async function generate(db: pg.Client, spec: TenantSpec, logins: Login[], keyclo
   const notes: [string, string, string][] = [
     ['Nieuwe goedkeuring gevraagd', 'Een jaarovereenkomst wacht op jouw akkoord.', '/symphony/approvals'],
     ['Factuur over de vervaldatum', 'Er staan facturen open die over de vervaldatum zijn.', '/symphony/invoices'],
-    ['Uitzondering gemeld', 'In een winkel is een uitzondering gemeld tijdens een bezoek.', '/nexus/exceptions'],
+    ['Uitzondering gemeld', 'In een winkel is een uitzondering gemeld tijdens een bezoek.', '/symphony/issues'],
     ['Werkorder toegewezen', 'Er is een nieuwe werkorder aan je toegewezen.', '/retailpower/work-orders'],
     ['Klant heeft een document bekeken', 'Een klantcontact opende de contractzone in de klantroom.', '/nexus/client-rooms'],
   ];

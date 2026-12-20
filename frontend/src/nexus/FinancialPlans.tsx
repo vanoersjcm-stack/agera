@@ -1,20 +1,21 @@
 import { ApprovalPanel } from '../symphony/Workflow';
 import { type FormEvent, useState } from 'react';
-import { api, type Category, type LineCategory, type LineItem, type PlanStatus } from '../api';
+import { api, type Category, type LineCategory, type LineItem, type PlanStatus, type PlanYear } from '../api';
 import { formatAmount, varianceTone } from '../format';
 import { CATEGORY, formatDate, LINE_CATEGORY, PLAN_STATUS } from '../labels';
 import { IdmsBadge, IdmsControl } from '../Idms';
 import { EmptyState, ViewFrame } from '../Layout';
-import { navigate, type Route, withParams } from '../router';
+import { navigate, type Route, suiteBase, withParams } from '../router';
 import { useShell } from '../shell';
 import { userContext } from '../context';
-import { canEditFinancePlans } from '../suites';
+import { canEditFinancePlans, suiteCrumb } from '../suites';
 import { type ClientRef, useClients } from '../directory';
 import { DetailList, ErrorText, Field, FilterChips, includesText, Loading, SearchInput, StatusBadge, useAction, useLoad, TableWrap } from '../ui';
-import { t as tr, locale, live } from '../i18n';
+import { t as tr, tf, locale } from '../i18n';
 
-const SUITE_CRUMB = live(() => ({ label: tr("Nexus"), href: '#/nexus' }));
-const LIST_CRUMB = live(() => ({ label: tr("Financial plans"), href: '#/nexus/financial-plans' }));
+const TITLE = () => tr("Financial plans & approvals");
+const listCrumb = () => ({ label: TITLE(), href: `#${suiteBase()}/financial-plans` });
+const PLAN_YEARS = [2025, 2026, 2027, 2028];
 
 function planClient(metadata: Record<string, unknown>, clients: ClientRef[]): string {
   if (typeof metadata.companyName === 'string') return metadata.companyName;
@@ -24,15 +25,55 @@ function planClient(metadata: Record<string, unknown>, clients: ClientRef[]): st
 export function FinancialPlansView({ route }: { route: Route }) {
   const { openNew } = useShell();
   const status = route.params.get('status') ?? 'all';
+  const year = route.params.get('year') ?? 'all';
   const q = route.params.get('q') ?? '';
   const { data, error } = useLoad(() => api.models());
+  const years = useLoad(() => api.planYears(PLAN_YEARS[0], PLAN_YEARS[PLAN_YEARS.length - 1]));
+  const approvals = useLoad(() => api.approvals({ status: 'pending' }));
   const items = data ?? [];
   const count = (s: PlanStatus) => items.filter((m) => m.status === s).length;
   const clients = useClients();
-  const filtered = items.filter((m) => (status === 'all' || m.status === status) && includesText([m.modelName, planClient(m.metadata, clients)], q));
+  const filtered = items.filter((m) => (status === 'all' || m.status === status) && (year === 'all' || String(m.fiscalYear) === year) && includesText([m.modelName, planClient(m.metadata, clients)], q));
+  const pending = (approvals.data ?? []).filter((a) => a.entityType === 'financial_plan' && a.status === 'pending');
+  const sum = (rows: PlanYear[], k: 'revenue' | 'costs' | 'actualRevenue') => rows.reduce((s, r) => s + Number(r[k]), 0);
+  const perModel = (id: string, k: 'revenue' | 'costs') => sum((years.data ?? []).filter((r) => r.modelId === id && (year === 'all' || String(r.year) === year)), k);
+  const base = suiteBase();
   return (
-    <ViewFrame title={tr("Financial plans")} crumbs={[SUITE_CRUMB, { label: tr("Financial plans") }]} actions={canEditFinancePlans(userContext()) && <button className="primary" onClick={() => openNew('financial_plan')}>{tr("+ New financial plan")}</button>}>
+    <ViewFrame title={TITLE()} crumbs={[suiteCrumb(), { label: TITLE() }]} actions={canEditFinancePlans(userContext()) && <button className="primary" onClick={() => openNew('financial_plan')}>{tr("+ New financial plan")}</button>}>
+      <section className="card-panel plan-approvals">
+        <h2 className="section-title">{tf("Waiting for approval ({n})", { n: String(pending.length) })}</h2>
+        {!approvals.data && <Loading error={approvals.error} />}
+        {approvals.data && pending.length === 0 && <p className="muted">{tr("No financial plan is waiting for approval.")}</p>}
+        {pending.length > 0 && (
+          <ul className="plain-list">
+            {pending.map((a) => (
+              <li key={a.id}>
+                <a href={`#${base}/financial-plans/${a.entityId}`}>{a.entityLabel}</a>
+                <span className="muted small"> · {a.clientName ?? '—'} · {tr("requested by")} {a.requestedByName ?? '—'} · {formatDate(a.createdAt)}</span>{' '}
+                <a className="button-link small" href={`#/symphony/approvals/${a.id}`}>{tr("Open approval")}</a>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+      <div className="tiles plan-years">
+        {PLAN_YEARS.map((y) => {
+          const rows = (years.data ?? []).filter((r) => r.year === y && r.status === 'approved');
+          return (
+            <a key={y} className={`tile ${year === String(y) ? 'active' : ''}`} href={`#${withParams(route, { year: year === String(y) ? null : String(y) })}`}>
+              <strong>{years.data ? formatAmount(String(sum(rows, 'revenue')), 'EUR') : '—'}</strong>
+              <span>{tf("{year}: planned revenue (approved)", { year: String(y) })}</span>
+              <small className="muted">{years.data ? `${tr("Costs")} ${formatAmount(String(sum(rows, 'costs')), 'EUR')} · ${tr("Invoiced")} ${formatAmount(String(sum(rows, 'actualRevenue')), 'EUR')}` : ''}</small>
+            </a>
+          );
+        })}
+      </div>
       <div className="list-toolbar">
+        <FilterChips
+          value={year}
+          onChange={(v) => navigate(withParams(route, { year: v === 'all' ? null : v }))}
+          chips={[{ value: 'all', label: tr("All years") }, ...PLAN_YEARS.map((y) => ({ value: String(y), label: String(y), count: items.filter((m) => m.fiscalYear === y).length }))]}
+        />
         <FilterChips
           value={status}
           onChange={(v) => navigate(withParams(route, { status: v === 'all' ? null : v }))}
@@ -58,6 +99,8 @@ export function FinancialPlansView({ route }: { route: Route }) {
               <th>{tr("Plan")}</th>
               <th>{tr("Client")}</th>
               <th>{tr("Fiscal year")}</th>
+              <th className="num">{tr("Planned revenue")}</th>
+              <th className="num">{tr("Planned costs")}</th>
               <th>{tr("Status")}</th>
               <th>{tr("Lifecycle")}</th>
               <th>{tr("Last change")}</th>
@@ -65,10 +108,12 @@ export function FinancialPlansView({ route }: { route: Route }) {
           </thead>
           <tbody>
             {filtered.map((m) => (
-              <tr key={m.id} onClick={() => navigate(`/nexus/financial-plans/${m.id}`)}>
-                <td><a href={`#/nexus/financial-plans/${m.id}`}>{m.modelName}</a></td>
+              <tr key={m.id} onClick={() => navigate(`${base}/financial-plans/${m.id}`)}>
+                <td><a href={`#${base}/financial-plans/${m.id}`}>{m.modelName}</a></td>
                 <td>{planClient(m.metadata, clients)}</td>
                 <td>{m.fiscalYear}</td>
+                <td className="num">{years.data ? formatAmount(String(perModel(m.id, 'revenue')), 'EUR') : '…'}</td>
+                <td className="num">{years.data ? formatAmount(String(perModel(m.id, 'costs')), 'EUR') : '…'}</td>
                 <td><StatusBadge status={m.status} label={PLAN_STATUS[m.status]} /></td>
                 <td><IdmsBadge status={m.idmsStatus} /></td>
                 <td>{formatDate(m.updatedAt)}</td>
@@ -106,27 +151,36 @@ function normaliseAmount(input: string): string {
 }
 
 const lineCategoryLabel = (c: string) => LINE_CATEGORY[c] ?? c;
-/** Stored value for what the user typed: a standard label maps back to its key, anything else is kept as typed. */
-const lineCategoryValue = (text: string) => (Object.keys(LINE_CATEGORY).find((k) => LINE_CATEGORY[k] === text.trim()) ?? text.trim());
+const OTHER = '__other';
 
-function LineCategoryInput({ value, onCommit, disabled }: { value: string; onCommit: (v: string) => void; disabled?: boolean }) {
-  const [text, setText] = useState(lineCategoryLabel(value));
+/** Every standard category plus the ones already used in this plan; "Other…" lets the user type a new one. */
+function LineCategoryInput({ value, onCommit, disabled, known = [] }: { value: string; onCommit: (v: string) => void; disabled?: boolean; known?: string[] }) {
+  const options = [...new Set([...Object.keys(LINE_CATEGORY), ...known.filter(Boolean), ...(value ? [value] : [])])];
+  const [typing, setTyping] = useState(false);
+  const [text, setText] = useState('');
+  if (typing) {
+    return (
+      <span className="inline-edit">
+        <input autoFocus aria-label={tr("Line category")} maxLength={60} value={text} disabled={disabled} placeholder={tr("New line category")}
+          onChange={(e) => setText(e.target.value)} onBlur={() => { if (text.trim()) onCommit(text.trim()); setTyping(false); }} />
+      </span>
+    );
+  }
   return (
-    <>
-      <input aria-label={tr("Line category")} list="line-category-options" maxLength={60} value={text} disabled={disabled}
-        onChange={(e) => setText(e.target.value)} onBlur={() => text.trim() && lineCategoryValue(text) !== value && onCommit(lineCategoryValue(text))} />
-      <datalist id="line-category-options">{Object.keys(LINE_CATEGORY).map((c) => <option key={c} value={LINE_CATEGORY[c]} />)}</datalist>
-    </>
+    <select aria-label={tr("Line category")} value={value} disabled={disabled} onChange={(e) => (e.target.value === OTHER ? (setText(''), setTyping(true)) : onCommit(e.target.value))}>
+      {options.map((c) => <option key={c} value={c}>{lineCategoryLabel(c)}</option>)}
+      <option value={OTHER}>{tr("Other (type a new category)…")}</option>
+    </select>
   );
 }
 
-function LineCategoryCell({ line, editable, onSaved }: { line: LineItem; editable: boolean; onSaved: () => void }) {
+function LineCategoryCell({ line, editable, onSaved, known }: { line: LineItem; editable: boolean; onSaved: () => void; known: string[] }) {
   const { busy, run } = useAction();
   if (!editable) return <>{lineCategoryLabel(line.lineCategory)}</>;
-  return <LineCategoryInput value={line.lineCategory} disabled={busy} onCommit={(v) => void run(() => api.updateLineItem(line.id, { lineCategory: v })).then((r) => r && onSaved())} />;
+  return <LineCategoryInput value={line.lineCategory} known={known} disabled={busy} onCommit={(v) => void run(() => api.updateLineItem(line.id, { lineCategory: v })).then((r) => r && onSaved())} />;
 }
 
-function AddLineForm({ modelId, year, onDone, onCancel }: { modelId: string; year: number; onDone: () => void; onCancel: () => void }) {
+function AddLineForm({ modelId, year, known, onDone, onCancel }: { modelId: string; year: number; known: string[]; onDone: () => void; onCancel: () => void }) {
   const [category, setCategory] = useState<Category>('revenue');
   const [lineCategory, setLineCategory] = useState<LineCategory>('existing_contract');
   const [description, setDescription] = useState('');
@@ -166,8 +220,8 @@ function AddLineForm({ modelId, year, onDone, onCancel }: { modelId: string; yea
           </select>
         </Field>
       </div>
-      <Field label={tr("Line category")} hint={tr("Pick a standard category or type your own")}>
-        <LineCategoryInput value={lineCategory} onCommit={setLineCategory} />
+      <Field label={tr("Line category")} hint={tr("Pick a category, or choose “Other” to type your own")}>
+        <LineCategoryInput value={lineCategory} known={known} onCommit={setLineCategory} />
       </Field>
       <Field label={tr("Description")} hint={tr("Optional, e.g. the project or cost type")}>
         <input maxLength={100} value={description} onChange={(e) => setDescription(e.target.value)} />
@@ -227,7 +281,7 @@ export function PlanDossier({ id }: { id: string }) {
   const m = plan.data;
   if (!m) {
     return (
-      <ViewFrame title={tr("Financial plan")} crumbs={[SUITE_CRUMB, LIST_CRUMB, { label: tr("Loading…") }]}>
+      <ViewFrame title={tr("Financial plan")} crumbs={[suiteCrumb(), listCrumb(), { label: tr("Loading…") }]}>
         <Loading error={plan.error} />
       </ViewFrame>
     );
@@ -238,6 +292,7 @@ export function PlanDossier({ id }: { id: string }) {
     if (confirm && !window.confirm(confirm)) return;
     void action.run(() => api.setModelStatus(id, status)).then((r) => r && (notify(message), plan.reload()));
   };
+  const known = [...new Set((lines.data ?? []).map((l) => l.lineCategory))];
   const totals = (lines.data ?? []).reduce<Record<string, { projected: number; actual: number; currency: string }>>((acc, l) => {
     const t = (acc[l.category] ??= { projected: 0, actual: 0, currency: l.currency });
     t.projected += Number(l.projectedAmount);
@@ -248,7 +303,7 @@ export function PlanDossier({ id }: { id: string }) {
     <ViewFrame
       title={m.modelName}
       subtitle={<><StatusBadge status={m.status} label={PLAN_STATUS[m.status]} /> <IdmsControl kind="financial_models" id={id} status={m.idmsStatus} onChanged={plan.reload} /></>}
-      crumbs={[SUITE_CRUMB, LIST_CRUMB, { label: m.modelName }]}
+      crumbs={[suiteCrumb(), listCrumb(), { label: m.modelName }]}
       actions={
         <>
           {m.status === 'approved' && <a className="button-link" href={`#/symphony/profit-loss?modelId=${id}`}>View in Profit &amp; loss</a>}
@@ -265,20 +320,20 @@ export function PlanDossier({ id }: { id: string }) {
         </>
       }
     >
+      <ApprovalPanel entityType="financial_plan" entityId={id} canRequest={canEdit && m.status === 'draft'} onChanged={plan.reload} />
       <ol className="stepper compact">
         <li className={m.status === 'draft' ? 'current' : 'done'}><span className="step-index">1</span>{tr("Draft")}</li>
         <li className={m.status === 'approved' ? 'current' : m.status === 'archived' ? 'done' : undefined}><span className="step-index">2</span>{tr("Approved")}</li>
         <li className={m.status === 'archived' ? 'current' : undefined}><span className="step-index">3</span>{tr("Archived")}</li>
       </ol>
       <ErrorText error={action.error} />
-      <ApprovalPanel entityType="financial_plan" entityId={id} canRequest={canEdit && m.status === 'draft'} onChanged={plan.reload} />
       <DetailList items={[['Client', planClient(m.metadata, clients)], ['Fiscal year', String(m.fiscalYear)], ['Created', formatDate(m.createdAt)]]} />
       <p className="muted">Only approved plans count in Profit &amp; loss and Alerts.</p>
       <div className="section-head">
-        <h2 className="section-title">{tr("Plan lines (")}{lines.data?.length ?? '…'})</h2>
+        <h2 className="section-title">{tr("Plan lines")}</h2>
         {editable && !adding && <button className="primary" onClick={() => setAdding(true)}>{tr("+ Line")}</button>}
       </div>
-      {adding && <AddLineForm modelId={id} year={m.fiscalYear} onCancel={() => setAdding(false)} onDone={() => (setAdding(false), notify(tr("Plan line added")), lines.reload())} />}
+      {adding && <AddLineForm modelId={id} year={m.fiscalYear} known={known} onCancel={() => setAdding(false)} onDone={() => (setAdding(false), notify(tr("Plan line added")), lines.reload())} />}
       {!lines.data && <Loading error={lines.error} />}
       {lines.data?.length === 0 && !adding && <p className="muted">{tr("No plan lines yet. Add the expected revenue and costs per period.")}</p>}
       {lines.data && lines.data.length > 0 && (
@@ -299,7 +354,7 @@ export function PlanDossier({ id }: { id: string }) {
               <tr key={l.id}>
                 <td>{periodLabel(l.periodCode)}</td>
                 <td>{CATEGORY[l.category]}</td>
-                <td><LineCategoryCell line={l} editable={editable} onSaved={lines.reload} /></td>
+                <td><LineCategoryCell line={l} known={known} editable={editable} onSaved={lines.reload} /></td>
                 <td>{l.subcategory ?? '—'}</td>
                 <td className="num">{formatAmount(l.projectedAmount, l.currency)}</td>
                 <td className="num"><ActualCell line={l} editable={editable} onSaved={lines.reload} /></td>

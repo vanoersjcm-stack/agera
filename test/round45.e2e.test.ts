@@ -56,8 +56,10 @@ describe('rackjobbing checklists', () => {
     // Field reps only see the stores they visit.
     const visit = await api(alice, 'POST', '/visits', { storeId: storeIds[0], fieldRepId: fionaId, visitDate: new Date(Date.now() + 86400000).toISOString() });
     assert.equal(visit.status, 201, JSON.stringify(visit.body));
+    const product = await api<{ id: string }>(alice, 'POST', '/v1/field/products', { sku: `R45-${stamp}`, name: `Round45 product ${stamp}`, unitPrice: '3.00' });
+    assert.equal(product.status, 201, JSON.stringify(product.body));
     const created = await api<{ id: string; status: string; rotationRule: string; priceProtectionEligible: boolean }>(hannah, 'POST', '/v1/operations/rackjobbing', {
-      storeId: storeIds[0], pickupQty: 6, dropoffQty: 24, rotationRule: 'expiry_check', priceProtectionEligible: true, instructions: 'Move short-dated stock to the front',
+      storeId: storeIds[0], productId: product.body.id, pickupQty: 6, dropoffQty: 24, rotationRule: 'expiry_check', priceProtectionEligible: true, instructions: 'Move short-dated stock to the front',
     });
     assert.equal(created.status, 201, JSON.stringify(created.body));
     assert.equal(created.body.rotationRule, 'expiry_check');

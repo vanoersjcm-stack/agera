@@ -140,7 +140,9 @@ describe('operational events feed the ledger', () => {
     const bob = await getToken('bob', 'bob');
     const store = await api<{ id: string }>(alice, 'POST', '/stores', { storeCode: `LG-${stamp}`, name: `Ledger store ${stamp}`, clientId });
     assert.equal(store.status, 201, JSON.stringify(store.body));
-    const claim = await api<{ id: string }>(bob, 'POST', '/v1/operations/stock-claims', { storeId: store.body.id, claimType: 'price_protection', quantity: 10, amount: 40 });
+    const product = await api<{ id: string }>(alice, 'POST', '/v1/field/products', { sku: `LG-${stamp}`, name: `Ledger product ${stamp}`, unitPrice: '4.00' });
+    assert.equal(product.status, 201, JSON.stringify(product.body));
+    const claim = await api<{ id: string }>(bob, 'POST', '/v1/operations/stock-claims', { storeId: store.body.id, productId: product.body.id, clientId, claimType: 'price_protection', quantity: 10, amount: 40 });
     assert.equal(claim.status, 201, JSON.stringify(claim.body));
     for (const status of ['approved', 'paid']) assert.equal((await api(alice, 'PATCH', `/v1/operations/stock-claims/${claim.body.id}/status`, { status })).status, 200);
     const notes = (await api<Invoice[]>(alice, 'GET', `/v1/clients/${clientId}/invoices`)).body.filter((i) => i.kind === 'credit_note' && i.idmsStatus === 'DRAFT');

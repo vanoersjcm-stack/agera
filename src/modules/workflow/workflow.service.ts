@@ -61,6 +61,29 @@ export class WorkflowService {
     return m.query('INSERT INTO notifications (tenant_id, user_id, title, body, link) VALUES ($1,$2,$3,$4,$5)', [this.t, userId, title, body, link]);
   }
 
+  /**
+   * A high-severity issue on a key account escalates above the account manager: to their team lead,
+   * or to an HQ admin when the account manager has none. Returns null when no escalation applies.
+   */
+  private async escalationOwner(m: EntityManager, clientId: string | null, severity: string): Promise<string | null> {
+    if (severity !== 'high' || !clientId) return null;
+    const [row] = await m.query(
+      `SELECT c.is_key_account AS key, lead.id AS lead
+         FROM clients c
+         LEFT JOIN users am ON am.tenant_id = c.tenant_id AND am.id = c.account_manager_id
+         LEFT JOIN users lead ON lead.tenant_id = c.tenant_id AND lead.id = am.team_lead_id AND lead.is_active
+        WHERE c.tenant_id = $1 AND c.id = $2`,
+      [this.t, clientId],
+    );
+    if (!row?.key) return null;
+    if (row.lead) return row.lead;
+    const [hq] = await m.query(
+      `SELECT id FROM users WHERE tenant_id = $1 AND is_active AND 'HQ_ADMIN' = ANY(realm_roles) ORDER BY created_at, id LIMIT 1`,
+      [this.t],
+    );
+    return hq?.id ?? null;
+  }
+
   private async assertUsers(m: EntityManager, ids: string[]): Promise<void> {
     if (ids.length === 0) return;
     const rows = await m.query('SELECT id FROM users WHERE tenant_id = $1 AND id = ANY($2::uuid[]) AND is_active', [this.t, ids]);
@@ -223,7 +246,7 @@ export class WorkflowService {
     return `SELECT e.id, e.title, e.description, e.severity, e.status, e.owner_id AS "ownerId", ${PERSON('o')} AS "ownerName",
                    e.client_contact_id AS "clientContactId", NULLIF(btrim(concat_ws(' ', cc.first_name, cc.last_name)), '') AS "clientContactName", cc.email AS "clientContactEmail",
                    e.executive_id AS "executiveId", ${PERSON('ex')} AS "executiveName",
-                   e.store_id AS "storeId", s.name AS "storeName", e.client_id AS "clientId", c.name AS "clientName", e.source, e.resolution,
+                   e.store_id AS "storeId", s.name AS "storeName", e.client_id AS "clientId", c.name AS "clientName", COALESCE(c.is_key_account, false) AS "keyAccount", e.source, e.resolution,
                    ${PERSON('cb')} AS "createdByName", e.resolved_at AS "resolvedAt", e.created_at AS "createdAt", e.updated_at AS "updatedAt"
               FROM exceptions e LEFT JOIN users o ON o.id = e.owner_id LEFT JOIN users cb ON cb.id = e.created_by
               LEFT JOIN users ex ON ex.id = e.executive_id LEFT JOIN contacts cc ON cc.id = e.client_contact_id
@@ -254,14 +277,15 @@ export class WorkflowService {
     const row = await this.tx.run(async (m) => {
       await this.assertUsers(m, [input.ownerId, input.executiveId].filter((x): x is string => !!x));
       await this.assertContact(m, input.clientContactId, input.clientId);
+      if (!input.executiveId) input = { ...input, executiveId: await this.escalationOwner(m, input.clientId, input.severity) };
       const [e] = await m.query(
         `INSERT INTO exceptions (tenant_id, title, description, severity, owner_id, store_id, client_id, source, created_by, client_contact_id, executive_id)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
         [this.t, input.title, input.description, input.severity, input.ownerId, input.storeId, input.clientId, input.source, actor.id, input.clientContactId, input.executiveId],
       );
-      if (input.ownerId && input.ownerId !== actor.id) await this.notify(m, input.ownerId, `Exception assigned to you: ${input.title}`, input.description, `/nexus/exceptions/${e.id}`);
+      if (input.ownerId && input.ownerId !== actor.id) await this.notify(m, input.ownerId, `Exception assigned to you: ${input.title}`, input.description, `/symphony/issues/${e.id}`);
       if (input.executiveId && input.executiveId !== actor.id && input.executiveId !== input.ownerId) {
-        await this.notify(m, input.executiveId, `Exception escalation owner: ${input.title}`, input.description, `/nexus/exceptions/${e.id}`);
+        await this.notify(m, input.executiveId, `Exception escalation owner: ${input.title}`, input.description, `/symphony/issues/${e.id}`);
       }
       const [view] = await m.query(this.exceptionSql('AND e.id = $2'), [this.t, e.id]);
       return view;
@@ -279,6 +303,10 @@ export class WorkflowService {
       if (changes.executiveId) await this.assertUsers(m, [changes.executiveId]);
       if (changes.clientContactId) await this.assertContact(m, changes.clientContactId, cur.clientId);
       const next = { ...cur, ...changes };
+      if (!next.executiveId && next.status !== 'resolved') {
+        const escalated = await this.escalationOwner(m, next.clientId, next.severity);
+        if (escalated) changes = { ...changes, executiveId: (next.executiveId = escalated) };
+      }
       if (next.status === 'resolved' && !next.resolution?.trim()) throw new BadRequestException('Describe the resolution before resolving');
       await m.query(
         `UPDATE exceptions SET title=$2, description=$3, severity=$4, status=$5, owner_id=$6, resolution=$7, client_contact_id=$8, executive_id=$9,
@@ -286,10 +314,10 @@ export class WorkflowService {
         [id, next.title, next.description, next.severity, next.status, next.ownerId, next.resolution, next.clientContactId, next.executiveId],
       );
       if (changes.ownerId && changes.ownerId !== cur.ownerId && changes.ownerId !== actor.id) {
-        await this.notify(m, changes.ownerId, `Exception assigned to you: ${next.title}`, next.description, `/nexus/exceptions/${id}`);
+        await this.notify(m, changes.ownerId, `Exception assigned to you: ${next.title}`, next.description, `/symphony/issues/${id}`);
       }
       if (changes.executiveId && changes.executiveId !== cur.executiveId && changes.executiveId !== actor.id) {
-        await this.notify(m, changes.executiveId, `Exception escalation owner: ${next.title}`, next.description, `/nexus/exceptions/${id}`);
+        await this.notify(m, changes.executiveId, `Exception escalation owner: ${next.title}`, next.description, `/symphony/issues/${id}`);
       }
       const [view] = await m.query(this.exceptionSql('AND e.id = $2'), [this.t, id]);
       return view;

@@ -255,6 +255,8 @@ export interface ExceptionRecord {
   clientContactId: string | null; clientContactName: string | null; clientContactEmail: string | null; executiveId: string | null; executiveName: string | null;
   storeId: string | null; storeName: string | null; clientId: string | null; clientName: string | null; source: string | null; resolution: string | null;
   createdByName: string | null; resolvedAt: string | null; createdAt: string; updatedAt: string;
+  /** The client is a key account: high-severity issues escalate above the account manager. */
+  keyAccount: boolean;
 }
 export interface AppNotification { id: string; title: string; body: string | null; link: string | null; readAt: string | null; createdAt: string }
 export interface ClientHealth {
@@ -504,6 +506,12 @@ export interface LedgerPeriod {
 export type AgeingBucketId = 'not_due' | '1_30' | '31_60' | '61_90' | '90_plus';
 export interface Ledger { year: number; years: number[]; quarters: LedgerPeriod[]; total: LedgerPeriod; ageing: { bucket: AgeingBucketId; count: number; amount: string }[] }
 
+export interface PlanDeviation {
+  lineId: string; modelId: string; modelName: string; clientId: string | null; clientName: string | null; category: Category; periodCode: string;
+  currency: string; planned: string; actual: string; variance: string; deviationPercent: number; observedAt: string;
+}
+export interface PlanYear { modelId: string; status: PlanStatus; year: number; revenue: string; costs: string; actualRevenue: string; actualCosts: string }
+
 export interface Pnl {
   rows: PnlAggregate[];
   totals: PnlAggregate[];
@@ -592,6 +600,7 @@ export interface Client {
   customCategory?: string | null;
   organizationType: OrganizationType | null;
   companySize: CompanySize | null;
+  isKeyAccount: boolean;
   phone: string | null;
   email: string | null;
   createdBy: string | null;
@@ -622,7 +631,7 @@ export interface Contact {
 
 export type ClientInput = Pick<Client, 'name' | 'legalName' | 'vatNumber' | 'city' | 'country'> &
   Partial<Pick<Client, 'street' | 'houseNumber' | 'suiteNumber' | 'postalCode' | 'defaultPartnerId'>> &
-  Partial<Pick<Client, 'kvkNumber' | 'sector' | 'address' | 'paymentTerms' | 'creditLimit' | 'creditStatus' | 'erpId' | 'accountManagerId' | 'entityCategory' | 'customCategory' | 'organizationType' | 'companySize' | 'phone' | 'email'>>;
+  Partial<Pick<Client, 'isKeyAccount' | 'kvkNumber' | 'sector' | 'address' | 'paymentTerms' | 'creditLimit' | 'creditStatus' | 'erpId' | 'accountManagerId' | 'entityCategory' | 'customCategory' | 'organizationType' | 'companySize' | 'phone' | 'email'>>;
 export type ContactInput = Omit<Contact, 'id' | 'clientId'>;
 
 export interface ClientRecord {
@@ -1121,6 +1130,8 @@ export const api = {
     request<LineItem>('PATCH', `/v1/financials/line-items/${id}`, body),
   pnl: (params: { modelId?: string; period?: string; clientId?: string }) => request<Pnl>('GET', `/v1/financials/pnl${query(params)}`),
   ledger: (year: number) => request<Ledger>('GET', `/v1/financials/ledger?year=${year}`),
+  planDeviations: () => request<PlanDeviation[]>('GET', '/v1/financials/deviations'),
+  planYears: (from: number, to: number) => request<PlanYear[]>('GET', `/v1/financials/plan-years?from=${from}&to=${to}`),
   engagement: (roomId?: string) => request<EngagementStatus>('GET', `/v1/nexus/dsr-status${query({ dsrId: roomId })}`),
   activities: (roomId: string) => request<RoomActivity[]>('GET', `/v1/nexus/dsr-activities${query({ dsrId: roomId })}`),
   recordActivity: (body: { dsrId: string; stakeholderEmail: string; activityType: string; details?: Record<string, unknown> }) =>

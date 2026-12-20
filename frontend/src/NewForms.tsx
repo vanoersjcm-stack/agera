@@ -12,7 +12,7 @@ import { NewAuditRoundForm, NewCampaignRoundForm, NewFieldOrderForm, NewPlanogra
 import { type FormEvent, useEffect, useState } from 'react';
 import { api, type Agreement, type BillableSources, type CompanySize, type GenerateInvoiceInput, type CreatedApiKey, type EntityCategory, type OrganizationType, type Product, type Store, type WorkOrder } from './api';
 import { activeClients, chainRelations, partnerRelations, clientName, invalidateDirectory, useClients, useUsers } from './directory';
-import { navigate } from './router';
+import { navigate, suiteBase } from './router';
 import type { NewDefaults, NewKind } from './shell';
 import { Drawer, ErrorText, Field, FormActions, useAction, TableWrap } from './ui';
 import { t as tr, tf, live } from './i18n';
@@ -372,7 +372,7 @@ function FinancialPlanForm({ defaults, onDone, onCancel }: FormProps) {
             metadata = { clientId: created.id, companyName: created.name };
           } else if (client) metadata = { clientId: client, companyName: clientName(clients, client) };
           const m = await api.createModel({ modelName: modelName.trim(), fiscalYear: Number(fiscalYear), metadata });
-          return { route: `/nexus/financial-plans/${m.id}`, message: `Financial plan “${m.modelName}” created as draft` };
+          return { route: `${suiteBase()}/financial-plans/${m.id}`, message: `Financial plan “${m.modelName}” created as draft` };
         })
       }
     >

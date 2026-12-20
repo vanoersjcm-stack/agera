@@ -30,6 +30,11 @@ export function withParams(route: Route, changes: Record<string, string | null>)
   return `${route.path}${params.size ? `?${params}` : ''}`;
 }
 
+/** Suite a page shared by Symphony and Nexus (plans, price lists, pipeline) is open in, for its links and breadcrumbs. */
+export function suiteBase(): '/symphony' | '/nexus' {
+  return current().path.startsWith('/symphony') ? '/symphony' : '/nexus';
+}
+
 export function useRoute(): Route {
   const [route, setRoute] = useState(current);
   useEffect(() => {

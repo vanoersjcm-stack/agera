@@ -26,13 +26,17 @@ const TIPS: Record<string, Tip> = live(() => ({
     title: t("Financial plans"),
     text: t("A plan starts as a draft. Open it to add plan lines, then approve it: only approved plans count in Profit & loss and Alerts."),
   },
+  '/symphony/financial-plans': {
+    title: t("Financial plans"),
+    text: t("A plan starts as a draft. Open it to add plan lines, then approve it: only approved plans count in Profit & loss and Alerts."),
+  },
   '/nexus/client-rooms': {
     title: t("Client rooms"),
     text: t("One online room per client deal. Open a room to see per contact what they did. A room without client activity for 7 days raises an alert."),
   },
-  '/nexus/alerts': {
+  '/symphony/alerts': {
     title: t("Alerts"),
-    text: t("Three checks run continuously: plan lines more than 10% unfavourable, client rooms inactive for 7+ days, and stores whose latest visit report is not compliant. An alert disappears once its cause is fixed."),
+    text: t("Plan lines behind plan, grouped by how far (0–10%, 10–25%, 25%+), client rooms inactive for 7+ days, and stores whose latest visit report is not compliant. An alert disappears once its cause is fixed."),
   },
   '/retailpower': {
     title: t("RetailPower overview"),
