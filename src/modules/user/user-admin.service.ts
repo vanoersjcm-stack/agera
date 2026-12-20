@@ -25,12 +25,14 @@ const ROLE_SETS: Record<AccountRole, string[]> = {
   PLATFORM_ADMIN: ['PLATFORM_ADMIN', 'platform-admin', 'admin', 'user'],
   HQ_ADMIN: ['HQ_ADMIN', 'admin', 'user'],
   ACCOUNT_MANAGER: ['ACCOUNT_MANAGER', 'user'],
+  SALES_TEAM_LEAD: ['SALES_TEAM_LEAD', 'ACCOUNT_MANAGER', 'user'],
   FIELD_REPRESENTATIVE: ['FIELD_REPRESENTATIVE', 'user'],
   CLIENT_VIEWER: ['CLIENT_VIEWER', EXTERNAL_CLIENT_ROLE],
 };
 const MANAGED_ROLES: readonly string[] = [...JOB_ROLES, ...Object.keys(LEGACY_ROLES)];
 
 export function accountRole(realmRoles: string[]): AccountRole {
+  if (realmRoles.includes('SALES_TEAM_LEAD') && !realmRoles.includes('HQ_ADMIN') && !realmRoles.includes('PLATFORM_ADMIN')) return 'SALES_TEAM_LEAD';
   return jobRoleOf(realmRoles) ?? (Object.entries(LEGACY_ROLES).find(([legacy]) => realmRoles.includes(legacy))?.[1] ?? 'ACCOUNT_MANAGER');
 }
 

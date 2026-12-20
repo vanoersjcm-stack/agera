@@ -6,6 +6,7 @@ import { Tenant } from '../entities/index.js';
 import { EXTERNAL_CLIENT_ROLE, PLATFORM_ADMIN_ROLE } from '../../auth/roles.decorator.js';
 import type { ActiveTenant } from './tenant-context.service.js';
 import { claimedTier } from './license.js';
+import { portfolioOf } from '../../auth/job-roles.js';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -23,7 +24,9 @@ export class TenantResolver {
 
   /** `requested` (X-Agera-Organisation header) lets platform admins view another organisation read-only. */
   async resolve(user: AuthenticatedUser, requested?: string): Promise<ActiveTenant> {
-    const resolved = { ...(await this.resolveHome(user)), subject: user.keycloakId };
+    const homeTenant = await this.resolveHome(user);
+    const portfolio = homeTenant.access.scope === 'internal' ? portfolioOf(user.roles) : undefined;
+    const resolved: ActiveTenant = { ...homeTenant, subject: user.keycloakId, ...(portfolio ? { portfolio } : {}) };
     const tier = claimedTier(resolved.id, user.licenseTierClaim, user.issuedAtMs);
     const home: ActiveTenant = tier ? { ...resolved, licenseTier: tier } : resolved;
     if (!requested || requested.toLowerCase() === home.id.toLowerCase()) {

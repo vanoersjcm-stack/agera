@@ -8,7 +8,7 @@ import { ApiBearerAuth, ApiBody, ApiConsumes, ApiCreatedResponse, ApiOkResponse,
 import type { AuthenticatedUser } from '../auth/authenticated-user.js';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { ApiErrors, BEARER_AUTH } from '../core/http/api-docs.js';
-import { asObject, oneOf, optionalString, optionalUuid, requiredString } from '../core/http/validation.js';
+import { asObject, isUuid, oneOf, optionalString, optionalUuid, requiredString } from '../core/http/validation.js';
 import { type ClientImportResult, type ClientInput, type ClientRecord, ClientsService, type ClientSummary, type ClientUpdate, type ContactInput } from './clients.service.js';
 import { CLIENT_STATUSES, type ClientStatus, COMPANY_SIZES, type CompanySize, CREDIT_STATUSES, type CreditStatus, ENTITY_CATEGORIES, type EntityCategory, ORGANIZATION_TYPES, type OrganizationType } from './entities/client.entity.js';
 import type { Contact } from './entities/contact.entity.js';
@@ -27,6 +27,7 @@ export class ClientInputDto {
   @ApiProperty({ required: false, enum: CREDIT_STATUSES }) creditStatus?: CreditStatus;
   @ApiProperty({ required: false, nullable: true, type: String, description: 'Customer number in the ERP system' }) erpId?: string | null;
   @ApiProperty({ required: false, nullable: true, type: String, format: 'uuid' }) accountManagerId?: string | null;
+  @ApiProperty({ required: false, type: [String], description: 'Additional account managers who share this client (replaces the current list)' }) sharedAccountManagerIds?: string[];
   @ApiProperty({ required: false, enum: ENTITY_CATEGORIES, description: "'private' is visible only to its creator" }) entityCategory?: EntityCategory;
   @ApiProperty({ required: false, nullable: true, enum: ORGANIZATION_TYPES }) organizationType?: OrganizationType | null;
   @ApiProperty({ required: false, nullable: true, enum: COMPANY_SIZES, description: 'Only for commercial_enterprise' }) companySize?: CompanySize | null;
@@ -56,6 +57,8 @@ export class ClientDto {
   @ApiProperty({ type: String, nullable: true }) erpId!: string | null;
   @ApiProperty({ type: String, nullable: true, format: 'uuid' }) accountManagerId!: string | null;
   @ApiProperty({ type: String, nullable: true }) accountManagerName!: string | null;
+  @ApiProperty({ description: 'Additional account managers who share this client', type: 'array', items: { type: 'object', properties: { id: { type: 'string', format: 'uuid' }, name: { type: 'string' } } } })
+  sharedAccountManagers!: { id: string; name: string }[];
   @ApiProperty({ enum: ENTITY_CATEGORIES }) entityCategory!: EntityCategory;
   @ApiProperty({ type: String, nullable: true, enum: ORGANIZATION_TYPES }) organizationType!: OrganizationType | null;
   @ApiProperty({ type: String, nullable: true, enum: COMPANY_SIZES }) companySize!: CompanySize | null;
@@ -116,6 +119,17 @@ export class ClientRecordDto {
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+function uuidList(name: string, value: unknown): string[] {
+  if (!Array.isArray(value) || value.length > 500 || !value.every(isUuid)) throw new BadRequestException(`${name} must be a list of ids`);
+  return [...new Set(value.map((v) => v.toLowerCase()))];
+}
+
+export class ClientAssignDto {
+  @ApiProperty({ type: [String], description: 'Clients to assign' }) clientIds!: string[];
+  @ApiProperty({ type: String, nullable: true, format: 'uuid', description: 'Account manager; null makes the clients unassigned' }) accountManagerId!: string | null;
+  @ApiProperty({ required: false, type: [String], description: 'Account managers who share these clients (replaces the current list)' }) sharedAccountManagerIds?: string[];
+}
+
 function clientFields(raw: Record<string, unknown>, partial: boolean): ClientUpdate {
   const out: ClientUpdate = {};
   if (!partial || raw.name !== undefined) out.name = requiredString('name', raw.name, 200).trim();
@@ -140,6 +154,7 @@ function clientFields(raw: Record<string, unknown>, partial: boolean): ClientUpd
     out.creditStatus = raw.creditStatus as CreditStatus;
   }
   if (raw.accountManagerId !== undefined) out.accountManagerId = optionalUuid('accountManagerId', raw.accountManagerId);
+  if (raw.sharedAccountManagerIds !== undefined) out.sharedAccountManagerIds = uuidList('sharedAccountManagerIds', raw.sharedAccountManagerIds);
   if (!partial || raw.entityCategory !== undefined) out.entityCategory = oneOf('entityCategory', raw.entityCategory ?? 'client', ENTITY_CATEGORIES);
   if (out.entityCategory !== undefined) {
     out.customCategory = out.entityCategory === 'custom' ? requiredString('customCategory', raw.customCategory, 60).trim() || null : null;
@@ -234,6 +249,21 @@ export class ClientsController {
     if (!file || file.size === 0) throw new BadRequestException('file is required (CSV or XLSX)');
     if (dryRun !== undefined && dryRun !== 'true' && dryRun !== 'false') throw new BadRequestException('dryRun must be true or false');
     return this.clients.importFile(file.buffer, file.originalname, dryRun !== 'false', identity);
+  }
+
+  @Post('assign')
+  @HttpCode(200)
+  @AllowJobRoles('HQ_ADMIN')
+  @ApiOperation({ summary: 'Assign clients to an account manager in bulk, optionally shared with more account managers (audit: clients.assigned)', description: 'Account managers and sales team leads only see their own, their team\'s, shared and unassigned clients.' })
+  @ApiBody({ type: ClientAssignDto })
+  @ApiOkResponse({ schema: { type: 'object', properties: { updated: { type: 'integer' } } } })
+  @ApiErrors(400)
+  assign(@Body() body: unknown, @CurrentUser() identity: AuthenticatedUser): Promise<{ updated: number }> {
+    const raw = asObject(body);
+    const clientIds = uuidList('clientIds', raw.clientIds);
+    if (clientIds.length === 0) throw new BadRequestException('clientIds must name at least one client');
+    const shared = raw.sharedAccountManagerIds === undefined ? undefined : uuidList('sharedAccountManagerIds', raw.sharedAccountManagerIds);
+    return this.clients.assign(clientIds, optionalUuid('accountManagerId', raw.accountManagerId ?? null), shared, identity);
   }
 
   @Get(':id')

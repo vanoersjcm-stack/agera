@@ -44,9 +44,13 @@ describe('job roles (sec-2)', () => {
   });
 
   it('ACCOUNT_MANAGER views financial plans but cannot send them for approval, approve them or move their lifecycle', async () => {
-    const plan = await api<{ id: string }>(hq, 'POST', '/v1/financials/models', { modelName: `HQ plan ${Date.now()}`, fiscalYear: 2027 });
+    const client = await api<{ id: string }>(manager, 'POST', '/v1/clients', { name: `Plan client ${Date.now()}` });
+    assert.equal(client.status, 201, JSON.stringify(client.body));
+    const plan = await api<{ id: string }>(hq, 'POST', '/v1/financials/models', { modelName: `HQ plan ${Date.now()}`, fiscalYear: 2027, metadata: { clientId: client.body.id } });
     assert.equal(plan.status, 201, JSON.stringify(plan.body));
     assert.equal((await api(manager, 'GET', `/v1/financials/models/${plan.body.id}`)).status, 200);
+    const company = await api<{ id: string }>(hq, 'POST', '/v1/financials/models', { modelName: `Company plan ${Date.now()}`, fiscalYear: 2027 });
+    assert.equal((await api(manager, 'GET', `/v1/financials/models/${company.body.id}`)).status, 404, 'company-wide plans are not visible to account managers');
     const managerId = (await api<{ id: string }>(manager, 'GET', '/users/me')).body.id;
     assert.equal((await api(manager, 'POST', '/v1/approvals', { entityType: 'financial_plan', entityId: plan.body.id, approverIds: [managerId] })).status, 403);
     assert.equal((await api(manager, 'POST', `/v1/idms/financial_models/${plan.body.id}/transition`, { to: 'IN_REVIEW' })).status, 403);

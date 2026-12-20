@@ -42,6 +42,10 @@ export class User {
   @Column({ type: 'varchar', length: 100, nullable: true })
   zone!: string | null;
 
+  /** Sales team lead this person reports to; the lead sees this person's clients. */
+  @Column({ name: 'team_lead_id', type: 'uuid', nullable: true })
+  teamLeadId!: string | null;
+
   @Column({ name: 'is_active', type: 'boolean', default: true })
   isActive!: boolean;
 

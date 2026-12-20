@@ -163,6 +163,7 @@ describe('OpenAPI document', () => {
       '/v1/clients/{id}': ['get', 'patch'],
       '/v1/clients/{id}/billable': ['get'],
       '/v1/clients/{id}/contacts': ['post'],
+      '/v1/clients/assign': ['post'],
       '/v1/clients/import': ['post'],
       '/v1/clients/{id}/contacts/{contactId}': ['patch'],
       '/v1/dsrs/{id}': ['get'],

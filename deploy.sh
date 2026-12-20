@@ -217,7 +217,7 @@ kc config credentials --server http://localhost:8080/auth --realm master \
   --user "$KC_BOOTSTRAP_ADMIN_USERNAME" --password "$KC_BOOTSTRAP_ADMIN_PASSWORD" >/dev/null
 kc add-roles -r agera --uusername service-account-agera-backend --cclientid realm-management \
   --rolename manage-users --rolename view-users --rolename query-users
-for role in PLATFORM_ADMIN HQ_ADMIN ACCOUNT_MANAGER FIELD_REPRESENTATIVE CLIENT_VIEWER; do
+for role in PLATFORM_ADMIN HQ_ADMIN ACCOUNT_MANAGER SALES_TEAM_LEAD FIELD_REPRESENTATIVE CLIENT_VIEWER; do
   kc get "roles/$role" -r agera >/dev/null 2>&1 || kc create roles -r agera -s name="$role" >/dev/null
 done
 kc update realms/agera -s 'displayName=Agera Suite' -s 'displayNameHtml=Agera Suite'

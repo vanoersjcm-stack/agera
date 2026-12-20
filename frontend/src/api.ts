@@ -585,6 +585,8 @@ export interface Client {
   erpId: string | null;
   accountManagerId: string | null;
   accountManagerName: string | null;
+  /** Additional account managers who share this client. */
+  sharedAccountManagers: { id: string; name: string }[];
   entityCategory: EntityCategory;
   customCategory?: string | null;
   organizationType: OrganizationType | null;
@@ -642,7 +644,7 @@ export interface RoomActivity {
 
 export type AgreementStatus = 'pending_approval' | 'active' | 'expired';
 
-export type AccountRole = 'PLATFORM_ADMIN' | 'HQ_ADMIN' | 'ACCOUNT_MANAGER' | 'FIELD_REPRESENTATIVE' | 'CLIENT_VIEWER';
+export type AccountRole = 'PLATFORM_ADMIN' | 'HQ_ADMIN' | 'ACCOUNT_MANAGER' | 'SALES_TEAM_LEAD' | 'FIELD_REPRESENTATIVE' | 'CLIENT_VIEWER';
 
 export interface UserAccount {
   id: string;
@@ -653,6 +655,8 @@ export interface UserAccount {
   role: AccountRole;
   title: string | null;
   zone: string | null;
+  /** Sales team lead this person reports to. */
+  teamLeadId: string | null;
   isActive: boolean;
   createdAt: string;
 }
@@ -1055,7 +1059,7 @@ export const api = {
     request<UserAccountPage>('GET', `/users/accounts${query(params)}`),
   inviteUser: (body: { email: string; firstName: string; lastName: string; role: AccountRole; clientId?: string; entityId?: string }) =>
     request<{ user: UserAccount; temporaryPassword: string }>('POST', '/users', body),
-  setUserProfile: (id: string, body: { title: string | null; zone: string | null }) => request<UserAccount>('PATCH', `/users/${id}/profile`, body),
+  setUserProfile: (id: string, body: { title?: string | null; zone?: string | null; teamLeadId?: string | null }) => request<UserAccount>('PATCH', `/users/${id}/profile`, body),
   setUserRole: (id: string, role: AccountRole) => request<UserAccount>('PATCH', `/users/${id}/role`, { role }),
   setUserStatus: (id: string, isActive: boolean) => request<UserAccount>('PATCH', `/users/${id}/status`, { isActive }),
   updateWorkOrder: (id: string, body: { title?: string; description?: string | null; priority?: WorkOrderPriority }) =>
@@ -1289,7 +1293,8 @@ export const api = {
   signatureImageUrl: (agreementId: string, signatureId: string) => `/api/v1/agreements/${agreementId}/signatures/${signatureId}/image`,
   client: (id: string) => request<ClientRecord>('GET', `/v1/clients/${id}`),
   createClient: (body: ClientInput) => request<Client>('POST', '/v1/clients', body),
-  updateClient: (id: string, body: Partial<ClientInput> & { status?: ClientStatus }) => request<Client>('PATCH', `/v1/clients/${id}`, body),
+  updateClient: (id: string, body: Partial<ClientInput> & { status?: ClientStatus; sharedAccountManagerIds?: string[] }) => request<Client>('PATCH', `/v1/clients/${id}`, body),
+  assignClients: (body: { clientIds: string[]; accountManagerId: string | null; sharedAccountManagerIds?: string[] }) => request<{ updated: number }>('POST', '/v1/clients/assign', body),
   addContact: (clientId: string, body: ContactInput) => request<Contact>('POST', `/v1/clients/${clientId}/contacts`, body),
   updateContact: (clientId: string, contactId: string, body: Partial<ContactInput>) =>
     request<Contact>('PATCH', `/v1/clients/${clientId}/contacts/${contactId}`, body),

@@ -37,6 +37,10 @@
         "description": "Nexus (all) with read access to RetailPower and Symphony overviews"
       },
       {
+        "name": "SALES_TEAM_LEAD",
+        "description": "Sales team lead: account manager who also sees the clients and results of their team"
+      },
+      {
         "name": "FIELD_REPRESENTATIVE",
         "description": "RetailPower only"
       },
@@ -537,6 +541,55 @@
         {
           "type": "password",
           "value": "adam",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "ACCOUNT_MANAGER",
+        "user"
+      ]
+    },
+    {
+      "username": "tess",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "tess@acme.test",
+      "firstName": "Tess",
+      "lastName": "Teamlead",
+      "attributes": {
+        "tenant_id": [
+          "a9e1a000-0000-4000-8000-000000000002"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "tess",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "SALES_TEAM_LEAD",
+        "ACCOUNT_MANAGER",
+        "user"
+      ]
+    },
+    {
+      "username": "sam",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "sam@acme.test",
+      "firstName": "Sam",
+      "lastName": "Seller",
+      "attributes": {
+        "tenant_id": [
+          "a9e1a000-0000-4000-8000-000000000002"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "sam",
           "temporary": false
         }
       ],

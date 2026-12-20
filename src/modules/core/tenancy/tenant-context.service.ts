@@ -20,6 +20,8 @@ export interface ActiveTenant {
   subject?: string;
   /** Database id of the acting user when known without a token (e.g. Agera Office), mirrored into `app.current_user`. */
   userId?: string;
+  /** Own portfolio only (account managers, sales team leads, field reps), mirrored into `app.portfolio`. */
+  portfolio?: 'own' | 'team' | 'rep';
 }
 
 @Injectable()

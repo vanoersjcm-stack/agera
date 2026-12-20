@@ -37,17 +37,36 @@ export function ClientsView({ route }: { route: Route }) {
   const q = route.params.get('q') ?? '';
   const [importing, setImporting] = useState(false);
   const [imported, setImported] = useState<string | null>(null);
-  const role = userContext().jobRole;
+  const ctx = userContext();
+  const role = ctx.jobRole;
   const canImport = role === null || role === 'PLATFORM_ADMIN' || role === 'HQ_ADMIN' || role === 'ACCOUNT_MANAGER';
+  const canAssign = role === null || role === 'PLATFORM_ADMIN' || role === 'HQ_ADMIN';
+  const owner = route.params.get('owner') ?? 'all';
+  const [assigning, setAssigning] = useState(false);
+  const me = useLoad(() => (canAssign ? Promise.resolve(null) : api.me()), []);
   const { data, error } = useLoad(() => api.clients(), [imported]);
   const items = (data ?? []).filter((c) => isClientCategory(c.entityCategory));
-  const count = (s: string) => items.filter((c) => c.status === s).length;
-  const filtered = items.filter((c) => (status === 'all' || c.status === status) && includesText([c.name, c.legalName, c.city, c.vatNumber, c.erpId, c.kvkNumber, c.accountManagerName], q));
+  const unassigned = (c: Client) => !c.accountManagerId && c.sharedAccountManagers.length === 0;
+  const mine = (c: Client) => !!me.data && (c.accountManagerId === me.data.id || c.sharedAccountManagers.some((m) => m.id === me.data?.id));
+  const ownerMatch = (c: Client) => owner === 'all' || (owner === 'unassigned' ? unassigned(c) : mine(c));
+  const count = (s: string) => items.filter((c) => c.status === s && ownerMatch(c)).length;
+  const filtered = items.filter((c) => (status === 'all' || c.status === status) && ownerMatch(c) && includesText([c.name, c.legalName, c.city, c.vatNumber, c.erpId, c.kvkNumber, c.accountManagerName, ...c.sharedAccountManagers.map((m) => m.name)], q));
   return (
-    <ViewFrame title={tr("Clients")} crumbs={[SUITE, { label: tr("Clients") }]} actions={<>{canImport && <button className="secondary" onClick={() => setImporting(true)}>{tr("Import")}</button>}<button className="primary" onClick={() => openNew('client')}>{tr("+ New client")}</button></>}>
+    <ViewFrame title={tr("Clients")} crumbs={[SUITE, { label: tr("Clients") }]} actions={<>{canAssign && <button className="secondary" onClick={() => setAssigning(true)} disabled={filtered.length === 0}>{tr("Assign account managers")}</button>}{canImport && <button className="secondary" onClick={() => setImporting(true)}>{tr("Import")}</button>}<button className="primary" onClick={() => openNew('client')}>{tr("+ New client")}</button></>}>
       {importing && <ClientImportDrawer onClose={() => setImporting(false)} onImported={(m) => { setImporting(false); setImported(m); }} />}
       {imported && <p className="callout good">{imported}</p>}
+      {assigning && <AssignClientsDrawer clients={filtered} onClose={() => setAssigning(false)} onSaved={(m) => { setAssigning(false); setImported(m); }} />}
+      {!canAssign && <p className="callout">{ctx.teamLead ? tr("You see the clients of your team, clients shared with your team and clients that have no account manager yet. Figures cover these clients only.") : tr("You see your own clients, clients shared with you and clients that have no account manager yet. Figures cover these clients only.")}</p>}
       <div className="list-toolbar">
+        <FilterChips
+          value={owner}
+          onChange={(v) => navigate(withParams(route, { owner: v === 'all' ? null : v }))}
+          chips={[
+            { value: 'all', label: tr("All account managers"), count: items.length },
+            ...(canAssign ? [] : [{ value: 'mine', label: tr("Mine"), count: items.filter(mine).length }]),
+            { value: 'unassigned', label: tr("Unassigned"), count: items.filter(unassigned).length },
+          ]}
+        />
         <FilterChips
           value={status}
           onChange={(v) => navigate(withParams(route, { status: v === 'active' ? null : v }))}
@@ -88,7 +107,7 @@ export function ClientsView({ route }: { route: Route }) {
                   {c.legalName && c.legalName !== c.name && <div className="muted small">{c.legalName}</div>}
                 </td>
                 <td>{c.erpId ?? <span className="muted">—</span>}</td>
-                <td>{c.accountManagerName ?? <span className="muted">{tr("Not assigned")}</span>}</td>
+                <td>{c.accountManagerName ?? <span className="muted">{tr("Not assigned")}</span>}{c.sharedAccountManagers.length > 0 && <div className="muted small">{tf("Shared with {names}", { names: c.sharedAccountManagers.map((m) => m.name).join(', ') })}</div>}</td>
                 <td>{c.city ?? '—'}</td>
                 <td><StatusBadge status={c.status} label={CLIENT_STATUS[c.status]} /></td>
                 <td className="num">{c.activeAgreements}</td>
@@ -100,6 +119,66 @@ export function ClientsView({ route }: { route: Route }) {
         </table></TableWrap>
       )}
     </ViewFrame>
+  );
+}
+
+function SharedManagersField({ value, primary, onChange }: { value: string[]; primary: string; onChange: (ids: string[]) => void }) {
+  const users = useUsers().filter((u) => u.id !== primary && (!u.jobRole || u.jobRole === 'ACCOUNT_MANAGER' || u.jobRole === 'SALES_TEAM_LEAD'));
+  return (
+    <Field label={tr("Shared with account managers")} hint={tr("These account managers also see this client and everything linked to it.")}>
+      <div className="check-list">
+        {users.length === 0 && <span className="muted">—</span>}
+        {users.map((u) => (
+          <label key={u.id} className="check">
+            <input type="checkbox" checked={value.includes(u.id)} onChange={(e) => onChange(e.target.checked ? [...value, u.id] : value.filter((x) => x !== u.id))} /> {u.name}
+          </label>
+        ))}
+      </div>
+    </Field>
+  );
+}
+
+function AssignClientsDrawer({ clients, onClose, onSaved }: { clients: Client[]; onClose: () => void; onSaved: (message: string) => void }) {
+  const users = useUsers();
+  const [selected, setSelected] = useState<string[]>(clients.filter((c) => !c.accountManagerId).map((c) => c.id));
+  const [manager, setManager] = useState('');
+  const [shared, setShared] = useState<string[]>([]);
+  const [keepShared, setKeepShared] = useState(true);
+  const { busy, error, run } = useAction();
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (selected.length === 0) return;
+    void run(() => api.assignClients({ clientIds: selected, accountManagerId: manager || null, ...(keepShared ? {} : { sharedAccountManagerIds: shared.filter((id) => id !== manager) }) }))
+      .then((r) => r && (invalidateDirectory(), onSaved(tf("{count} clients assigned", { count: r.updated }))));
+  };
+  const all = selected.length === clients.length;
+  return (
+    <Drawer title={tr("Assign account managers")} onClose={onClose}>
+      <form onSubmit={submit}>
+        <p className="muted">{tr("Clients without an account manager are visible to every account manager until you assign them.")}</p>
+        <Field label={tr("Account manager")}>
+          <select value={manager} onChange={(e) => setManager(e.target.value)}>
+            <option value="">{tr("Not assigned")}</option>
+            {users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+          </select>
+        </Field>
+        <label className="check"><input type="checkbox" checked={keepShared} onChange={(e) => setKeepShared(e.target.checked)} /> {tr("Keep the current shared account managers")}</label>
+        {!keepShared && <SharedManagersField value={shared} primary={manager} onChange={setShared} />}
+        <Field label={tf("Clients ({selected} of {total} selected)", { selected: selected.length, total: clients.length })}>
+          <label className="check"><input type="checkbox" checked={all} onChange={() => setSelected(all ? [] : clients.map((c) => c.id))} /> {tr("Select all")}</label>
+          <div className="check-list">
+            {clients.map((c) => (
+              <label key={c.id} className="check">
+                <input type="checkbox" checked={selected.includes(c.id)} onChange={(e) => setSelected(e.target.checked ? [...selected, c.id] : selected.filter((x) => x !== c.id))} />{' '}
+                {c.name} <span className="muted small">{c.accountManagerName ?? tr("Not assigned")}</span>
+              </label>
+            ))}
+          </div>
+        </Field>
+        <ErrorText error={error} />
+        <FormActions busy={busy} submitLabel={tr("Assign")} onCancel={onClose} />
+      </form>
+    </Drawer>
   );
 }
 
@@ -124,6 +203,7 @@ function EditClientDrawer({ client, onClose, onSaved }: { client: Client; onClos
   });
   const users = useUsers();
   const relations = useRelations();
+  const [shared, setShared] = useState(client.sharedAccountManagers.map((m) => m.id));
   const [addr, setAddr] = useState(addressValue(client));
   const { busy, error, run } = useAction();
   const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [k]: e.target.value });
@@ -144,6 +224,7 @@ function EditClientDrawer({ client, onClose, onSaved }: { client: Client; onClos
         creditLimit: form.creditLimit || '0',
         creditStatus: form.creditStatus,
         accountManagerId: form.accountManagerId || null,
+        ...(isClientCategory(form.entityCategory as EntityCategory) ? { sharedAccountManagerIds: shared.filter((id) => id !== form.accountManagerId) } : {}),
         entityCategory: form.entityCategory as EntityCategory,
         organizationType: (form.organizationType || null) as OrganizationType | null,
         companySize: form.organizationType === 'commercial_enterprise' ? ((form.companySize || null) as CompanySize | null) : null,
@@ -204,6 +285,7 @@ function EditClientDrawer({ client, onClose, onSaved }: { client: Client; onClos
             {users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
           </select>
         </Field>
+        {isClientCategory(form.entityCategory as EntityCategory) && <SharedManagersField value={shared} primary={form.accountManagerId} onChange={setShared} />}
         <Field label={tr("Payment terms")}><input required maxLength={100} value={form.paymentTerms} onChange={set('paymentTerms')} /></Field>
         <div className="field-row">
           <Field label={tr("Credit limit (EUR)")}><input type="number" min={0} step="0.01" value={form.creditLimit} onChange={set('creditLimit')} /></Field>
@@ -372,7 +454,7 @@ export function ClientDossier({ id, route }: { id: string; route: Route }) {
         <div className="dossier-facts">
           <span><small>{tr("KvK")}</small><b className="mono">{client.kvkNumber ?? '—'}</b></span>
           <span><small>{tr("ERP ID")}</small><b className="mono">{client.erpId ?? '—'}</b></span>
-          <span><small>{tr("Account manager")}</small><b>{client.accountManagerName ?? tr("Not assigned")}</b></span>
+          <span><small>{tr("Account manager")}</small><b>{client.accountManagerName ?? tr("Not assigned")}</b>{client.sharedAccountManagers.length > 0 && <small>{tf("Shared with {names}", { names: client.sharedAccountManagers.map((m) => m.name).join(', ') })}</small>}</span>
           <span><small>{tr("Credit status")}</small><b>{CREDIT_STATUS[client.creditStatus]}</b></span>
           <span><small>{tr("Account health")}</small><b><HealthBadge clientId={id} /></b></span>
         </div>

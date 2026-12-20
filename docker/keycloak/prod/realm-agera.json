@@ -37,6 +37,10 @@
         "description": "Nexus (all) with read access to RetailPower and Symphony overviews"
       },
       {
+        "name": "SALES_TEAM_LEAD",
+        "description": "Sales team lead: account manager who also sees the clients and results of their team"
+      },
+      {
         "name": "FIELD_REPRESENTATIVE",
         "description": "RetailPower only"
       },

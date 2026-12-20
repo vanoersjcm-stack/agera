@@ -1,4 +1,4 @@
-import { ConflictException, ForbiddenException, Injectable , NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable , NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { QueryFailedError, Repository } from 'typeorm';
 import type { AuthenticatedUser } from '../auth/authenticated-user.js';
@@ -62,9 +62,15 @@ export class UserService {
     return user && !user.realmRoles.includes(EXTERNAL_CLIENT_ROLE) ? user : null;
   }
 
-  async updateProfile(id: string, changes: { title?: string | null; zone?: string | null }, actorId: string): Promise<User> {
+  async updateProfile(id: string, changes: { title?: string | null; zone?: string | null; teamLeadId?: string | null }, actorId: string): Promise<User> {
     const user = await this.users.findOneBy({ id });
     if (!user) throw new NotFoundException('User not found');
+    if (changes.teamLeadId) {
+      const lead = await this.findInternal(changes.teamLeadId);
+      if (!lead || lead.id === id || !lead.realmRoles.includes('SALES_TEAM_LEAD')) {
+        throw new BadRequestException('teamLeadId must be an active sales team lead other than this person');
+      }
+    }
     Object.assign(user, changes);
     await this.users.save(user);
     this.audit.logAction(user.tenantId, actorId, 'user.profile_updated', { userId: id, changes: Object.keys(changes) });

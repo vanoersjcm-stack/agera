@@ -108,6 +108,9 @@ export class UserAccountDto {
 
   @ApiProperty({ type: String, nullable: true, example: 'Noord-Holland' })
   zone!: string | null;
+
+  @ApiProperty({ type: String, nullable: true, format: 'uuid', description: 'Sales team lead this person reports to' })
+  teamLeadId!: string | null;
 }
 
 export class UserAccountPageDto extends PageMetaDto {
@@ -156,6 +159,7 @@ function toAccount(u: User): UserAccountDto {
     role: accountRole(u.realmRoles),
     title: u.title,
     zone: u.zone,
+    teamLeadId: u.teamLeadId,
     isActive: u.isActive,
     createdAt: u.createdAt,
   };
@@ -275,16 +279,17 @@ export class UserController {
 
   @Patch(':id/profile')
   @Roles('admin', PLATFORM_ADMIN_ROLE)
-  @ApiOperation({ summary: 'Set job title and zone/region of a user (audit: user.profile_updated)' })
+  @ApiOperation({ summary: 'Set job title, zone/region and sales team lead of a user (audit: user.profile_updated)' })
   @ApiParam({ name: 'id', format: 'uuid' })
   @ApiOkResponse({ type: UserAccountDto })
   @ApiErrors(400, 404)
   async setProfile(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @CurrentUser() identity: AuthenticatedUser): Promise<UserAccountDto> {
     const raw = asObject(body);
-    const changes: { title?: string | null; zone?: string | null } = {};
+    const changes: { title?: string | null; zone?: string | null; teamLeadId?: string | null } = {};
     if (raw.title !== undefined) changes.title = optionalString('title', raw.title, 150)?.trim() || null;
     if (raw.zone !== undefined) changes.zone = optionalString('zone', raw.zone, 100)?.trim() || null;
-    if (Object.keys(changes).length === 0) throw new BadRequestException('Provide title and/or zone');
+    if (raw.teamLeadId !== undefined) changes.teamLeadId = optionalUuid('teamLeadId', raw.teamLeadId);
+    if (Object.keys(changes).length === 0) throw new BadRequestException('Provide title, zone and/or teamLeadId');
     const actor = await this.userService.resolveActor(identity);
     return toAccount(await this.userService.updateProfile(id, changes, actor.id));
   }

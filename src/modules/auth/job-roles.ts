@@ -3,11 +3,22 @@ import { Reflector } from '@nestjs/core';
 import type { AuthenticatedRequest } from './authenticated-user.js';
 
 /** Job roles (Keycloak realm roles). Accounts without one keep the access of their legacy role. */
-export const JOB_ROLES = ['PLATFORM_ADMIN', 'HQ_ADMIN', 'ACCOUNT_MANAGER', 'FIELD_REPRESENTATIVE', 'CLIENT_VIEWER'] as const;
+/** A sales team lead also holds ACCOUNT_MANAGER, so jobRoleOf returns ACCOUNT_MANAGER and the same suite access applies. */
+export const JOB_ROLES = ['PLATFORM_ADMIN', 'HQ_ADMIN', 'ACCOUNT_MANAGER', 'SALES_TEAM_LEAD', 'FIELD_REPRESENTATIVE', 'CLIENT_VIEWER'] as const;
 export type JobRole = (typeof JOB_ROLES)[number];
 
 export function jobRoleOf(roles: readonly string[]): JobRole | null {
   return JOB_ROLES.find((r) => roles.includes(r)) ?? null;
+}
+
+/** Which records a person sees within the organisation (row-level security `app.portfolio`); undefined = everything. */
+export type Portfolio = 'own' | 'team' | 'rep';
+
+export function portfolioOf(roles: readonly string[]): Portfolio | undefined {
+  const role = jobRoleOf(roles);
+  if (role === 'ACCOUNT_MANAGER' || role === 'SALES_TEAM_LEAD') return roles.includes('SALES_TEAM_LEAD') ? 'team' : 'own';
+  if (role === 'FIELD_REPRESENTATIVE') return 'rep';
+  return undefined;
 }
 
 const ALLOWED_KEY = 'allowedJobRoles';
@@ -43,6 +54,7 @@ export function mayAccess(role: JobRole, controller: string, write: boolean, coo
     case 'HQ_ADMIN':
       return area === 'symphony' || area === 'workflow' || !write || controller === 'OperationsController' || FINANCE_PLANNING.has(controller);
     case 'ACCOUNT_MANAGER':
+    case 'SALES_TEAM_LEAD':
       if (FINANCE_PLANNING.has(controller)) return !write;
       if (area === 'nexus' || area === 'workflow') return true;
       if (['AuditController', 'CreditHoldsController', 'AutomationController', 'RetentionController'].includes(controller)) return false;

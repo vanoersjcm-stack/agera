@@ -10,7 +10,7 @@ import { TenantTransaction } from '../core/tenancy/tenant-transaction.service.js
 import { Agreement } from '../sales-rooms/entities/agreement.entity.js';
 import { DigitalSalesRoom } from '../sales-rooms/entities/digital-sales-room.entity.js';
 import { UserService } from '../user/user.service.js';
-import { jobRoleOf } from '../auth/job-roles.js';
+import { jobRoleOf, portfolioOf } from '../auth/job-roles.js';
 import { CLIENT_CATEGORIES, Client, type ClientStatus, type CompanySize, type CreditStatus, type EntityCategory, OPERATIONAL_CATEGORIES, type OrganizationType } from './entities/client.entity.js';
 import { Contact } from './entities/contact.entity.js';
 import { type ImportRow, parseImportFile } from './client-import.js';
@@ -33,6 +33,8 @@ export interface ClientInput {
   creditStatus: CreditStatus;
   erpId: string | null;
   accountManagerId: string | null;
+  /** Additional (shared) account managers; together with accountManagerId they own the client. */
+  sharedAccountManagerIds?: string[];
   entityCategory: EntityCategory;
   customCategory?: string | null;
   organizationType: OrganizationType | null;
@@ -75,6 +77,7 @@ export interface ClientSummary extends Client {
   activeRooms: number;
   contractValue: string;
   accountManagerName: string | null;
+  sharedAccountManagers: { id: string; name: string }[];
 }
 
 export type ImportAction = 'create' | 'add_contact' | 'skip' | 'error';
@@ -135,7 +138,10 @@ const SUMMARY_SQL = `
            WHERE m.tenant_id = c.tenant_id AND m.metadata->>'clientId' = c.id::text
              AND m.status = 'approved' AND li.category = 'revenue') AS "contractValue",
          (SELECT COALESCE(NULLIF(btrim(concat_ws(' ', u.first_name, u.last_name)), ''), u.email)
-            FROM users u WHERE u.id = c.account_manager_id) AS "accountManagerName"
+            FROM users u WHERE u.id = c.account_manager_id) AS "accountManagerName",
+         COALESCE((SELECT json_agg(json_build_object('id', u.id, 'name', COALESCE(NULLIF(btrim(concat_ws(' ', u.first_name, u.last_name)), ''), u.email)) ORDER BY u.first_name, u.last_name)
+            FROM client_account_managers m JOIN users u ON u.id = m.user_id
+           WHERE m.tenant_id = c.tenant_id AND m.client_id = c.id), '[]'::json) AS "sharedAccountManagers"
     FROM clients c`;
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -165,7 +171,7 @@ export class ClientsService {
 
   private async withStats(manager: EntityManager, clients: Client[]): Promise<ClientSummary[]> {
     if (clients.length === 0) return [];
-    const rows: { id: string; activeAgreements: number; activeRooms: number; contractValue: string; accountManagerName: string | null }[] = await manager.query(
+    const rows: { id: string; activeAgreements: number; activeRooms: number; contractValue: string; accountManagerName: string | null; sharedAccountManagers: { id: string; name: string }[] }[] = await manager.query(
       `${SUMMARY_SQL} WHERE c.tenant_id = $1 AND c.id = ANY($2::uuid[])`,
       [this.context.tenantId, clients.map((c) => c.id)],
     );
@@ -176,6 +182,7 @@ export class ClientsService {
       activeRooms: stats.get(c.id)?.activeRooms ?? 0,
       contractValue: stats.get(c.id)?.contractValue ?? '0',
       accountManagerName: stats.get(c.id)?.accountManagerName ?? null,
+      sharedAccountManagers: stats.get(c.id)?.sharedAccountManagers ?? [],
     }));
   }
 
@@ -212,11 +219,18 @@ export class ClientsService {
 
   async create(input: ClientInput, identity: AuthenticatedUser): Promise<ClientSummary> {
     const actor = await this.userService.resolveActor(identity);
-    await this.assertAccountManager(input.accountManagerId);
-    if (!relationVisible(identity, input.entityCategory)) throw new ForbiddenException('Only HQ and platform admins manage this kind of relation');
+    const { sharedAccountManagerIds, ...fields } = input;
+    // An account manager's new client is theirs unless they name someone else.
+    if (fields.accountManagerId === undefined && portfolioOf(identity.roles) && portfolioOf(identity.roles) !== 'rep' && CLIENT_CATEGORIES.includes(fields.entityCategory)) {
+      fields.accountManagerId = actor.id;
+    }
+    await this.assertAccountManager(fields.accountManagerId);
+    await this.assertSharedManagers(sharedAccountManagerIds);
+    if (!relationVisible(identity, fields.entityCategory)) throw new ForbiddenException('Only HQ and platform admins manage this kind of relation');
     const client = await this.tx.run(async (manager) => {
       const repository = this.clients.withManager(manager);
-      const saved = await this.saveUnique(() => repository.save(repository.create({ ...input, createdBy: actor.id })));
+      const saved = await this.saveUnique(() => repository.save(repository.create({ ...fields, createdBy: actor.id })));
+      if (sharedAccountManagerIds) await this.replaceShared(manager, saved.id, sharedAccountManagerIds);
       const [summary] = await this.withStats(manager, [(await repository.findOneBy({ id: saved.id })) ?? saved]);
       return summary;
     });
@@ -226,13 +240,16 @@ export class ClientsService {
 
   async update(id: string, changes: ClientUpdate, identity: AuthenticatedUser): Promise<ClientSummary> {
     const actor = await this.userService.resolveActor(identity);
-    await this.assertAccountManager(changes.accountManagerId);
+    const { sharedAccountManagerIds, ...fields } = changes;
+    await this.assertAccountManager(fields.accountManagerId);
+    await this.assertSharedManagers(sharedAccountManagerIds);
     const client = await this.tx.run(async (manager) => {
       const repository = this.clients.withManager(manager);
       const current = await repository.findOneBy({ id });
       if (!current || !relationVisible(identity, current.entityCategory)) throw new NotFoundException('Client not found');
-      if (changes.entityCategory && !relationVisible(identity, changes.entityCategory)) throw new ForbiddenException('Only HQ and platform admins manage this kind of relation');
-      Object.assign(current, changes);
+      if (fields.entityCategory && !relationVisible(identity, fields.entityCategory)) throw new ForbiddenException('Only HQ and platform admins manage this kind of relation');
+      if (sharedAccountManagerIds) await this.replaceShared(manager, id, sharedAccountManagerIds);
+      Object.assign(current, fields);
       await this.saveUnique(() => repository.save(current));
       const reloaded = await repository.findOneBy({ id });
       const [summary] = await this.withStats(manager, [reloaded ?? current]);
@@ -372,6 +389,39 @@ export class ClientsService {
     });
     if (!dryRun) this.audit.logAction(t, actor.id, 'clients.bulk_imported', { fileName, ...result.summary });
     return result;
+  }
+
+  /** HQ: give many clients one account manager (or none), optionally sharing them with more account managers. */
+  async assign(clientIds: string[], accountManagerId: string | null, sharedAccountManagerIds: string[] | undefined, identity: AuthenticatedUser): Promise<{ updated: number }> {
+    const actor = await this.userService.resolveActor(identity);
+    await this.assertAccountManager(accountManagerId);
+    await this.assertSharedManagers(sharedAccountManagerIds);
+    const updated = await this.tx.run(async (manager) => {
+      const result: [{ id: string }[], number] = await manager.query(
+        `UPDATE clients SET account_manager_id = $2, updated_at = now()
+          WHERE tenant_id = $1 AND id = ANY($3::uuid[]) AND entity_category IN ('client', 'vendor_client') RETURNING id`,
+        [this.context.tenantId, accountManagerId, clientIds],
+      );
+      const [rows] = result;
+      if (sharedAccountManagerIds) for (const r of rows) await this.replaceShared(manager, r.id, sharedAccountManagerIds);
+      return rows.length;
+    });
+    this.audit.logAction(this.context.tenantId, actor.id, 'clients.assigned', { clientIds, accountManagerId, sharedAccountManagerIds: sharedAccountManagerIds ?? null, updated });
+    return { updated };
+  }
+
+  private async replaceShared(manager: EntityManager, clientId: string, userIds: string[]): Promise<void> {
+    await manager.query('DELETE FROM client_account_managers WHERE tenant_id = $1 AND client_id = $2', [this.context.tenantId, clientId]);
+    if (userIds.length > 0) {
+      await manager.query(
+        `INSERT INTO client_account_managers (tenant_id, client_id, user_id) SELECT $1, $2, unnest($3::uuid[]) ON CONFLICT DO NOTHING`,
+        [this.context.tenantId, clientId, [...new Set(userIds)]],
+      );
+    }
+  }
+
+  private async assertSharedManagers(userIds: string[] | undefined): Promise<void> {
+    for (const userId of userIds ?? []) await this.assertAccountManager(userId);
   }
 
   private async assertAccountManager(userId: string | null | undefined): Promise<void> {

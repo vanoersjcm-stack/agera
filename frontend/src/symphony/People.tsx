@@ -9,7 +9,7 @@ import { Drawer, ErrorText, Field, FilterChips, FormActions, Loading, SearchInpu
 import { t, tf } from '../i18n';
 
 const ROLE_LABEL: Record<AccountRole, string> = JOB_ROLE_LABEL;
-const INTERNAL_ROLES: AccountRole[] = ['PLATFORM_ADMIN', 'HQ_ADMIN', 'ACCOUNT_MANAGER', 'FIELD_REPRESENTATIVE'];
+const INTERNAL_ROLES: AccountRole[] = ['PLATFORM_ADMIN', 'HQ_ADMIN', 'ACCOUNT_MANAGER', 'SALES_TEAM_LEAD', 'FIELD_REPRESENTATIVE'];
 
 function InviteDrawer({ canGrantPlatformAdmin, onClose, onInvited }: { canGrantPlatformAdmin: boolean; onClose: () => void; onInvited: (email: string, password: string) => void }) {
   const clients = activeClients(useClients(true));
@@ -70,13 +70,15 @@ const JOB_TITLES = [
   'Senior IT Consultant', 'IT Consultant', 'Senior Marketing Consultant', 'Marketing Consultant',
 ];
 
-function ProfileDrawer({ account, onClose, onSaved }: { account: UserAccount; onClose: () => void; onSaved: () => void }) {
+function ProfileDrawer({ account, leads, onClose, onSaved }: { account: UserAccount; leads: UserAccount[]; onClose: () => void; onSaved: () => void }) {
   const [title, setTitle] = useState(account.title ?? '');
   const [zone, setZone] = useState(account.zone ?? '');
+  const [teamLeadId, setTeamLeadId] = useState(account.teamLeadId ?? '');
+  const sales = account.role === 'ACCOUNT_MANAGER' || account.role === 'SALES_TEAM_LEAD';
   const { busy, error, run } = useAction();
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    void run(() => api.setUserProfile(account.id, { title: title.trim() || null, zone: zone.trim() || null })).then((r) => r && onSaved());
+    void run(() => api.setUserProfile(account.id, { title: title.trim() || null, zone: zone.trim() || null, ...(sales ? { teamLeadId: teamLeadId || null } : {}) })).then((r) => r && onSaved());
   };
   return (
     <Drawer title={tf("Job title and region · {name}", { name: account.name })} onClose={onClose}>
@@ -86,6 +88,14 @@ function ProfileDrawer({ account, onClose, onSaved }: { account: UserAccount; on
           <datalist id="job-title-options">{JOB_TITLES.map((j) => <option key={j} value={j} />)}</datalist>
         </Field>
         <Field label={t("Region / zone")} hint={t("e.g. Noord-Holland or Benelux")}><input maxLength={100} value={zone} onChange={(e) => setZone(e.target.value)} /></Field>
+        {sales && (
+          <Field label={t("Sales team lead")} hint={t("The team lead sees this person's clients and results. Give someone the Sales team lead role to add them here.")}>
+            <select value={teamLeadId} onChange={(e) => setTeamLeadId(e.target.value)}>
+              <option value="">{t("No team")}</option>
+              {leads.filter((l) => l.id !== account.id).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+            </select>
+          </Field>
+        )}
         <ErrorText error={error} />
         <FormActions busy={busy} submitLabel={t("Save")} onCancel={onClose} />
       </form>
@@ -93,7 +103,8 @@ function ProfileDrawer({ account, onClose, onSaved }: { account: UserAccount; on
   );
 }
 
-function AccountRow({ account, self, canGrantPlatformAdmin, onChanged }: { account: UserAccount; self: boolean; canGrantPlatformAdmin: boolean; onChanged: (message: string) => void }) {
+function AccountRow({ account, self, canGrantPlatformAdmin, leads, onChanged }: { account: UserAccount; self: boolean; canGrantPlatformAdmin: boolean; leads: UserAccount[]; onChanged: (message: string) => void }) {
+  const lead = leads.find((l) => l.id === account.teamLeadId);
   const { busy, error, run } = useAction();
   const [editing, setEditing] = useState(false);
   const locked = self || (account.role === 'PLATFORM_ADMIN' && !canGrantPlatformAdmin);
@@ -115,7 +126,8 @@ function AccountRow({ account, self, canGrantPlatformAdmin, onChanged }: { accou
       <td>
         {[account.title, account.zone].filter(Boolean).join(' · ') || <span className="muted">—</span>}{' '}
         <button className="link-button" onClick={() => setEditing(true)} aria-label={`Edit job title of ${account.name}`}>{t("Edit")}</button>
-        {editing && <ProfileDrawer account={account} onClose={() => setEditing(false)} onSaved={() => (setEditing(false), onChanged(`${account.name} updated`))} />}
+        {lead && <div className="muted small">{tf("Team of {name}", { name: lead.name })}</div>}
+        {editing && <ProfileDrawer account={account} leads={leads} onClose={() => setEditing(false)} onSaved={() => (setEditing(false), onChanged(`${account.name} updated`))} />}
       </td>
       <td><StatusBadge status={account.isActive ? 'active' : 'archived'} label={account.isActive ? t("Active") : t("Deactivated")} /></td>
       <td>{formatDate(account.createdAt)}</td>
@@ -131,6 +143,7 @@ export function PeopleView({ route, user }: { route: Route; user: UserContext })
   const page = Number(route.params.get('page') ?? '1') || 1;
   const { data, error, reload } = useLoad(() => api.userAccounts({ q, role, status: status === 'all' ? undefined : status, page, limit: 25 }), [q, role, status, page]);
   const me = useLoad(() => api.me(), []);
+  const leads = useLoad(() => api.userAccounts({ role: 'SALES_TEAM_LEAD', status: 'active', limit: 100 }), [data]);
   const org = useLoad(() => api.tenant(), []);
   const seatsFull = org.data?.maxSeats != null && (org.data.activeSeats ?? 0) >= org.data.maxSeats;
   const startInvite = route.params.get('invite') === '1';
@@ -182,10 +195,10 @@ export function PeopleView({ route, user }: { route: Route; user: UserContext })
       {data && data.items.length === 0 && <EmptyState title={t("Nobody matches this filter")} />}
       {data && data.items.length > 0 && (
         <TableWrap><table className="grid">
-          <thead><tr><th>{t("Person")}</th><th>{t("Security role")}</th><th>{t("Job title / function · region")}</th><th>{t("Status")}</th><th>{t("Added")}</th><th /></tr></thead>
+          <thead><tr><th>{t("Person")}</th><th>{t("Security role")}</th><th>{t("Job title / function · region · team")}</th><th>{t("Status")}</th><th>{t("Added")}</th><th /></tr></thead>
           <tbody>
             {data.items.map((a) => (
-              <AccountRow key={`${a.id}-${a.role}-${a.isActive}-${a.title}-${a.zone}`} account={a} self={a.id === me.data?.id} canGrantPlatformAdmin={canGrant} onChanged={(m) => (setMessage(m), reload())} />
+              <AccountRow key={`${a.id}-${a.role}-${a.isActive}-${a.title}-${a.zone}-${a.teamLeadId}`} account={a} self={a.id === me.data?.id} canGrantPlatformAdmin={canGrant} leads={leads.data?.items ?? []} onChanged={(m) => (setMessage(m), reload())} />
             ))}
           </tbody>
         </table></TableWrap>

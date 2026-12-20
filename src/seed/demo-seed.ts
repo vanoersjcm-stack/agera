@@ -112,7 +112,9 @@ interface Persona {
   first: string;
   last: string;
   email: string;
-  role: 'HQ_ADMIN' | 'ACCOUNT_MANAGER' | 'FIELD_REPRESENTATIVE' | 'CLIENT_VIEWER';
+  role: 'HQ_ADMIN' | 'ACCOUNT_MANAGER' | 'SALES_TEAM_LEAD' | 'FIELD_REPRESENTATIVE' | 'CLIENT_VIEWER';
+  /** Persona key of the sales team lead this account manager reports to. */
+  teamLead?: string;
   title: string;
   zone?: 'Noord' | 'Midden' | 'Zuid';
   /** Index into the tenant's client list for client contacts. */
@@ -134,6 +136,7 @@ interface TenantSpec {
 const ROLE_SETS: Record<Persona['role'], string[]> = {
   HQ_ADMIN: ['HQ_ADMIN', 'admin', 'user'],
   ACCOUNT_MANAGER: ['ACCOUNT_MANAGER', 'user'],
+  SALES_TEAM_LEAD: ['SALES_TEAM_LEAD', 'ACCOUNT_MANAGER', 'user'],
   FIELD_REPRESENTATIVE: ['FIELD_REPRESENTATIVE', 'user'],
   CLIENT_VIEWER: ['CLIENT_VIEWER', 'External_Client'],
 };
@@ -149,9 +152,9 @@ const SPECS: TenantSpec[] = [
     counts: { retailers: 25, brands: 25, wholesale: 10, storesPerRetailer: [8, 16], products: 120, deals: 40, visits: 450, workOrders: 150, fieldOrders: 140, exceptions: 30 },
     personas: [
       { key: 'admin', first: 'Iris', last: 'Bakker', email: 'iris.bakker@agera-demo.nl', role: 'HQ_ADMIN', title: 'Operations director', hint: 'Admin: manages users and settings of Agera Demo; sees everything' },
-      { key: 'director', first: 'Thomas', last: 'Visser', email: 'thomas.visser@agera-demo.nl', role: 'ACCOUNT_MANAGER', title: 'Commercial director', hint: 'Approves agreements; owns key accounts and deals' },
-      { key: 'am1', first: 'Lotte', last: 'de Boer', email: 'lotte.deboer@agera-demo.nl', role: 'ACCOUNT_MANAGER', title: 'Key account manager', hint: 'Account manager for about a third of the clients' },
-      { key: 'am2', first: 'Daan', last: 'Mulder', email: 'daan.mulder@agera-demo.nl', role: 'ACCOUNT_MANAGER', title: 'Account manager', hint: 'Account manager for about a third of the clients' },
+      { key: 'director', first: 'Thomas', last: 'Visser', email: 'thomas.visser@agera-demo.nl', role: 'SALES_TEAM_LEAD', title: 'Commercial director', hint: 'Sales team lead of Lotte and Daan; approves agreements; owns key accounts and deals' },
+      { key: 'am1', first: 'Lotte', last: 'de Boer', email: 'lotte.deboer@agera-demo.nl', role: 'ACCOUNT_MANAGER', title: 'Key account manager', teamLead: 'director', hint: 'Account manager for about a third of the clients; sees only own, shared and unassigned clients' },
+      { key: 'am2', first: 'Daan', last: 'Mulder', email: 'daan.mulder@agera-demo.nl', role: 'ACCOUNT_MANAGER', title: 'Account manager', teamLead: 'director', hint: 'Account manager for about a third of the clients; sees only own, shared and unassigned clients' },
       { key: 'finance', first: 'Fatima', last: 'El Amrani', email: 'fatima.elamrani@agera-demo.nl', role: 'HQ_ADMIN', title: 'Finance controller', hint: 'Invoices, credit locks, second approval step' },
       { key: 'fieldlead', first: 'Ruben', last: 'Smit', email: 'ruben.smit@agera-demo.nl', role: 'FIELD_REPRESENTATIVE', title: 'Field team lead', zone: 'Midden', hint: 'Plans work orders and audit rounds for the field team' },
       { key: 'field1', first: 'Noah', last: 'Jansen', email: 'noah.jansen@agera-demo.nl', role: 'FIELD_REPRESENTATIVE', title: 'Field merchandiser', zone: 'Noord', hint: 'Store visits and work orders in region Noord' },
@@ -235,7 +238,7 @@ async function generate(db: pg.Client, spec: TenantSpec, logins: Login[], keyclo
   for (const p of spec.personas.filter((p) => p.role !== 'CLIENT_VIEWER')) {
     const uid = id(`user:${p.key}`);
     userId[p.key] = uid;
-    await w.insert('users', { id: uid, tenant_id: t, keycloak_id: uid, email: p.email, first_name: p.first, last_name: p.last, realm_roles: ROLE_SETS[p.role], title: p.title, zone: p.zone ?? null, is_active: true });
+    await w.insert('users', { id: uid, tenant_id: t, keycloak_id: uid, email: p.email, first_name: p.first, last_name: p.last, realm_roles: ROLE_SETS[p.role], title: p.title, zone: p.zone ?? null, team_lead_id: p.teamLead ? userId[p.teamLead] : null, is_active: true });
   }
   const internal = Object.values(userId);
   const ams = spec.key === 'symphony' ? [userId.director, userId.am1, userId.am2] : [userId.user];

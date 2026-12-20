@@ -53,6 +53,9 @@ describe('campaign rounds', () => {
 
 describe('rackjobbing checklists', () => {
   it('coordinators plan pick-up/drop-off, rotation and price protection; the field rep records the result', async () => {
+    // Field reps only see the stores they visit.
+    const visit = await api(alice, 'POST', '/visits', { storeId: storeIds[0], fieldRepId: fionaId, visitDate: new Date(Date.now() + 86400000).toISOString() });
+    assert.equal(visit.status, 201, JSON.stringify(visit.body));
     const created = await api<{ id: string; status: string; rotationRule: string; priceProtectionEligible: boolean }>(hannah, 'POST', '/v1/operations/rackjobbing', {
       storeId: storeIds[0], pickupQty: 6, dropoffQty: 24, rotationRule: 'expiry_check', priceProtectionEligible: true, instructions: 'Move short-dated stock to the front',
     });
@@ -118,7 +121,7 @@ describe('Profit & loss scoping and plan-line category', () => {
   });
 
   it('plan lines carry existing-contract baseline vs. new-business category', async () => {
-    const model = await api<{ id: string }>(hannah, 'POST', '/v1/financials/models', { modelName: `R45 plan ${stamp}`, fiscalYear: 2026 });
+    const model = await api<{ id: string }>(hannah, 'POST', '/v1/financials/models', { modelName: `R45 plan ${stamp}`, fiscalYear: 2026, metadata: { clientId } });
     assert.equal(model.status, 201, JSON.stringify(model.body));
     // Account managers only read financial plans and price lists (Hans, 2026-12).
     assert.equal((await api(adam, 'GET', `/v1/financials/models/${model.body.id}`)).status, 200);
