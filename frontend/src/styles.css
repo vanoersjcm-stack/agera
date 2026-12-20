@@ -495,6 +495,7 @@ body { -webkit-font-smoothing: antialiased; color: var(--text); }
 .line-row .line-name { flex: 1; min-width: 160px; }
 .line-row input[type='number'] { width: 6rem; }
 .check-list { max-height: 240px; overflow: auto; border: 1px solid var(--border); border-radius: 8px; padding: 0.5rem; margin-top: 0.4rem; }
+.check-list > label { display: flex; gap: 0.4rem; align-items: baseline; padding: 0.15rem 0; }
 .progress { display: flex; align-items: center; gap: 0.5rem; }
 .progress-bar { width: 120px; height: 8px; background: var(--surface-3); border-radius: 999px; overflow: hidden; }
 .progress-bar span { display: block; height: 100%; background: var(--accent); }

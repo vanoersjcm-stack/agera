@@ -52,7 +52,7 @@ export function ClientsView({ route }: { route: Route }) {
   const count = (s: string) => items.filter((c) => c.status === s && ownerMatch(c)).length;
   const filtered = items.filter((c) => (status === 'all' || c.status === status) && ownerMatch(c) && includesText([c.name, c.legalName, c.city, c.vatNumber, c.erpId, c.kvkNumber, c.accountManagerName, ...c.sharedAccountManagers.map((m) => m.name)], q));
   return (
-    <ViewFrame title={tr("Clients")} crumbs={[SUITE, { label: tr("Clients") }]} actions={<>{canAssign && <button className="secondary" onClick={() => setAssigning(true)} disabled={filtered.length === 0}>{tr("Assign account managers")}</button>}{canImport && <button className="secondary" onClick={() => setImporting(true)}>{tr("Import")}</button>}<button className="primary" onClick={() => openNew('client')}>{tr("+ New client")}</button></>}>
+    <ViewFrame title={tr("Clients")} crumbs={[base.startsWith('/symphony') ? { label: tr("Symphony"), href: '#/symphony' } : SUITE, { label: tr("Clients") }]} actions={<>{canAssign && <button className="secondary" onClick={() => setAssigning(true)} disabled={filtered.length === 0}>{tr("Assign account managers")}</button>}{canImport && <button className="secondary" onClick={() => setImporting(true)}>{tr("Import")}</button>}<button className="primary" onClick={() => openNew('client')}>{tr("+ New client")}</button></>}>
       {importing && <ClientImportDrawer onClose={() => setImporting(false)} onImported={(m) => { setImporting(false); setImported(m); }} />}
       {imported && <p className="callout good">{imported}</p>}
       {assigning && <AssignClientsDrawer clients={filtered} onClose={() => setAssigning(false)} onSaved={(m) => { setAssigning(false); setImported(m); }} />}
