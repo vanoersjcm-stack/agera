@@ -1,3 +1,4 @@
+import { userContext } from '../context';
 import { matchesClient, useClientFilter } from '../clientFilter';
 import { useState } from 'react';
 import { api, type Alert, type Store } from '../api';
@@ -24,7 +25,7 @@ export function StoresView({ route }: { route: Route }) {
   const compliance = route.params.get('compliance') ?? 'all';
   const q = route.params.get('q') ?? '';
   const stores = useLoad(() => api.stores());
-  const alerts = useLoad(() => api.alerts());
+  const alerts = useLoad(() => (userContext().jobRole === 'FIELD_REPRESENTATIVE' ? Promise.resolve(null) : api.alerts()));
   const flagged = nonCompliantStores(alerts.data?.anomalies);
   const items = stores.data?.items ?? [];
   const clientFilter = useClientFilter();
@@ -132,7 +133,7 @@ export function StoreDossier({ id }: { id: string }) {
   const users = useUsers();
   const stores = useLoad(() => api.stores(), [id]);
   const visits = useLoad(() => api.visits(id), [id]);
-  const alerts = useLoad(() => api.alerts(), [id]);
+  const alerts = useLoad(() => (userContext().jobRole === 'FIELD_REPRESENTATIVE' ? Promise.resolve(null) : api.alerts()), [id]);
   const store = stores.data?.items.find((s) => s.id === id);
   const clients = useClients();
   if (!stores.data || !store) {

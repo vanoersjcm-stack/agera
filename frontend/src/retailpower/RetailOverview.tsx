@@ -1,3 +1,4 @@
+import { userContext } from '../context';
 import { api } from '../api';
 import { ViewFrame } from '../Layout';
 import { useShell } from '../shell';
@@ -19,7 +20,7 @@ export function RetailOverview() {
   const workOrders = useLoad(() => api.workOrders());
   const visits = useLoad(() => api.visits());
   const stores = useLoad(() => api.stores());
-  const alerts = useLoad(() => api.alerts());
+  const alerts = useLoad(() => (userContext().jobRole === 'FIELD_REPRESENTATIVE' ? Promise.resolve(null) : api.alerts()));
   const error = workOrders.error ?? visits.error ?? stores.error;
   const open = workOrders.data?.items.filter((w) => w.status === 'PENDING' || w.status === 'IN_PROGRESS').length;
   const upcoming = visits.data?.items.filter((v) => v.status === 'PLANNED' || v.status === 'IN_PROGRESS').length;
