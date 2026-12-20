@@ -11,7 +11,7 @@ describe('round 3: plan deviations, plan years and key-account escalation', () =
   const ids: Record<string, string> = {};
 
   before(async () => {
-    for (const u of ['sam', 'tess', 'hannah', 'fiona']) {
+    for (const u of ['alice', 'sam', 'tess', 'hannah', 'fiona']) {
       tokens[u] = await getToken(u, u);
       ids[u] = (await api<{ id: string }>(tokens[u], 'GET', '/users/me')).body.id;
     }
@@ -52,30 +52,31 @@ describe('round 3: plan deviations, plan years and key-account escalation', () =
   });
 
   it('escalates high-severity issues on key accounts above the account manager', async () => {
-    assert.equal((await api(tokens.hannah, 'PATCH', `/users/${ids.sam}/profile`, { teamLeadId: ids.tess })).status, 200);
-    const key = await api<{ id: string; isKeyAccount: boolean }>(tokens.hannah, 'POST', '/v1/clients', { name: `Key account ${run}`, accountManagerId: ids.sam, isKeyAccount: true });
+    // alice is the account manager here: other test files change sam's and adam's team in parallel.
+    assert.equal((await api(tokens.hannah, 'PATCH', `/users/${ids.alice}/profile`, { teamLeadId: ids.tess })).status, 200);
+    const key = await api<{ id: string; isKeyAccount: boolean }>(tokens.hannah, 'POST', '/v1/clients', { name: `Key account ${run}`, accountManagerId: ids.alice, isKeyAccount: true });
     assert.equal(key.status, 201, JSON.stringify(key.body));
     assert.equal(key.body.isKeyAccount, true);
-    const normal = await api<{ id: string }>(tokens.hannah, 'POST', '/v1/clients', { name: `Normal account ${run}`, accountManagerId: ids.sam });
+    const normal = await api<{ id: string }>(tokens.hannah, 'POST', '/v1/clients', { name: `Normal account ${run}`, accountManagerId: ids.alice });
     assert.equal((await api(tokens.hannah, 'POST', '/v1/clients', { name: `Bad ${run}`, isKeyAccount: 'yes' })).status, 400);
 
     type Exc = { id: string; executiveId: string | null; keyAccount: boolean };
-    const high = await api<Exc>(tokens.sam, 'POST', '/v1/exceptions', { title: `Key outage ${run}`, severity: 'high', clientId: key.body.id, ownerId: ids.sam });
+    const high = await api<Exc>(tokens.hannah, 'POST', '/v1/exceptions', { title: `Key outage ${run}`, severity: 'high', clientId: key.body.id, ownerId: ids.alice });
     assert.equal(high.status, 201, JSON.stringify(high.body));
     assert.equal(high.body.executiveId, ids.tess, 'escalated to the team lead');
-    const low = await api<Exc>(tokens.sam, 'POST', '/v1/exceptions', { title: `Key minor ${run}`, severity: 'low', clientId: key.body.id, ownerId: ids.sam });
+    const low = await api<Exc>(tokens.hannah, 'POST', '/v1/exceptions', { title: `Key minor ${run}`, severity: 'low', clientId: key.body.id, ownerId: ids.alice });
     assert.equal(low.body.executiveId, null);
-    const other = await api<Exc>(tokens.sam, 'POST', '/v1/exceptions', { title: `Normal outage ${run}`, severity: 'high', clientId: normal.body.id, ownerId: ids.sam });
+    const other = await api<Exc>(tokens.hannah, 'POST', '/v1/exceptions', { title: `Normal outage ${run}`, severity: 'high', clientId: normal.body.id, ownerId: ids.alice });
     assert.equal(other.body.executiveId, null, 'no escalation without key account');
 
-    const raised = await api<Exc>(tokens.sam, 'PATCH', `/v1/exceptions/${low.body.id}`, { severity: 'high' });
+    const raised = await api<Exc>(tokens.hannah, 'PATCH', `/v1/exceptions/${low.body.id}`, { severity: 'high' });
     assert.equal(raised.status, 200, JSON.stringify(raised.body));
     assert.equal(raised.body.executiveId, ids.tess, 'raising severity escalates too');
     const listed = (await api<Exc[]>(tokens.hannah, 'GET', '/v1/exceptions')).body.find((e) => e.id === high.body.id);
     assert.equal(listed?.keyAccount, true);
 
-    assert.equal((await api(tokens.hannah, 'PATCH', `/users/${ids.sam}/profile`, { teamLeadId: null })).status, 200);
-    const hq = await api<Exc>(tokens.sam, 'POST', '/v1/exceptions', { title: `Key no lead ${run}`, severity: 'high', clientId: key.body.id, ownerId: ids.sam });
-    assert.ok(hq.body.executiveId && hq.body.executiveId !== ids.sam, 'without a team lead an HQ admin is the escalation owner');
+    assert.equal((await api(tokens.hannah, 'PATCH', `/users/${ids.alice}/profile`, { teamLeadId: null })).status, 200);
+    const hq = await api<Exc>(tokens.hannah, 'POST', '/v1/exceptions', { title: `Key no lead ${run}`, severity: 'high', clientId: key.body.id, ownerId: ids.alice });
+    assert.ok(hq.body.executiveId && hq.body.executiveId !== ids.tess, 'without a team lead an HQ admin is the escalation owner');
   });
 });
