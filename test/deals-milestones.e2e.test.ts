@@ -51,7 +51,7 @@ describe('/v1/deals', () => {
   });
 
   it('validates stages, amounts, dates and references', async () => {
-    assert.equal((await api(alice, 'PATCH', `/v1/deals/${dealId}/stage`, { stage: 'won' })).status, 400);
+    assert.equal((await api(alice, 'PATCH', `/v1/deals/${dealId}/stage`, { stage: 'closed' })).status, 400);
     assert.equal((await api(alice, 'PATCH', `/v1/deals/${dealId}`, { stage: 'lead_ingest' })).status, 400);
     assert.equal((await api(alice, 'PATCH', `/v1/deals/${dealId}`, { value: -5 })).status, 400);
     assert.equal((await api(alice, 'PATCH', `/v1/deals/${dealId}`, { dueDate: '31-12-2026' })).status, 400);

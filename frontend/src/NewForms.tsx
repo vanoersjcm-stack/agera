@@ -1,6 +1,6 @@
 import { AddressFields, addressBody, addressValue } from './address';
 import { formatNumber } from './format';
-import { formatDate } from './labels';
+import { formatDate, workingDaysFromToday } from './labels';
 import { NewPriceListForm, NewTemplateForm } from './nexus/Commercial';
 import { NewSurveyForm } from './nexus/Surveys';
 import { type DocIconKind, NewMailForm, NewSpreadsheetForm, NewTextDocumentForm } from './DocumentCreate';
@@ -10,8 +10,8 @@ import { canAddCategory, COMPANY_SIZES, ENTITY_CATEGORY, isClientCategory, ORGAN
 import { NewExceptionForm } from './symphony/Workflow';
 import { NewAuditRoundForm, NewCampaignRoundForm, NewFieldOrderForm, NewPlanogramForm, NewProductForm } from './retailpower/Field';
 import { type FormEvent, useEffect, useState } from 'react';
-import { api, type Agreement, type BillableSources, type CompanySize, type GenerateInvoiceInput, type CreatedApiKey, type EntityCategory, type OptionalModule, type OrganizationType, type Product, type Store, type VisitModel, type WorkOrder } from './api';
-import { activeClients, chainRelations, partnerRelations, clientName, invalidateDirectory, useClients, useUsers } from './directory';
+import { api, type Agreement, type BillableSources, type ClientLifecycle, type CompanySize, type GenerateInvoiceInput, type CreatedApiKey, type EntityCategory, type OptionalModule, type OrganizationType, type Product, type Store, type VisitModel, type WorkOrder } from './api';
+import { activeClients, contractedClients, chainRelations, partnerRelations, clientName, invalidateDirectory, useClients, useUsers } from './directory';
 import { navigate, suiteBase } from './router';
 import type { NewDefaults, NewKind } from './shell';
 import { Drawer, ErrorText, Field, FormActions, useAction, TableWrap } from './ui';
@@ -38,6 +38,7 @@ export const NEW_ITEMS: NewItem[] = live(() => ([
   { kind: 'doc_mail', label: tr("New Agera.email"), hint: tr("Compose from a template; opens in your e-mail program"), icon: 'mail', group: 'Document' },
   { kind: 'memo', label: tr("Agera Memo"), hint: tr("A5 internal memo with From, To, Subject and Date; opens in Agera Office"), icon: 'text', group: 'Document' },
   { kind: 'deal', label: tr("Deal"), group: 'Nexus' },
+  { kind: 'prospect', label: tr("Prospect"), hint: tr("New lead: deals, proposals and a client room, no invoices yet"), group: 'Nexus' },
   { kind: 'client', label: tr("Client"), group: 'Nexus' },
   { kind: 'contact', label: tr("Contact"), group: 'Nexus' },
   { kind: 'agreement', label: tr("Agreement"), group: 'Nexus' },
@@ -220,7 +221,7 @@ function StoreForm({ onDone, onCancel }: FormProps) {
   const [form, setForm] = useState({ storeCode: '', name: '', region: '', email: '', phone: '', clientId: '', chainId: '', partnerId: '' });
   const [addr, setAddr] = useState(addressValue({}, 'Netherlands'));
   const allRelations = useClients();
-  const storeClients = activeClients(allRelations);
+  const storeClients = contractedClients(allRelations);
   const set = (key: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [key]: e.target.value });
   const { busy, error, submit } = useSubmit(onDone);
   return (
@@ -429,7 +430,7 @@ function FinancialPlanForm({ defaults, onDone, onCancel }: FormProps) {
           setClient(next);
         }}>
           <option value="">{tr("No client (internal plan)")}</option>
-          {activeClients(clients).map((c) => (
+          {contractedClients(clients).map((c) => (
             <option key={c.clientId} value={c.clientId}>{c.name}</option>
           ))}
           <option value="new">{tr("New client…")}</option>
@@ -454,6 +455,7 @@ function ClientForm({ defaults, onDone, onCancel }: FormProps) {
   const [entityCategory, setEntityCategory] = useState<EntityCategory | ''>((defaults.entityCategory as EntityCategory) || (thirdParty ? '' : 'client'));
   const [organizationType, setOrganizationType] = useState<OrganizationType | ''>('');
   const [companySize, setCompanySize] = useState<CompanySize | ''>('');
+  const [lifecycle, setLifecycle] = useState<ClientLifecycle>(defaults.lifecycle === 'prospect' ? 'prospect' : 'client');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [legalName, setLegalName] = useState('');
@@ -467,9 +469,9 @@ function ClientForm({ defaults, onDone, onCancel }: FormProps) {
         submit(e, async () => {
           const c = await api.createClient({
             name: name.trim(), legalName: opt(legalName), vatNumber: opt(vatNumber), ...addressBody(addr), phone: opt(phone), email: opt(email),
-            entityCategory: entityCategory || undefined, ...(entityCategory === 'custom' ? { customCategory: customCategory.trim() } : {}), organizationType: organizationType || null, companySize: organizationType === 'commercial_enterprise' ? companySize || null : null,
+            entityCategory: entityCategory || undefined, ...(isClientCategory(entityCategory as EntityCategory) ? { lifecycle } : {}), ...(entityCategory === 'custom' ? { customCategory: customCategory.trim() } : {}), organizationType: organizationType || null, companySize: organizationType === 'commercial_enterprise' ? companySize || null : null,
           });
-          return { route: `/nexus/clients/${c.id}`, message: tf("“{name}” created", { name: c.name }) };
+          return { route: `/nexus/clients/${c.id}`, message: c.lifecycle === 'prospect' ? tf("Prospect “{name}” created. Add a deal to start the offer.", { name: c.name }) : tf("“{name}” created", { name: c.name }) };
         })
       }
     >
@@ -483,6 +485,14 @@ function ClientForm({ defaults, onDone, onCancel }: FormProps) {
           {thirdParty && canAddCategory() && <option value="custom">{tr("+ Add a category…")}</option>}
         </select>
       </Field>
+      {!thirdParty && isClientCategory(entityCategory as EntityCategory) && (
+        <Field label={tr("Stage")} hint={lifecycle === 'prospect' ? tr("A prospect can have deals, proposals and a client room. It becomes a client when a deal is won; only clients get invoices, financial plans, stores and store visits.") : tr("Choose Client only for a signed customer you are moving into Agera.")}>
+          <select value={lifecycle} onChange={(e) => setLifecycle(e.target.value as ClientLifecycle)}>
+            <option value="prospect">{tr("Prospect (lead, no contract yet)")}</option>
+            <option value="client">{tr("Client (contracted)")}</option>
+          </select>
+        </Field>
+      )}
       {entityCategory === 'custom' && (
         <Field label={tr("New category name")} hint={tr("The category appears in the Third parties filter as soon as this relation is saved.")}>
           <input required maxLength={60} value={customCategory} onChange={(e) => setCustomCategory(e.target.value)} placeholder={tr("e.g. Event venue")} />
@@ -517,7 +527,7 @@ function ClientForm({ defaults, onDone, onCancel }: FormProps) {
       <AddressFields value={addr} onChange={setAddr} />
       <p className="muted">{tr("After creating the client you can add contacts, agreements and client rooms from its record.")}</p>
       <ErrorText error={error} />
-      <FormActions busy={busy} submitLabel={entityCategory === 'client' ? tr("Create client") : tr("Create")} onCancel={onCancel} />
+      <FormActions busy={busy} submitLabel={entityCategory === 'client' ? (lifecycle === 'prospect' ? tr("Create prospect") : tr("Create client")) : tr("Create")} onCancel={onCancel} />
     </form>
   );
 }
@@ -745,7 +755,7 @@ function InvoiceForm({ defaults, onDone, onCancel, onSwitch }: FormProps & { onS
       <Field label={oneOff ? tr("Third party") : tr("Client")}>
         <select required value={form.clientId} onChange={set('clientId')} autoFocus>
           <option value="">{oneOff ? tr("Choose a third party…") : tr("Choose a client…")}</option>
-          {activeClients(clients).filter((c) => isClientCategory(c.entityCategory) !== oneOff).map((c) => <option key={c.clientId} value={c.clientId}>{c.name}</option>)}
+          {activeClients(clients).filter((c) => (oneOff ? !isClientCategory(c.entityCategory) : isClientCategory(c.entityCategory) && c.lifecycle !== 'prospect')).map((c) => <option key={c.clientId} value={c.clientId}>{c.name}</option>)}
         </select>
       </Field>
       {form.clientId && !sources && <p className="muted">{tr("Loading…")}</p>}
@@ -822,9 +832,11 @@ function InvoiceForm({ defaults, onDone, onCancel, onSwitch }: FormProps & { onS
 function DealForm({ defaults, onDone, onCancel, onSwitch }: FormProps & { onSwitch: (kind: NewKind) => void }) {
   const clients = useClients();
   const users = useUsers();
-  const [form, setForm] = useState({ clientId: defaults?.clientId ?? '', title: '', value: '', priority: 'medium', ownerId: '', dueDate: '', notes: '' });
+  const [form, setForm] = useState({ clientId: defaults?.clientId ?? '', title: '', value: '', priority: 'medium', ownerId: '', dueDate: '', nextFollowUp: workingDaysFromToday(3), notes: '' });
+  useEffect(() => { void api.me().then((m) => setForm((f) => (f.ownerId ? f : { ...f, ownerId: m.id }))).catch(() => undefined); }, []);
   const set = (key: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [key]: e.target.value });
   const { busy, error, submit } = useSubmit(onDone);
+  const chosen = clients.find((c) => c.clientId === form.clientId);
   if (activeClients(clients).length === 0) return <NoClients onCancel={onCancel} onNewClient={() => onSwitch('client')} />;
   return (
     <form
@@ -837,16 +849,17 @@ function DealForm({ defaults, onDone, onCancel, onSwitch }: FormProps & { onSwit
             priority: form.priority as 'low' | 'medium' | 'high',
             ownerId: form.ownerId || null,
             dueDate: form.dueDate || null,
+            nextFollowUp: form.nextFollowUp || null,
             notes: form.notes.trim() || null,
           });
-          return { route: `/nexus/deals/${d.id}`, message: `Deal “${d.title}” added to the pipeline` };
+          return { route: `/nexus/deals/${d.id}`, message: tf("Deal “{title}” added to the pipeline. Next: Create proposal.", { title: d.title }) };
         })
       }
     >
-      <Field label={tr("Client")}>
+      <Field label={tr("Prospect or client")} hint={chosen?.lifecycle === 'prospect' ? tr("A prospect: the deal stays in the weighted pipeline until it is won. Winning it makes this organisation a client.") : tr("New lead? Create it first with + New › Prospect.")}>
         <select required value={form.clientId} onChange={set('clientId')} autoFocus>
-          <option value="">{tr("Choose a client…")}</option>
-          {activeClients(clients).map((c) => <option key={c.clientId} value={c.clientId}>{c.name}</option>)}
+          <option value="">{tr("Choose a prospect or client…")}</option>
+          {activeClients(clients).filter((c) => isClientCategory(c.entityCategory)).map((c) => <option key={c.clientId} value={c.clientId}>{c.name}{c.lifecycle === 'prospect' ? ` (${tr("prospect")})` : ''}</option>)}
         </select>
       </Field>
       <Field label={tr("Deal name")}><input required maxLength={200} value={form.title} onChange={set('title')} placeholder={tr("e.g. Shelf replenishment Q3")} /></Field>
@@ -860,13 +873,16 @@ function DealForm({ defaults, onDone, onCancel, onSwitch }: FormProps & { onSwit
           </select>
         </Field>
       </div>
-      <Field label={tr("Owner")}>
-        <select value={form.ownerId} onChange={set('ownerId')}>
-          <option value="">{tr("Not assigned")}</option>
+      <Field label={tr("Deal owner")}>
+        <select required value={form.ownerId} onChange={set('ownerId')}>
+          <option value="">{tr("Choose the owner…")}</option>
           {users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
         </select>
       </Field>
-      <Field label={tr("Expected close date")}><input type="date" value={form.dueDate} onChange={set('dueDate')} /></Field>
+      <div className="field-row">
+        <Field label={tr("Next follow-up")} hint={tr("Also shown on the pipeline card")}><input required type="date" value={form.nextFollowUp} onChange={set('nextFollowUp')} /></Field>
+        <Field label={tr("Expected close date")}><input type="date" value={form.dueDate} onChange={set('dueDate')} /></Field>
+      </div>
       <Field label={tr("Notes")}><textarea rows={3} value={form.notes} onChange={set('notes')} /></Field>
       <ErrorText error={error} />
       <FormActions busy={busy} submitLabel={tr("Add deal")} onCancel={onCancel} />
@@ -890,6 +906,7 @@ const TITLES: Record<NewKind, string> = {
   store: 'New store',
   agreement: 'New agreement',
   client_room: 'New client room',
+  prospect: 'New prospect',
   client: 'New client',
   contact: 'New contact',
   financial_plan: 'New financial plan',
@@ -926,6 +943,7 @@ export function NewDrawer({
   const props = { defaults, onDone, onCancel: onClose };
   return (
     <Drawer title={kind === 'client' && defaults.thirdParty === '1' ? tr("New third party") : kind === 'invoice' && defaults.generate === '1' ? tr("Generate invoice from agreement / visit") : TITLES[kind]} onClose={onClose}>
+      {kind === 'prospect' && <ClientForm {...props} defaults={{ ...defaults, lifecycle: 'prospect' }} />}
       {kind === 'deal' && <DealForm {...props} onSwitch={onSwitch} />}
       {kind === 'invoice' && <InvoiceForm {...props} onSwitch={onSwitch} />}
       {kind === 'work_order' && <WorkOrderForm {...props} />}

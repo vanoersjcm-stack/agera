@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
-import { api, type ClientStatus, type EntityCategory, type UserSummary } from './api';
+import { api, type ClientLifecycle, type ClientStatus, type EntityCategory, type UserSummary } from './api';
 
 export interface ClientRef {
   clientId: string;
   name: string;
   status: ClientStatus;
   entityCategory: EntityCategory;
+  lifecycle?: ClientLifecycle;
   defaultPartnerId?: string | null;
 }
 
@@ -33,7 +34,7 @@ export function useClients(enabled = true): ClientRef[] {
   useEffect(() => {
     if (!enabled) return;
     clientsCache ??= api.clients().then(
-      (list) => list.map((c) => ({ clientId: c.id, name: c.name, status: c.status, entityCategory: c.entityCategory, defaultPartnerId: c.defaultPartnerId })),
+      (list) => list.map((c) => ({ clientId: c.id, name: c.name, status: c.status, entityCategory: c.entityCategory, lifecycle: c.lifecycle, defaultPartnerId: c.defaultPartnerId })),
       () => [],
     );
     void clientsCache.then(setClients);
@@ -48,6 +49,11 @@ export const chainRelations = (clients: ClientRef[]) => clients.filter((c) => c.
 
 export function activeClients(clients: ClientRef[]): ClientRef[] {
   return clients.filter((c) => c.status === 'active');
+}
+
+/** Active contracted clients: prospects get no invoices, financial plans, stores, store visits or work orders. */
+export function contractedClients(clients: ClientRef[]): ClientRef[] {
+  return clients.filter((c) => c.status === 'active' && c.lifecycle !== 'prospect');
 }
 
 export function userName(users: UserSummary[], id: string | null | undefined, fallback = '—'): string {

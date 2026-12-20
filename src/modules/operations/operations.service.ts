@@ -24,6 +24,10 @@ export const OPTIONAL_MODULES = ['rackjobbing', 'rma', 'apparel', 'fleet', 'plan
 export type OptionalModule = (typeof OPTIONAL_MODULES)[number];
 const MODULE_LABEL: Record<OptionalModule, string> = { rackjobbing: 'Rackjobbing', rma: 'RMA and stock claims', apparel: 'Apparel', fleet: 'Fleet', planograms: 'Planograms' };
 
+export const WIN_CHANCE_STAGES = ['lead_ingest', 'proposal', 'proposal_sent', 'contract_negotiation'] as const;
+export type WinChances = Record<(typeof WIN_CHANCE_STAGES)[number], number>;
+export const DEFAULT_WIN_CHANCES: WinChances = { lead_ingest: 10, proposal: 25, proposal_sent: 40, contract_negotiation: 60 };
+
 export interface WorkspaceSettings {
   sectorPreset: (typeof SECTOR_PRESETS)[number];
   disabledModules: OptionalModule[];
@@ -35,12 +39,14 @@ export interface WorkspaceSettings {
   lunchMinutes: number;
   roundCapacity: number;
   dedicatedCapacity: number;
+  /** Win chance (%) per open deal stage, for the weighted pipeline. */
+  winChances: WinChances;
   updatedAt: string | null;
 }
 export type SettingsInput = Partial<Omit<WorkspaceSettings, 'updatedAt'>>;
 const DEFAULT_SETTINGS: WorkspaceSettings = {
   sectorPreset: 'retail', disabledModules: [], billHomeToFirst: false, billInterStore: true, billLastToHome: false,
-  homeLegMinutes: 30, paidLunch: false, lunchMinutes: 30, roundCapacity: 12, dedicatedCapacity: 2, updatedAt: null,
+  homeLegMinutes: 30, paidLunch: false, lunchMinutes: 30, roundCapacity: 12, dedicatedCapacity: 2, winChances: { ...DEFAULT_WIN_CHANCES }, updatedAt: null,
 };
 /** An unpaid lunch break is deducted from working days of at least this many minutes. */
 export const LUNCH_AFTER_MINUTES = 300;
@@ -395,7 +401,7 @@ export class OperationsService {
         `SELECT sector_preset AS "sectorPreset", disabled_modules AS "disabledModules", bill_home_to_first AS "billHomeToFirst",
                 bill_inter_store AS "billInterStore", bill_last_to_home AS "billLastToHome", home_leg_minutes AS "homeLegMinutes",
                 paid_lunch AS "paidLunch", lunch_minutes AS "lunchMinutes",
-                round_capacity AS "roundCapacity", dedicated_capacity AS "dedicatedCapacity", updated_at AS "updatedAt"
+                round_capacity AS "roundCapacity", dedicated_capacity AS "dedicatedCapacity", win_chances AS "winChances", updated_at AS "updatedAt"
            FROM tenant_settings WHERE tenant_id = $1`,
         [this.t],
       ) as Promise<WorkspaceSettings[]>;
@@ -406,17 +412,18 @@ export class OperationsService {
   async updateSettings(input: SettingsInput, identity: AuthenticatedUser): Promise<WorkspaceSettings> {
     const actor = await this.actorId(identity);
     await this.tx.run(async (m) => {
-      const s = { ...(await this.settings(m)), ...input };
+      const current = await this.settings(m);
+      const s = { ...current, ...input, winChances: { ...DEFAULT_WIN_CHANCES, ...current.winChances, ...input.winChances } };
       await m.query(
         `INSERT INTO tenant_settings (tenant_id, sector_preset, disabled_modules, bill_home_to_first, bill_inter_store, bill_last_to_home,
-                                      home_leg_minutes, paid_lunch, lunch_minutes, round_capacity, dedicated_capacity, updated_by, updated_at)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,now())
+                                      home_leg_minutes, paid_lunch, lunch_minutes, round_capacity, dedicated_capacity, win_chances, updated_by, updated_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$13,$12,now())
          ON CONFLICT (tenant_id) DO UPDATE SET sector_preset = EXCLUDED.sector_preset, disabled_modules = EXCLUDED.disabled_modules,
            bill_home_to_first = EXCLUDED.bill_home_to_first, bill_inter_store = EXCLUDED.bill_inter_store, bill_last_to_home = EXCLUDED.bill_last_to_home,
            home_leg_minutes = EXCLUDED.home_leg_minutes, paid_lunch = EXCLUDED.paid_lunch, lunch_minutes = EXCLUDED.lunch_minutes,
-           round_capacity = EXCLUDED.round_capacity, dedicated_capacity = EXCLUDED.dedicated_capacity,
+           round_capacity = EXCLUDED.round_capacity, dedicated_capacity = EXCLUDED.dedicated_capacity, win_chances = EXCLUDED.win_chances,
            updated_by = EXCLUDED.updated_by, updated_at = now()`,
-        [this.t, s.sectorPreset, s.disabledModules, s.billHomeToFirst, s.billInterStore, s.billLastToHome, s.homeLegMinutes, s.paidLunch, s.lunchMinutes, s.roundCapacity, s.dedicatedCapacity, actor],
+        [this.t, s.sectorPreset, s.disabledModules, s.billHomeToFirst, s.billInterStore, s.billLastToHome, s.homeLegMinutes, s.paidLunch, s.lunchMinutes, s.roundCapacity, s.dedicatedCapacity, actor, JSON.stringify({ ...DEFAULT_WIN_CHANCES, ...s.winChances })],
       );
     });
     this.log(actor, 'workspace.settings_updated', { fields: Object.keys(input), ...input });

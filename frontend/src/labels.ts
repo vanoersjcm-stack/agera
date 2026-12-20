@@ -135,6 +135,17 @@ export function formatDateTime(value: string | null | undefined): string {
 }
 
 export const CLIENT_STATUS: Record<string, string> = live(() => ({ active: t("Active"), archived: t("Archived") }));
+export const CLIENT_LIFECYCLE: Record<string, string> = live(() => ({ prospect: t("Prospect"), client: t("Client") }));
+
+/** Adds working days (Monday–Friday) to today, as YYYY-MM-DD. */
+export function workingDaysFromToday(days: number): string {
+  const d = new Date();
+  for (let left = days; left > 0; ) {
+    d.setDate(d.getDate() + 1);
+    if (d.getDay() !== 0 && d.getDay() !== 6) left--;
+  }
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
 export const CREDIT_STATUS: Record<'approved' | 'review_required' | 'locked', string> = live(() => ({ approved: t("Approved"), review_required: t("Review required"), locked: t("Locked (credit hold)") }));
 
 export const STORE_STATUS: Record<string, string> = live(() => ({ active: t("Open"), closed: t("Closed") }));

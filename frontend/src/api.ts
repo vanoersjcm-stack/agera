@@ -442,7 +442,8 @@ export interface Visit {
 export type VisitModel = 'round' | 'dedicated';
 export type SectorPreset = 'retail' | 'b2b' | 'cleaning';
 export type OptionalModule = 'rackjobbing' | 'rma' | 'apparel' | 'fleet' | 'planograms';
-export interface WorkspaceSettings { sectorPreset: SectorPreset; disabledModules: OptionalModule[]; billHomeToFirst: boolean; billInterStore: boolean; billLastToHome: boolean; homeLegMinutes: number; paidLunch: boolean; lunchMinutes: number; roundCapacity: number; dedicatedCapacity: number; updatedAt: string | null }
+export type OpenDealStage = 'lead_ingest' | 'proposal' | 'proposal_sent' | 'contract_negotiation';
+export interface WorkspaceSettings { sectorPreset: SectorPreset; disabledModules: OptionalModule[]; billHomeToFirst: boolean; billInterStore: boolean; billLastToHome: boolean; homeLegMinutes: number; paidLunch: boolean; lunchMinutes: number; roundCapacity: number; dedicatedCapacity: number; winChances: Record<OpenDealStage, number>; updatedAt: string | null }
 export interface RoundStop { id: string; storeId: string; storeName: string; city: string | null; region: string | null; visitModel: VisitModel; windowStart: string | null; windowEnd: string | null; plannedMinutes: number | null; visitDate: string; status: VisitStatus; clockedOut: boolean; clockedIn: boolean }
 export interface BillableDay { userId: string; name: string; day: string; stops: number; firstIn: string; lastOut: string; onSiteMinutes: number; interStoreMinutes: number; homeLegMinutes: number; lunchDeductedMinutes: number; billableMinutes: number; pendingShifts: number }
 
@@ -573,6 +574,7 @@ export interface Alerts {
 }
 
 export type ClientStatus = 'active' | 'archived';
+export type ClientLifecycle = 'prospect' | 'client';
 
 export type CreditStatus = 'approved' | 'review_required' | 'locked';
 
@@ -616,6 +618,9 @@ export interface Client {
   organizationType: OrganizationType | null;
   companySize: CompanySize | null;
   isKeyAccount: boolean;
+  /** Prospect until a deal is won; prospects get no invoices, plans or stores. */
+  lifecycle: ClientLifecycle;
+  becameClientAt: string | null;
   phone: string | null;
   email: string | null;
   createdBy: string | null;
@@ -646,7 +651,7 @@ export interface Contact {
 
 export type ClientInput = Pick<Client, 'name' | 'legalName' | 'vatNumber' | 'city' | 'country'> &
   Partial<Pick<Client, 'street' | 'houseNumber' | 'suiteNumber' | 'postalCode' | 'defaultPartnerId'>> &
-  Partial<Pick<Client, 'isKeyAccount' | 'kvkNumber' | 'sector' | 'address' | 'paymentTerms' | 'creditLimit' | 'creditStatus' | 'erpId' | 'accountManagerId' | 'entityCategory' | 'customCategory' | 'organizationType' | 'companySize' | 'phone' | 'email'>>;
+  Partial<Pick<Client, 'isKeyAccount' | 'kvkNumber' | 'sector' | 'address' | 'paymentTerms' | 'creditLimit' | 'creditStatus' | 'erpId' | 'accountManagerId' | 'lifecycle' | 'entityCategory' | 'customCategory' | 'organizationType' | 'companySize' | 'phone' | 'email'>>;
 export type ContactInput = Omit<Contact, 'id' | 'clientId'>;
 
 export interface ClientRecord {
@@ -836,11 +841,13 @@ export interface Waterfall {
   prognosis: string;
   actuals: string;
   openPipeline: string;
+  weightedPipeline: string;
+  pipelineByStage: { stage: OpenDealStage; deals: number; value: string; winChance: number; weighted: string }[];
 }
 
 export type RoomStatus = 'active' | 'archived';
 
-export type DealStage = 'lead_ingest' | 'proposal_sent' | 'contract_negotiation' | 'ops_handoff';
+export type DealStage = OpenDealStage | 'won' | 'lost' | 'ops_handoff';
 export type DealPriority = 'low' | 'medium' | 'high';
 
 export interface Deal {
@@ -856,12 +863,24 @@ export interface Deal {
   clientRoomId: string | null;
   clientRoomName: string | null;
   dueDate: string | null;
+  nextFollowUp: string | null;
+  clientLifecycle: ClientLifecycle;
   notes: string | null;
   createdAt: string;
   updatedAt: string;
 }
 
+export interface DealProposal {
+  id: string; version: number; status: 'draft' | 'sent' | 'superseded' | 'accepted' | 'declined';
+  documentId: string | null; documentTitle: string | null; clientRoomId: string | null; clientRoomName: string | null;
+  priceListName: string | null; templateName: string | null; lineCount: number; offerValue: string;
+  sentAt: string | null; sentByName: string | null; emailedTo: string | null; followUpDate: string | null; createdByName: string | null; createdAt: string;
+}
+
 export interface DealRecord extends Deal {
+  proposals: DealProposal[];
+  wonAt: string | null; lostAt: string | null; lostReason: string | null;
+  agreementId: string | null; agreementTitle: string | null; agreementStatus: string | null;
   history: { id: string; fromStage: DealStage | null; toStage: DealStage; changedByName: string | null; changedAt: string }[];
   proposalDocumentId: string | null; proposalDocumentTitle: string | null; proposalSentAt: string | null;
   opsCoordinatorId: string | null; opsCoordinatorName: string | null; handedOverAt: string | null;
@@ -878,6 +897,7 @@ export interface DealInput {
   priority?: DealPriority;
   clientRoomId?: string | null;
   dueDate?: string | null;
+  nextFollowUp?: string | null;
   notes?: string | null;
 }
 
@@ -1312,7 +1332,12 @@ export const api = {
   renameRoomDocument: (roomId: string, id: string, title: string) => request<RoomDocument>('PATCH', `/v1/nexus/client-rooms/${roomId}/documents/${id}`, { title }),
   deleteRoomDocument: (roomId: string, id: string) => request<null>('DELETE', `/v1/nexus/client-rooms/${roomId}/documents/${id}`),
   dealProposalSent: (id: string, documentId: string | null) => request<DealRecord>('POST', `/v1/deals/${id}/proposal-sent`, { documentId }),
-  addDealNote: (id: string, body: { kind: 'note' | 'counter_offer' | 'our_offer'; body: string; amount?: string | null }) => request<DealRecord>('POST', `/v1/deals/${id}/notes`, body),
+  addDealNote: (id: string, body: { kind: 'note' | 'counter_offer' | 'our_offer'; body: string; amount?: string | null; nextFollowUp?: string | null }) => request<DealRecord>('POST', `/v1/deals/${id}/notes`, body),
+  createProposal: (id: string, body: { priceListId: string | null; templateId: string | null; clientRoomId: string | null }) => request<DealRecord>('POST', `/v1/deals/${id}/proposals`, body),
+  sendProposal: (id: string, proposalId: string, email: boolean) =>
+    request<DealRecord & { sendResult: { followUpDate: string; emailedTo: string | null; emailError: string | null } }>('POST', `/v1/deals/${id}/proposals/${proposalId}/send`, { email }),
+  dealWon: (id: string) => request<DealRecord>('POST', `/v1/deals/${id}/won`),
+  dealLost: (id: string, reason: string | null) => request<DealRecord>('POST', `/v1/deals/${id}/lost`, { reason }),
   dealHandover: (id: string, body: { coordinatorId: string; items: string[] }) => request<DealRecord>('POST', `/v1/deals/${id}/handover`, body),
   dealOnboarding: (id: string, itemId: string, done: boolean) => request<DealRecord>('PATCH', `/v1/deals/${id}/onboarding/${itemId}`, { done }),
   parsePriceFile: (file: File) => {

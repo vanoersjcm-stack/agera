@@ -18,6 +18,7 @@ export class DealInputDto {
   @ApiProperty({ required: false, enum: DEAL_PRIORITIES }) priority?: DealPriority;
   @ApiProperty({ required: false, nullable: true, type: String, format: 'uuid' }) clientRoomId?: string | null;
   @ApiProperty({ required: false, nullable: true, type: String, format: 'date' }) dueDate?: string | null;
+  @ApiProperty({ required: false, nullable: true, type: String, format: 'date', description: 'Next follow-up; defaults to 3 working days from today for an open deal' }) nextFollowUp?: string | null;
   @ApiProperty({ required: false, nullable: true, type: String }) notes?: string | null;
 }
 
@@ -34,6 +35,8 @@ export class DealDto {
   @ApiProperty({ type: String, nullable: true, format: 'uuid' }) clientRoomId!: string | null;
   @ApiProperty({ type: String, nullable: true }) clientRoomName!: string | null;
   @ApiProperty({ type: String, nullable: true, format: 'date' }) dueDate!: string | null;
+  @ApiProperty({ type: String, nullable: true, format: 'date' }) nextFollowUp!: string | null;
+  @ApiProperty({ enum: ['prospect', 'client'], description: "The organisation's lifecycle: a prospect becomes a client when a deal is won" }) clientLifecycle!: 'prospect' | 'client';
   @ApiProperty({ type: String, nullable: true }) notes!: string | null;
   @ApiProperty({ format: 'date-time' }) createdAt!: Date;
   @ApiProperty({ format: 'date-time' }) updatedAt!: Date;
@@ -41,6 +44,20 @@ export class DealDto {
 
 export class DealRecordDto extends DealDto {
   @ApiProperty({ type: 'array', items: { type: 'object' }, description: 'Stage changes, newest first' }) history!: unknown[];
+}
+
+export class CreateProposalDto {
+  @ApiProperty({ required: false, nullable: true, type: String, format: 'uuid', description: 'Active general price list or a price list of this client; its products (with their explanation) go into the proposal' }) priceListId?: string | null;
+  @ApiProperty({ required: false, nullable: true, type: String, format: 'uuid', description: 'Offer template (Documents & templates) for the introduction' }) templateId?: string | null;
+  @ApiProperty({ required: false, nullable: true, type: String, format: 'uuid', description: "Client room for the document; defaults to the deal's room" }) clientRoomId?: string | null;
+}
+
+export class SendProposalDto {
+  @ApiProperty({ required: false, default: true, description: 'Also e-mail the primary client contact a link to the client room (needs SMTP)' }) email?: boolean;
+}
+
+export class LostDto {
+  @ApiProperty({ required: false, nullable: true, type: String }) reason?: string | null;
 }
 
 export class StageDto {
@@ -85,6 +102,7 @@ function dealFields(raw: Record<string, unknown>, partial: boolean): DealInput |
   if (!partial || raw.ownerId !== undefined) out.ownerId = optionalUuid('ownerId', raw.ownerId);
   if (!partial || raw.clientRoomId !== undefined) out.clientRoomId = optionalUuid('clientRoomId', raw.clientRoomId);
   if (!partial || raw.dueDate !== undefined) out.dueDate = optionalDate('dueDate', raw.dueDate);
+  if (raw.nextFollowUp !== undefined) out.nextFollowUp = optionalDate('nextFollowUp', raw.nextFollowUp);
   if (!partial || raw.notes !== undefined) out.notes = optionalString('notes', raw.notes, 5000)?.trim() || null;
   if (raw.stage !== undefined) {
     if (partial) throw new BadRequestException('Change the stage with PATCH /v1/deals/:id/stage');
@@ -170,7 +188,54 @@ export class DealsController {
       kind: oneOf('kind', o.kind ?? 'note', ['note', 'counter_offer', 'our_offer'] as const),
       body: requiredString('body', o.body, 4000),
       amount: o.amount === undefined || o.amount === null || o.amount === '' ? null : amount('amount', o.amount),
+      nextFollowUp: o.nextFollowUp === undefined || o.nextFollowUp === '' ? undefined : optionalDate('nextFollowUp', o.nextFollowUp),
     }, identity);
+  }
+
+  @Post(':id/proposals')
+  @ApiOperation({ summary: 'Create proposal: a new version from a price list and/or offer template, stored as a document in the client room; a new lead moves to Proposal (audit: deal.proposal_created)' })
+  @ApiParam({ name: 'id', format: 'uuid' })
+  @ApiBody({ type: CreateProposalDto })
+  @ApiCreatedResponse({ type: DealRecordDto })
+  @ApiErrors(400, 404)
+  createProposal(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @CurrentUser() identity: AuthenticatedUser): Promise<DealRecord> {
+    const o = asObject(body);
+    return this.deals.createProposal(id, { priceListId: optionalUuid('priceListId', o.priceListId), templateId: optionalUuid('templateId', o.templateId), clientRoomId: optionalUuid('clientRoomId', o.clientRoomId) }, identity);
+  }
+
+  @Post(':id/proposals/:proposalId/send')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Send proposal: fixes the version, moves the deal to Sent (or Negotiation for v2+), plans a follow-up 3 working days later and e-mails the client contact when e-mail is connected (audit: deal.proposal_sent)' })
+  @ApiParam({ name: 'id', format: 'uuid' })
+  @ApiParam({ name: 'proposalId', format: 'uuid' })
+  @ApiBody({ type: SendProposalDto })
+  @ApiOkResponse({ type: DealRecordDto, description: 'The deal plus sendResult { followUpDate, emailedTo, emailError }' })
+  @ApiErrors(400, 404)
+  sendProposal(@Param('id', ParseUUIDPipe) id: string, @Param('proposalId', ParseUUIDPipe) proposalId: string, @Body() body: unknown, @CurrentUser() identity: AuthenticatedUser): Promise<DealRecord> {
+    const email = asObject(body ?? {}).email;
+    if (email !== undefined && typeof email !== 'boolean') throw new BadRequestException('email must be true or false');
+    return this.deals.sendProposal(id, proposalId, { email: email ?? true }, identity);
+  }
+
+  @Post(':id/won')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Won & signed: the prospect becomes a client, an agreement is drafted for approval and handover can start (audit: deal.won, client.promoted)' })
+  @ApiParam({ name: 'id', format: 'uuid' })
+  @ApiOkResponse({ type: DealRecordDto })
+  @ApiErrors(400, 404)
+  won(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() identity: AuthenticatedUser): Promise<DealRecord> {
+    return this.deals.win(id, identity);
+  }
+
+  @Post(':id/lost')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Lost: closes the deal with an optional reason (audit: deal.lost)' })
+  @ApiParam({ name: 'id', format: 'uuid' })
+  @ApiBody({ type: LostDto })
+  @ApiOkResponse({ type: DealRecordDto })
+  @ApiErrors(400, 404)
+  lost(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @CurrentUser() identity: AuthenticatedUser): Promise<DealRecord> {
+    return this.deals.lose(id, optionalString('reason', asObject(body ?? {}).reason, 500)?.trim() || null, identity);
   }
 
   @Post(':id/handover')

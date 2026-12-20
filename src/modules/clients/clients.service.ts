@@ -11,7 +11,7 @@ import { Agreement } from '../sales-rooms/entities/agreement.entity.js';
 import { DigitalSalesRoom } from '../sales-rooms/entities/digital-sales-room.entity.js';
 import { UserService } from '../user/user.service.js';
 import { jobRoleOf, portfolioOf } from '../auth/job-roles.js';
-import { CLIENT_CATEGORIES, Client, type ClientStatus, type CompanySize, type CreditStatus, type EntityCategory, OPERATIONAL_CATEGORIES, type OrganizationType } from './entities/client.entity.js';
+import { CLIENT_CATEGORIES, Client, type ClientLifecycle, type ClientStatus, type CompanySize, type CreditStatus, type EntityCategory, OPERATIONAL_CATEGORIES, type OrganizationType } from './entities/client.entity.js';
 import { Contact } from './entities/contact.entity.js';
 import { type ImportRow, parseImportFile } from './client-import.js';
 
@@ -40,6 +40,8 @@ export interface ClientInput {
   organizationType: OrganizationType | null;
   companySize: CompanySize | null;
   isKeyAccount?: boolean;
+  /** Prospect until a deal is won; only HQ and platform admins change it by hand. */
+  lifecycle?: ClientLifecycle;
   phone: string | null;
   email: string | null;
 }
@@ -228,9 +230,11 @@ export class ClientsService {
     await this.assertAccountManager(fields.accountManagerId);
     await this.assertSharedManagers(sharedAccountManagerIds);
     if (!relationVisible(identity, fields.entityCategory)) throw new ForbiddenException('Only HQ and platform admins manage this kind of relation');
+    if (!CLIENT_CATEGORIES.includes(fields.entityCategory)) fields.lifecycle = 'client';
+    const lifecycle = fields.lifecycle ?? 'client';
     const client = await this.tx.run(async (manager) => {
       const repository = this.clients.withManager(manager);
-      const saved = await this.saveUnique(() => repository.save(repository.create({ ...fields, createdBy: actor.id })));
+      const saved = await this.saveUnique(() => repository.save(repository.create({ ...fields, lifecycle, becameClientAt: lifecycle === 'client' ? new Date() : null, createdBy: actor.id })));
       if (sharedAccountManagerIds) await this.replaceShared(manager, saved.id, sharedAccountManagerIds);
       const [summary] = await this.withStats(manager, [(await repository.findOneBy({ id: saved.id })) ?? saved]);
       return summary;
@@ -249,6 +253,11 @@ export class ClientsService {
       const current = await repository.findOneBy({ id });
       if (!current || !relationVisible(identity, current.entityCategory)) throw new NotFoundException('Client not found');
       if (fields.entityCategory && !relationVisible(identity, fields.entityCategory)) throw new ForbiddenException('Only HQ and platform admins manage this kind of relation');
+      if (fields.lifecycle !== undefined && fields.lifecycle !== current.lifecycle) {
+        if (!seesAllRelations(identity)) throw new ForbiddenException('A prospect becomes a client when a deal is won; only HQ admins change this by hand');
+        if (fields.lifecycle === 'prospect') await this.assertNoClientRecords(manager, id);
+        current.becameClientAt = fields.lifecycle === 'client' ? new Date() : null;
+      }
       if (sharedAccountManagerIds) await this.replaceShared(manager, id, sharedAccountManagerIds);
       Object.assign(current, fields);
       await this.saveUnique(() => repository.save(current));
@@ -258,6 +267,18 @@ export class ClientsService {
     });
     this.audit.logAction(this.context.tenantId, actor.id, 'client.updated', { clientId: id, changes: Object.keys(changes) });
     return client;
+  }
+
+  /** A client with invoices, plans, stores or agreements cannot go back to prospect. */
+  private async assertNoClientRecords(manager: EntityManager, id: string): Promise<void> {
+    const [r] = await manager.query(
+      `SELECT EXISTS (SELECT 1 FROM invoices WHERE tenant_id = $1 AND client_id = $2)
+           OR EXISTS (SELECT 1 FROM financial_models WHERE tenant_id = $1 AND client_id = $2)
+           OR EXISTS (SELECT 1 FROM stores WHERE tenant_id = $1 AND client_id = $2)
+           OR EXISTS (SELECT 1 FROM agreements WHERE tenant_id = $1 AND client_id = $2 AND status = 'active') AS used`,
+      [this.context.tenantId, id],
+    );
+    if (r?.used) throw new BadRequestException('This client already has invoices, financial plans, stores or an active agreement, so it cannot become a prospect again');
   }
 
   async addContact(clientId: string, input: ContactInput, identity: AuthenticatedUser): Promise<Contact> {

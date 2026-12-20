@@ -117,7 +117,8 @@ function navItems(suite: SuiteId, user: UserContext): NavItem[] {
     case 'nexus':
       return [
         { path: '/nexus', label: t("Overview"), description: t("Contract value, client rooms and alerts") },
-        { path: '/nexus/clients', label: t("Clients"), description: t("Client companies, contacts and their deals") },
+        { path: '/nexus/prospects', label: t("Prospects"), description: t("Leads without a contract: deals, proposals and pre-sale client rooms") },
+        { path: '/nexus/clients', label: t("Clients"), description: t("Contracted client companies, contacts and their deals") },
         { path: '/nexus/third-parties', label: t("Third parties"), description: t("Vendors, advisers, banks, landlords and other relations, with A–Z filter") },
         { path: '/nexus/pipeline', label: t("Deal pipeline"), description: t("Deals per stage; move them forward with one click") },
         { path: '/nexus/agenda', label: t("Agenda"), description: t("Agenda items, store visits, rounds and milestones in one agenda") },
@@ -255,7 +256,7 @@ const TOPICS: Record<SuiteId, [TopicId, string, string[]][]> = {
   ],
   nexus: [
     ['overview', 'Overview', ['/nexus']],
-    ['clients', 'Clients', ['/nexus/clients', '/nexus/client-rooms', '/nexus/surveys']],
+    ['clients', 'Clients', ['/nexus/prospects', '/nexus/clients', '/nexus/client-rooms', '/nexus/surveys']],
     ['sales', 'Sales', ['/nexus/pipeline', '/nexus/deals', '/nexus/agreements', '/nexus/financial-plans', '/nexus/agenda']],
     ['products', 'Products & Prices', ['/nexus/products', '/nexus/price-lists']],
     ['documents', 'Documents & mail', ['/nexus/templates', '/nexus/mail-merge', '/nexus/print']],

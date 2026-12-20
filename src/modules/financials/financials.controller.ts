@@ -141,6 +141,8 @@ export class WaterfallDto {
   @ApiProperty({ description: 'baseline + expansion - churn', example: '590000.00' }) prognosis!: string;
   @ApiProperty({ description: 'Paid invoices (excl. VAT) in the fiscal year', example: '210000.00' }) actuals!: string;
   @ApiProperty({ description: 'Value of open Vanguard deals (not yet handed to operations), for what-if analysis', example: '80000.00' }) openPipeline!: string;
+  @ApiProperty({ description: 'Open deals × win chance of their stage (Workspace setup). Shown separately; never part of planned sales, the prognosis or actuals', example: '32000.00' }) weightedPipeline!: string;
+  @ApiProperty({ type: 'array', items: { type: 'object' }, description: 'Per open stage: deals, value, winChance (%) and weighted value' }) pipelineByStage!: unknown[];
 }
 
 export class PlanDeviationDto {

@@ -1,4 +1,5 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { EntityManager, Repository } from 'typeorm';
 import type { AuthenticatedUser } from '../auth/authenticated-user.js';
@@ -7,8 +8,13 @@ import { TenantContext } from '../core/tenancy/tenant-context.service.js';
 import { TenantRepository } from '../core/tenancy/tenant-repository.js';
 import { TenantTransaction } from '../core/tenancy/tenant-transaction.service.js';
 import { UserService } from '../user/user.service.js';
+import { CommercialService } from '../commercial/commercial.service.js';
+import type { OfficeConfig } from '../../config/configuration.js';
+import { amsterdamDate } from '../core/http/validation.js';
+import { DocumentsService } from '../documents/documents.service.js';
+import { MailService } from '../mail/mail.service.js';
 import { DealStageChange } from './entities/deal-stage-change.entity.js';
-import { Deal, type DealPriority, type DealStage } from './entities/deal.entity.js';
+import { Deal, type DealPriority, type DealStage, OPEN_DEAL_STAGES } from './entities/deal.entity.js';
 import { type MilestoneOwnerSide, RoomMilestone } from './entities/room-milestone.entity.js';
 
 export interface DealInput {
@@ -20,6 +26,8 @@ export interface DealInput {
   clientRoomId: string | null;
   dueDate: string | null;
   notes: string | null;
+  /** Next follow-up; defaults to 3 working days from today for an open deal. */
+  nextFollowUp?: string | null;
   stage?: DealStage;
 }
 export type DealUpdate = Partial<Omit<DealInput, 'stage'>>;
@@ -37,10 +45,19 @@ export interface DealView {
   clientRoomId: string | null;
   clientRoomName: string | null;
   dueDate: string | null;
+  nextFollowUp: string | null;
+  clientLifecycle: 'prospect' | 'client';
   notes: string | null;
   createdAt: Date;
   updatedAt: Date;
 }
+export interface ProposalView {
+  id: string; version: number; status: 'draft' | 'sent' | 'superseded' | 'accepted' | 'declined';
+  documentId: string | null; documentTitle: string | null; clientRoomId: string | null; clientRoomName: string | null;
+  priceListName: string | null; templateName: string | null; lineCount: number; offerValue: string;
+  sentAt: Date | null; sentByName: string | null; emailedTo: string | null; followUpDate: string | null; createdByName: string | null; createdAt: Date;
+}
+export interface SendResult { followUpDate: string; emailedTo: string | null; emailError: string | null }
 export interface StageChangeView {
   id: string;
   fromStage: DealStage | null;
@@ -60,6 +77,48 @@ export interface DealRecord extends DealView {
   handedOverAt: Date | null;
   negotiation: DealNoteView[];
   onboarding: OnboardingItemView[];
+  proposals: ProposalView[];
+  wonAt: Date | null;
+  lostAt: Date | null;
+  lostReason: string | null;
+  agreementId: string | null;
+  agreementTitle: string | null;
+  agreementStatus: string | null;
+}
+
+/** Adds working days (Monday–Friday) to a YYYY-MM-DD date. */
+export function addWorkingDays(from: string, days: number): string {
+  const d = new Date(`${from}T12:00:00Z`);
+  for (let left = days; left > 0; ) {
+    d.setUTCDate(d.getUTCDate() + 1);
+    if (d.getUTCDay() !== 0 && d.getUTCDay() !== 6) left--;
+  }
+  return d.toISOString().slice(0, 10);
+}
+
+const isOpen = (stage: DealStage) => (OPEN_DEAL_STAGES as readonly string[]).includes(stage);
+
+function escapeHtml(s: string): string {
+  return s.replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]!);
+}
+
+interface ProposalLine { sku: string; name: string; unitPrice: string; minQuantity: number; unit: string | null; billingFrequency: string | null; description: string | null; whyNeeded: string | null; whereOperates: string | null; howWorks: string | null }
+
+const FREQUENCY: Record<string, string> = { one_off: 'one-off', monthly: 'per month', quarterly: 'per quarter', yearly: 'per year' };
+const euro = (v: string | number) => `EUR ${Number(v).toLocaleString('nl-NL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+/** The proposal as a fixed HTML document: intro (template), products with their three-point explanation, offer value. */
+function proposalHtml(p: { title: string; clientName: string; version: number; intro: string; priceListName: string | null; lines: ProposalLine[]; offerValue: string; author: string; date: string }): string {
+  const rows = p.lines.map((l) => {
+    const explain = [['Why you need it', l.whyNeeded], ['Where it operates', l.whereOperates], ['How it works', l.howWorks]].filter(([, v]) => v);
+    const price = `${euro(l.unitPrice)}${l.unit ? ` / ${escapeHtml(l.unit)}` : ''}${l.billingFrequency && FREQUENCY[l.billingFrequency] ? ` ${FREQUENCY[l.billingFrequency]}` : ''}${l.minQuantity > 1 ? ` (from ${l.minQuantity})` : ''}`;
+    return `<tr><td><strong>${escapeHtml(l.name)}</strong><br><small>${escapeHtml(l.sku)}</small>${l.description ? `<p>${escapeHtml(l.description)}</p>` : ''}${explain.length ? `<ul>${explain.map(([k, v]) => `<li><em>${k}:</em> ${escapeHtml(v as string)}</li>`).join('')}</ul>` : ''}</td><td class="num">${price}</td></tr>`;
+  }).join('');
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(p.title)}</title><style>body{font-family:system-ui,sans-serif;max-width:50rem;margin:2rem auto;line-height:1.5}table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid #ddd;padding:.5rem;vertical-align:top;text-align:left}.num{text-align:right;white-space:nowrap}.intro{white-space:pre-wrap}ul{margin:.25rem 0 0 1rem;padding:0}</style></head><body>`
+    + `<h1>${escapeHtml(p.title)}</h1><p>For ${escapeHtml(p.clientName)} · version ${p.version} · ${p.date} · ${escapeHtml(p.author)}</p>`
+    + (p.intro ? `<div class="intro">${escapeHtml(p.intro)}</div>` : '')
+    + (p.lines.length ? `<h2>Products and prices${p.priceListName ? ` (${escapeHtml(p.priceListName)})` : ''}</h2><table><thead><tr><th>Product</th><th class="num">Price excl. VAT</th></tr></thead><tbody>${rows}</tbody></table>` : '')
+    + `<h2>Offer value</h2><p><strong>${euro(p.offerValue)}</strong> per year, excl. VAT.</p></body></html>`;
 }
 export const DEFAULT_ONBOARDING = [
   'Confirm scope and store list with the client', 'Plan the first store visits', 'Brief the field team', 'Set up price list and invoicing', 'Kick-off meeting with the client',
@@ -71,7 +130,7 @@ const DEAL_SQL = `
   SELECT d.id, d.client_id AS "clientId", c.name AS "clientName", d.title, d.value::text AS value, d.stage,
          d.owner_id AS "ownerId", ${PERSON('u')} AS "ownerName", d.priority,
          d.client_room_id AS "clientRoomId", r.room_name AS "clientRoomName",
-         to_char(d.due_date, 'YYYY-MM-DD') AS "dueDate", d.notes, d.created_at AS "createdAt", d.updated_at AS "updatedAt"
+         to_char(d.due_date, 'YYYY-MM-DD') AS "dueDate", to_char(d.next_follow_up, 'YYYY-MM-DD') AS "nextFollowUp", c.lifecycle AS "clientLifecycle", d.notes, d.created_at AS "createdAt", d.updated_at AS "updatedAt"
     FROM deals d
     JOIN clients c ON c.tenant_id = d.tenant_id AND c.id = d.client_id
     LEFT JOIN users u ON u.id = d.owner_id
@@ -90,10 +149,17 @@ export class DealsService {
     private readonly tx: TenantTransaction,
     private readonly userService: UserService,
     private readonly audit: AuditService,
+    private readonly commercial: CommercialService,
+    private readonly documents: DocumentsService,
+    private readonly mail: MailService,
+    config: ConfigService,
   ) {
     this.deals = new TenantRepository(deals, context);
     this.changes = new TenantRepository(changes, context);
+    this.publicOrigin = config.getOrThrow<OfficeConfig>('office').publicOrigin;
   }
+
+  private readonly publicOrigin: string;
 
   list(filter: { stage?: DealStage; clientId?: string }): Promise<DealView[]> {
     return this.tx.run((manager) => {
@@ -115,7 +181,9 @@ export class DealsService {
     const record = await this.tx.run(async (manager) => {
       await this.assertRefs(manager, input.clientId, input.clientRoomId);
       const repository = this.deals.withManager(manager);
-      const deal = await repository.save(repository.create({ ...input, stage: input.stage ?? 'lead_ingest' }));
+      const stage = input.stage ?? 'lead_ingest';
+      const nextFollowUp = input.nextFollowUp !== undefined ? input.nextFollowUp : isOpen(stage) ? addWorkingDays(amsterdamDate(new Date()), 3) : null;
+      const deal = await repository.save(repository.create({ ...input, stage, nextFollowUp }));
       const changes = this.changes.withManager(manager);
       await changes.save(changes.create({ dealId: deal.id, fromStage: null, toStage: deal.stage, changedBy: actor.id }));
       return this.load(manager, deal.id);
@@ -141,6 +209,8 @@ export class DealsService {
   }
 
   async changeStage(id: string, stage: DealStage, identity: AuthenticatedUser): Promise<DealRecord> {
+    if (stage === 'won') return this.win(id, identity);
+    if (stage === 'lost') return this.lose(id, null, identity);
     const actor = await this.userService.resolveActor(identity);
     let from: DealStage | null = null;
     const record = await this.tx.run(async (manager) => {
@@ -197,7 +267,24 @@ export class DealsService {
          FROM deal_onboarding_items i LEFT JOIN users u ON u.id = i.done_by WHERE i.tenant_id = $1 AND i.deal_id = $2 ORDER BY i.position, i.created_at`,
       [this.context.tenantId, id],
     );
-    return { ...deal, history, ...extra, negotiation, onboarding };
+    const proposals: ProposalView[] = await manager.query(
+      `SELECT p.id, p.version, p.status, p.document_id AS "documentId", rd.title AS "documentTitle", p.client_room_id AS "clientRoomId", r.room_name AS "clientRoomName",
+              l.name AS "priceListName", t.name AS "templateName", jsonb_array_length(p.lines)::int AS "lineCount", p.offer_value::text AS "offerValue",
+              p.sent_at AS "sentAt", ${PERSON('s')} AS "sentByName", p.emailed_to AS "emailedTo", to_char(p.follow_up_date, 'YYYY-MM-DD') AS "followUpDate",
+              ${PERSON('u')} AS "createdByName", p.created_at AS "createdAt"
+         FROM deal_proposals p
+         LEFT JOIN room_documents rd ON rd.id = p.document_id LEFT JOIN digital_sales_rooms r ON r.id = p.client_room_id
+         LEFT JOIN price_lists l ON l.id = p.price_list_id LEFT JOIN document_templates t ON t.id = p.template_id
+         LEFT JOIN users s ON s.id = p.sent_by LEFT JOIN users u ON u.id = p.created_by
+        WHERE p.tenant_id = $1 AND p.deal_id = $2 ORDER BY p.version DESC`,
+      [this.context.tenantId, id],
+    );
+    const [outcome] = await manager.query(
+      `SELECT d.won_at AS "wonAt", d.lost_at AS "lostAt", d.lost_reason AS "lostReason", d.agreement_id AS "agreementId", a.title AS "agreementTitle", a.status AS "agreementStatus"
+         FROM deals d LEFT JOIN agreements a ON a.id = d.agreement_id WHERE d.tenant_id = $1 AND d.id = $2`,
+      [this.context.tenantId, id],
+    );
+    return { ...deal, history, ...extra, negotiation, onboarding, proposals, ...outcome };
   }
 
   private async moveStage(manager: EntityManager, id: string, stage: DealStage, actorId: string): Promise<void> {
@@ -230,14 +317,171 @@ export class DealsService {
   }
 
   /** Negotiation log: notes, the client's counter-offers and our offers (with an amount excl. VAT). */
-  async addNote(id: string, input: { kind: DealNoteView['kind']; body: string; amount: string | null }, identity: AuthenticatedUser): Promise<DealRecord> {
+  async addNote(id: string, input: { kind: DealNoteView['kind']; body: string; amount: string | null; nextFollowUp?: string | null }, identity: AuthenticatedUser): Promise<DealRecord> {
     const actor = await this.userService.resolveActor(identity);
     const record = await this.tx.run(async (m) => {
-      await this.load(m, id);
+      const deal = await this.load(m, id);
       await m.query('INSERT INTO deal_notes (tenant_id, deal_id, kind, body, amount, created_by) VALUES ($1,$2,$3,$4,$5,$6)', [this.context.tenantId, id, input.kind, input.body, input.amount, actor.id]);
+      // A counter-offer opens the negotiation, which always needs a next action.
+      if (input.kind === 'counter_offer' && (deal.stage === 'proposal' || deal.stage === 'proposal_sent' || deal.stage === 'lead_ingest')) {
+        await this.moveStage(m, id, 'contract_negotiation', actor.id);
+      }
+      const today = amsterdamDate(new Date());
+      const next = input.nextFollowUp ?? (input.kind === 'counter_offer' && (!deal.nextFollowUp || deal.nextFollowUp < today) ? addWorkingDays(today, 3) : undefined);
+      if (next) await m.query('UPDATE deals SET next_follow_up = $3 WHERE tenant_id = $1 AND id = $2', [this.context.tenantId, id, next]);
       return this.load(m, id);
     });
     this.audit.logAction(this.context.tenantId, actor.id, 'deal.note_added', { dealId: id, kind: input.kind });
+    return record;
+  }
+
+  /** Create proposal: a new version from a price list (products with their explanation) and an optional offer template, stored in the client room. */
+  async createProposal(id: string, input: { priceListId: string | null; templateId: string | null; clientRoomId: string | null }, identity: AuthenticatedUser): Promise<DealRecord> {
+    const actor = await this.userService.resolveActor(identity);
+    if (!input.priceListId && !input.templateId) throw new BadRequestException('Choose a price list, an offer template or both');
+    const prep = await this.tx.run(async (m) => {
+      const deal = await this.load(m, id);
+      if (!isOpen(deal.stage)) throw new BadRequestException('This deal is closed; proposals are made for open deals only');
+      const roomId = input.clientRoomId ?? deal.clientRoomId;
+      if (!roomId) throw new BadRequestException('Choose the client room the proposal goes into, or create a client room for this client first');
+      await this.assertRefs(m, deal.clientId, roomId);
+      if (deal.clientRoomId !== roomId) await m.query('UPDATE deals SET client_room_id = $3 WHERE tenant_id = $1 AND id = $2', [this.context.tenantId, id, roomId]);
+      let list: { id: string; name: string } | null = null;
+      let lines: ProposalLine[] = [];
+      if (input.priceListId) {
+        const [l] = await m.query('SELECT id, name, client_id FROM price_lists WHERE tenant_id = $1 AND id = $2 AND active', [this.context.tenantId, input.priceListId]);
+        if (!l || (l.client_id && l.client_id !== deal.clientId)) throw new BadRequestException('priceListId must be an active general price list or a price list of this client');
+        list = l;
+        lines = await m.query(
+          `SELECT p.sku, p.name, i.unit_price::text AS "unitPrice", i.min_quantity AS "minQuantity", i.unit, i.billing_frequency AS "billingFrequency", i.description,
+                  p.why_needed AS "whyNeeded", p.where_operates AS "whereOperates", p.how_works AS "howWorks"
+             FROM price_list_items i JOIN products p ON p.id = i.product_id WHERE i.tenant_id = $1 AND i.price_list_id = $2 ORDER BY p.name, i.min_quantity`,
+          [this.context.tenantId, l.id],
+        );
+      }
+      if (input.templateId) {
+        const [t] = await m.query('SELECT id FROM document_templates WHERE tenant_id = $1 AND id = $2 AND active', [this.context.tenantId, input.templateId]);
+        if (!t) throw new BadRequestException('templateId must be an active document template');
+      }
+      const [{ version }] = await m.query('SELECT COALESCE(max(version), 0) + 1 AS version FROM deal_proposals WHERE tenant_id = $1 AND deal_id = $2', [this.context.tenantId, id]);
+      const [me] = await m.query(`SELECT ${PERSON('u')} AS name FROM users u WHERE u.id = $1`, [actor.id]);
+      return { deal, roomId, list, lines, version: Number(version), author: (me?.name as string) ?? '' };
+    });
+    const intro = input.templateId ? (await this.commercial.render(input.templateId, { roomId: prep.roomId }, identity)).text : '';
+    const title = `${prep.deal.title} – proposal v${prep.version}`.slice(0, 200);
+    const html = proposalHtml({ title, clientName: prep.deal.clientName, version: prep.version, intro, priceListName: prep.list?.name ?? null, lines: prep.lines, offerValue: prep.deal.value, author: prep.author, date: amsterdamDate(new Date()) });
+    const doc = await this.documents.upload(prep.roomId, { originalName: `${title}.html`, data: Buffer.from(html, 'utf8') }, title, null, identity);
+    const record = await this.tx.run(async (m) => {
+      await m.query(`UPDATE deal_proposals SET status = 'superseded' WHERE tenant_id = $1 AND deal_id = $2 AND status = 'draft'`, [this.context.tenantId, id]);
+      await m.query(
+        `INSERT INTO deal_proposals (tenant_id, deal_id, version, document_id, client_room_id, price_list_id, template_id, lines, offer_value, created_by)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+        [this.context.tenantId, id, prep.version, doc.id, prep.roomId, prep.list?.id ?? null, input.templateId, JSON.stringify(prep.lines), prep.deal.value, actor.id],
+      );
+      if (prep.deal.stage === 'lead_ingest') await this.moveStage(m, id, 'proposal', actor.id);
+      return this.load(m, id);
+    });
+    this.audit.logAction(this.context.tenantId, actor.id, 'deal.proposal_created', { dealId: id, version: prep.version, documentId: doc.id, priceListId: prep.list?.id ?? null, templateId: input.templateId });
+    return record;
+  }
+
+  /** Send proposal: fixes the version, shares it in the client room, plans the follow-up (3 working days) and e-mails the client contact when e-mail is connected. */
+  async sendProposal(id: string, proposalId: string, input: { email: boolean }, identity: AuthenticatedUser): Promise<DealRecord & { sendResult: SendResult }> {
+    const actor = await this.userService.resolveActor(identity);
+    const sent = await this.tx.run(async (m) => {
+      const deal = await this.load(m, id);
+      const [p] = await m.query('SELECT id, version, status, document_id, client_room_id FROM deal_proposals WHERE tenant_id = $1 AND deal_id = $2 AND id = $3 FOR UPDATE', [this.context.tenantId, id, proposalId]);
+      if (!p) throw new NotFoundException('Proposal not found');
+      if (p.status !== 'draft') throw new BadRequestException('Only a draft can be sent. Create a new version to send a changed proposal.');
+      if (!isOpen(deal.stage)) throw new BadRequestException('This deal is closed');
+      const followUp = addWorkingDays(amsterdamDate(new Date()), 3);
+      await m.query(`UPDATE deal_proposals SET status = 'superseded' WHERE tenant_id = $1 AND deal_id = $2 AND status = 'sent'`, [this.context.tenantId, id]);
+      await m.query(`UPDATE deal_proposals SET status = 'sent', sent_at = NOW(), sent_by = $3, follow_up_date = $4 WHERE tenant_id = $1 AND id = $2`, [this.context.tenantId, proposalId, actor.id, followUp]);
+      await m.query('UPDATE deals SET proposal_document_id = $3, proposal_sent_at = NOW(), next_follow_up = $4 WHERE tenant_id = $1 AND id = $2', [this.context.tenantId, id, p.document_id, followUp]);
+      await this.moveStage(m, id, p.version > 1 || deal.stage === 'contract_negotiation' ? 'contract_negotiation' : 'proposal_sent', actor.id);
+      const ownerId = deal.ownerId ?? actor.id;
+      await m.query(
+        `INSERT INTO calendar_events (tenant_id, title, description, starts_at, ends_at, visibility, client_id, created_by)
+         VALUES ($1, $2, $3, ($4::date + time '09:00') AT TIME ZONE 'Europe/Amsterdam', ($4::date + time '09:30') AT TIME ZONE 'Europe/Amsterdam', 'team', $5, $6)`,
+        [this.context.tenantId, `Follow up: ${deal.title}`.slice(0, 200), `Proposal v${p.version} was sent to ${deal.clientName}. Call or e-mail the client and record the outcome on the deal.`, followUp, deal.clientId, ownerId],
+      );
+      await m.query('INSERT INTO notifications (tenant_id, user_id, title, body, link) VALUES ($1,$2,$3,$4,$5)', [
+        this.context.tenantId, ownerId, `Follow up: ${deal.title}`.slice(0, 250), `Proposal v${p.version} sent to ${deal.clientName}. Follow up on ${followUp}.`, `/nexus/deals/${id}`,
+      ]);
+      const [contact] = await m.query(
+        `SELECT email, COALESCE(NULLIF(first_name, ''), 'Sir/Madam') AS "firstName" FROM contacts WHERE tenant_id = $1 AND client_id = $2 AND email IS NOT NULL ORDER BY is_primary DESC, created_at LIMIT 1`,
+        [this.context.tenantId, deal.clientId],
+      );
+      return { deal, version: Number(p.version), roomId: p.client_room_id as string | null, followUp, contact: contact as { email: string; firstName: string } | undefined };
+    });
+    let emailedTo: string | null = null;
+    let emailError: string | null = null;
+    if (input.email) {
+      if (!sent.contact) emailError = 'The client has no contact with an e-mail address, so nothing was e-mailed.';
+      else {
+        try {
+          const link = sent.roomId ? `${this.publicOrigin}/#/portal/rooms/${sent.roomId}` : this.publicOrigin;
+          await this.mail.send({
+            to: sent.contact.email,
+            subject: `Proposal: ${sent.deal.title} (version ${sent.version})`,
+            text: `Dear ${sent.contact.firstName},\n\nOur proposal "${sent.deal.title}" (version ${sent.version}) is ready for you in your client room:\n${link}\n\nKind regards,\n${identity.email ?? ''}`,
+            replyTo: identity.email ?? null,
+          });
+          emailedTo = sent.contact.email;
+          await this.tx.run((m) => m.query('UPDATE deal_proposals SET emailed_to = $3 WHERE tenant_id = $1 AND id = $2', [this.context.tenantId, proposalId, emailedTo]));
+        } catch (error) {
+          emailError = error instanceof Error ? error.message : String(error);
+        }
+      }
+    }
+    this.audit.logAction(this.context.tenantId, actor.id, 'deal.proposal_sent', { dealId: id, proposalId, version: sent.version, followUp: sent.followUp, emailedTo });
+    const record = await this.get(id);
+    return { ...record, sendResult: { followUpDate: sent.followUp, emailedTo, emailError } };
+  }
+
+  /** Won: the prospect becomes a client (contacts, rooms and notes stay), an agreement is drafted for approval and handover can start. */
+  async win(id: string, identity: AuthenticatedUser): Promise<DealRecord> {
+    const actor = await this.userService.resolveActor(identity);
+    let promoted = false;
+    let agreementId: string | null = null;
+    const record = await this.tx.run(async (m) => {
+      const deal = await this.load(m, id);
+      if (deal.stage === 'won' || deal.stage === 'ops_handoff') return deal;
+      await m.query(`UPDATE deal_proposals SET status = 'accepted' WHERE tenant_id = $1 AND deal_id = $2 AND status = 'sent'`, [this.context.tenantId, id]);
+      promoted = (await m.query(`UPDATE clients SET lifecycle = 'client', became_client_at = NOW() WHERE tenant_id = $1 AND id = $2 AND lifecycle = 'prospect' RETURNING id`, [this.context.tenantId, deal.clientId])).length > 0;
+      agreementId = deal.agreementId;
+      if (!agreementId) {
+        const url = deal.clientRoomId ? `${this.publicOrigin}/#/nexus/client-rooms/${deal.clientRoomId}` : `${this.publicOrigin}/#/nexus/deals/${id}`;
+        const [a] = await m.query(
+          `INSERT INTO agreements (tenant_id, client_id, title, status, document_url, annual_value) VALUES ($1,$2,$3,'pending_approval',$4,$5) RETURNING id`,
+          [this.context.tenantId, deal.clientId, deal.title.slice(0, 200), url, deal.value],
+        );
+        agreementId = a.id as string;
+      }
+      await m.query('UPDATE deals SET won_at = NOW(), lost_at = NULL, lost_reason = NULL, next_follow_up = NULL, agreement_id = $3 WHERE tenant_id = $1 AND id = $2', [this.context.tenantId, id, agreementId]);
+      await this.moveStage(m, id, 'won', actor.id);
+      await m.query('INSERT INTO notifications (tenant_id, user_id, title, body, link) VALUES ($1,$2,$3,$4,$5)', [
+        this.context.tenantId, deal.ownerId ?? actor.id, `Won: ${deal.title}`.slice(0, 250),
+        `${deal.clientName}${promoted ? ' is now a client' : ''}. The agreement waits for approval; hand the deal over to operations next.`, `/nexus/deals/${id}`,
+      ]);
+      return this.load(m, id);
+    });
+    if (agreementId) this.audit.logAction(this.context.tenantId, actor.id, 'deal.won', { dealId: id, clientId: record.clientId, agreementId, promoted });
+    if (promoted) this.audit.logAction(this.context.tenantId, actor.id, 'client.promoted', { clientId: record.clientId, dealId: id });
+    return record;
+  }
+
+  async lose(id: string, reason: string | null, identity: AuthenticatedUser): Promise<DealRecord> {
+    const actor = await this.userService.resolveActor(identity);
+    const record = await this.tx.run(async (m) => {
+      const deal = await this.load(m, id);
+      if (deal.stage === 'ops_handoff') throw new BadRequestException('This deal is already handed over to operations');
+      await m.query(`UPDATE deal_proposals SET status = 'declined' WHERE tenant_id = $1 AND deal_id = $2 AND status IN ('draft', 'sent')`, [this.context.tenantId, id]);
+      await m.query('UPDATE deals SET lost_at = NOW(), lost_reason = $3, next_follow_up = NULL WHERE tenant_id = $1 AND id = $2', [this.context.tenantId, id, reason]);
+      await this.moveStage(m, id, 'lost', actor.id);
+      return this.load(m, id);
+    });
+    this.audit.logAction(this.context.tenantId, actor.id, 'deal.lost', { dealId: id, reason });
     return record;
   }
 

@@ -145,6 +145,8 @@ function InternalView({ route, user }: { route: Route; user: UserContext }) {
       );
     case 'nexus/clients':
       return id ? <ClientDossier id={id} route={route} /> : <ClientsView route={route} />;
+    case 'nexus/prospects':
+      return id ? <ClientDossier id={id} route={route} /> : <ClientsView route={route} />;
     case 'nexus/drafts':
       return <DraftDocumentsView />;
     case 'nexus/agreements':

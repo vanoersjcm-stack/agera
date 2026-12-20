@@ -3,7 +3,8 @@ import { api } from '../api';
 import { ViewFrame } from '../Layout';
 import { money } from '../nexus/Clients';
 import { navigate, type Route, withParams } from '../router';
-import { Loading, useLoad } from '../ui';
+import { Loading, TableWrap, useLoad } from '../ui';
+import { DEAL_STAGE } from '../vanguard/Pipeline';
 import { t, tf } from '../i18n';
 
 interface Bar {
@@ -11,7 +12,7 @@ interface Bar {
   hint: string;
   value: number;
   start: number;
-  kind: 'total' | 'up' | 'down' | 'actual';
+  kind: 'total' | 'up' | 'down' | 'actual' | 'pipeline';
   href?: string;
 }
 
@@ -54,6 +55,8 @@ export function PrognosisView({ route }: { route: Route }) {
     { label: adjusted ? t("Prognosis (what-if)") : t("Live prognosis"), hint: t("Baseline + expansion − churn"), value: prognosis, start: 0, kind: 'total' },
     { label: t("Invoiced actuals"), hint: tf("Invoices minus credit notes in {year}, excl. VAT", { year }), value: actuals, start: 0, kind: 'actual', href: `#/symphony/invoices?from=${year}-01-01&to=${year}-12-31` },
   ];
+  const weighted = Number(data.weightedPipeline);
+  bars.push({ label: t("Weighted pipeline (not in prognosis)"), hint: t("Open deals × win chance per stage. Prospect deals stay here until won; never counted as planned sales or actuals."), value: weighted, start: 0, kind: 'pipeline', href: '#/nexus/pipeline' });
   const max = Math.max(...bars.map((b) => b.start + b.value), 1);
   const pct = (v: number) => `${Math.max(0, (v / max) * 100)}%`;
   return (
@@ -81,7 +84,7 @@ export function PrognosisView({ route }: { route: Route }) {
         <h2>{t("Waterfall")}</h2>
         <div className="waterfall" role="list">
           {bars.map((b) => (
-            <div key={b.label} className="wf-row" role="listitem">
+            <div key={b.label} className={`wf-row${b.kind === 'pipeline' ? ' separate' : ''}`} role="listitem">
               <div className="wf-label">
                 {b.href ? <a href={b.href}>{b.label}</a> : <strong>{b.label}</strong>}
                 <small className="muted">{b.hint}</small>
@@ -93,6 +96,19 @@ export function PrognosisView({ route }: { route: Route }) {
             </div>
           ))}
         </div>
+      </div>
+      <div className="card-panel">
+        <h2>{t("Weighted pipeline")}</h2>
+        <p className="muted">{t("Kept apart from contracted revenue: deals count only when won and contracted. Win chances per stage are set in Symphony › Workspace setup.")}</p>
+        <TableWrap><table className="grid">
+          <thead><tr><th>{t("Stage")}</th><th className="num">{t("Deals")}</th><th className="num">{t("Open value")}</th><th className="num">{t("Win chance")}</th><th className="num">{t("Weighted")}</th></tr></thead>
+          <tbody>
+            {data.pipelineByStage.map((r) => (
+              <tr key={r.stage}><td><a href={`#/nexus/deals?stage=${r.stage}`}>{DEAL_STAGE[r.stage]}</a></td><td className="num">{r.deals}</td><td className="num">{money(r.value)}</td><td className="num">{r.winChance}%</td><td className="num">{money(r.weighted)}</td></tr>
+            ))}
+          </tbody>
+          <tfoot><tr><th>{t("Weighted pipeline")}</th><th className="num">{data.pipelineByStage.reduce((s, r) => s + r.deals, 0)}</th><th className="num">{money(data.openPipeline)}</th><th /><th className="num">{money(weighted)}</th></tr></tfoot>
+        </table></TableWrap>
       </div>
       <div className="card-panel">
         <h2>{t("What-if")}</h2>

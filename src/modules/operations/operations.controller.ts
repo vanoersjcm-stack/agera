@@ -12,7 +12,7 @@ import { detectImageMimeType, IMAGE_MIME_TYPES, MAX_UPLOAD_BYTES } from '../reta
 import { UploadExceptionFilter } from '../retailcare/media/upload-exception.filter.js';
 import {
   APPAREL_ITEMS, AVAILABILITY, CLAIM_STATUSES, CLAIM_TYPES, CONTRACT_TYPES, CREW_LANGUAGES, type CrewInput, GENDERS, MAX_CREW_LANGUAGES, NL_REGIONS, OPTIONAL_MODULES,
-  SECTOR_PRESETS, type SettingsInput, DEFAULT_BILLING, OperationsService, PO_BILLING, PO_CATEGORIES, type PoLineInput, type Position,
+  SECTOR_PRESETS, type SettingsInput, DEFAULT_BILLING, DEFAULT_WIN_CHANCES, WIN_CHANCE_STAGES, type WinChances, OperationsService, PO_BILLING, PO_CATEGORIES, type PoLineInput, type Position,
   RETURN_CHANNELS, type ReturnChannel, RMA_REASONS, RMA_STATUSES, ROTATION_RULES, SWAP_RATIOS, SHIFT_DECISIONS, VEHICLE_SIDES,
 } from './operations.service.js';
 import { ModuleSwitchInterceptor } from './module-switch.interceptor.js';
@@ -107,6 +107,12 @@ function settingsFields(raw: Record<string, unknown>): SettingsInput {
   if (raw.lunchMinutes !== undefined) out.lunchMinutes = int('lunchMinutes', raw.lunchMinutes, 0, 120);
   if (raw.roundCapacity !== undefined) out.roundCapacity = int('roundCapacity', raw.roundCapacity, 1, 30);
   if (raw.dedicatedCapacity !== undefined) out.dedicatedCapacity = int('dedicatedCapacity', raw.dedicatedCapacity, 1, 10);
+  if (raw.winChances !== undefined) {
+    const o = asObject(raw.winChances);
+    const chances: Partial<WinChances> = {};
+    for (const stage of WIN_CHANCE_STAGES) if (o[stage] !== undefined) chances[stage] = int(`winChances.${stage}`, o[stage], 0, 100);
+    out.winChances = chances as WinChances;
+  }
   if (Object.keys(out).length === 0) throw new BadRequestException('Nothing to change');
   return out;
 }

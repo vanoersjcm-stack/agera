@@ -170,6 +170,8 @@ export class FinancialsService {
     prognosis: string;
     actuals: string;
     openPipeline: string;
+    weightedPipeline: string;
+    pipelineByStage: { stage: string; deals: number; value: string; winChance: number; weighted: string }[];
   }> {
     return this.tx.run(async (manager) => {
       const [row] = await manager.query(
@@ -183,7 +185,7 @@ export class FinancialsService {
                WHERE a.tenant_id = $1 AND a.status = 'active' AND a.end_date BETWEEN current_date AND current_date + 90) AS churn,
              (SELECT COALESCE(sum(CASE i.kind WHEN 'credit_note' THEN -i.amount_excl_vat ELSE i.amount_excl_vat END), 0) FROM invoices i
                WHERE i.tenant_id = $1 AND i.status IN ('issued', 'paid', 'credited') AND extract(year FROM i.issue_date) = $2) AS actuals,
-             (SELECT COALESCE(sum(d.value), 0) FROM deals d WHERE d.tenant_id = $1 AND d.stage <> 'ops_handoff') AS open_pipeline
+             (SELECT COALESCE(sum(d.value), 0) FROM deals d WHERE d.tenant_id = $1 AND d.stage IN ('lead_ingest', 'proposal', 'proposal_sent', 'contract_negotiation')) AS open_pipeline
          )
          SELECT baseline::numeric(14,2)::text AS baseline, expansion::numeric(14,2)::text AS expansion, churn::numeric(14,2)::text AS churn,
                 (baseline + expansion - churn)::numeric(14,2)::text AS prognosis, actuals::numeric(14,2)::text AS actuals,
@@ -191,7 +193,19 @@ export class FinancialsService {
            FROM f`,
         [this.context.tenantId, fiscalYear],
       );
-      return { fiscalYear, currency: 'EUR', ...row };
+      // Weighted pipeline: open deals × win chance of their stage. Never part of planned sales or actuals.
+      const stages: { stage: string; deals: number; value: string; winChance: number; weighted: string }[] = await manager.query(
+        `SELECT s.stage, count(d.id)::int AS deals, COALESCE(sum(d.value), 0)::numeric(14,2)::text AS value, s.chance::int AS "winChance",
+                COALESCE(sum(d.value * s.chance / 100), 0)::numeric(14,2)::text AS weighted
+           FROM (SELECT k AS stage, ord, COALESCE((ts.win_chances->>k)::numeric, dflt) AS chance
+                   FROM (VALUES ('lead_ingest', 1, 10), ('proposal', 2, 25), ('proposal_sent', 3, 40), ('contract_negotiation', 4, 60)) v(k, ord, dflt)
+                   LEFT JOIN tenant_settings ts ON ts.tenant_id = $1) s
+           LEFT JOIN deals d ON d.tenant_id = $1 AND d.stage = s.stage
+          GROUP BY s.stage, s.ord, s.chance ORDER BY s.ord`,
+        [this.context.tenantId],
+      );
+      const weightedPipeline = stages.reduce((sum, s) => sum + Number(s.weighted), 0).toFixed(2);
+      return { fiscalYear, currency: 'EUR', ...row, weightedPipeline, pipelineByStage: stages };
     });
   }
 

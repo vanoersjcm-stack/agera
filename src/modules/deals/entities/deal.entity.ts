@@ -1,6 +1,9 @@
 import { Column, CreateDateColumn, Entity, PrimaryGeneratedColumn, UpdateDateColumn } from 'typeorm';
 
-export const DEAL_STAGES = ['lead_ingest', 'proposal_sent', 'contract_negotiation', 'ops_handoff'] as const;
+export const DEAL_STAGES = ['lead_ingest', 'proposal', 'proposal_sent', 'contract_negotiation', 'won', 'lost', 'ops_handoff'] as const;
+/** Stages that count in the (weighted) open pipeline. */
+export const OPEN_DEAL_STAGES = ['lead_ingest', 'proposal', 'proposal_sent', 'contract_negotiation'] as const;
+export type OpenDealStage = (typeof OPEN_DEAL_STAGES)[number];
 export type DealStage = (typeof DEAL_STAGES)[number];
 export const DEAL_PRIORITIES = ['low', 'medium', 'high'] as const;
 export type DealPriority = (typeof DEAL_PRIORITIES)[number];
@@ -40,6 +43,9 @@ export class Deal {
 
   @Column({ type: 'text', nullable: true })
   notes!: string | null;
+
+  @Column({ name: 'next_follow_up', type: 'date', nullable: true })
+  nextFollowUp!: string | null;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz', precision: 3 })
   createdAt!: Date;

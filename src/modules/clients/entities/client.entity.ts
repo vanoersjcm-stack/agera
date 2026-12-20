@@ -2,6 +2,9 @@ import { Column, CreateDateColumn, Entity, PrimaryGeneratedColumn, UpdateDateCol
 
 export const CLIENT_STATUSES = ['active', 'archived'] as const;
 export type ClientStatus = (typeof CLIENT_STATUSES)[number];
+/** Prospect: commercial lead (deals, proposals, pre-sale room). Client: contracted, may be invoiced and served. */
+export const CLIENT_LIFECYCLES = ['prospect', 'client'] as const;
+export type ClientLifecycle = (typeof CLIENT_LIFECYCLES)[number];
 export const CREDIT_STATUSES = ['approved', 'review_required', 'locked'] as const;
 export type CreditStatus = (typeof CREDIT_STATUSES)[number];
 
@@ -108,6 +111,12 @@ export class Client {
   /** High-severity issues on a key account escalate to the account manager's team lead (or an HQ admin). */
   @Column({ name: 'is_key_account', type: 'boolean', default: false })
   isKeyAccount!: boolean;
+
+  @Column({ type: 'varchar', length: 10, default: 'client' })
+  lifecycle!: ClientLifecycle;
+
+  @Column({ name: 'became_client_at', type: 'timestamptz', precision: 3, nullable: true })
+  becameClientAt!: Date | null;
 
   @Column({ type: 'varchar', length: 50, nullable: true })
   phone!: string | null;

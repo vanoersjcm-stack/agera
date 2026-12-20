@@ -7,7 +7,7 @@ import { api, type Client, type CompanySize, type EntityCategory, type Organizat
 import { invalidateDirectory, useUsers } from '../directory';
 import { ClientInvoicesPanel } from '../symphony/Invoices';
 import { HealthBadge } from '../symphony/Workflow';
-import { ACTIVITY_TYPE, AGREEMENT_STATUS, CLIENT_STATUS, CREDIT_STATUS, formatDate, formatDateTime, PLAN_STATUS, ROOM_STATUS } from '../labels';
+import { ACTIVITY_TYPE, AGREEMENT_STATUS, CLIENT_LIFECYCLE, CLIENT_STATUS, CREDIT_STATUS, formatDate, formatDateTime, PLAN_STATUS, ROOM_STATUS } from '../labels';
 import { EmptyState, ViewFrame } from '../Layout';
 import { navigate, type Route, suiteBase, withParams } from '../router';
 import { useShell } from '../shell';
@@ -19,6 +19,7 @@ import { t as tr, tf, numberLocale, live } from '../i18n';
 
 const SUITE = live(() => ({ label: tr("Nexus"), href: '#/nexus' }));
 const LIST = live(() => ({ label: tr("Clients"), href: '#/nexus/clients' }));
+const PROSPECTS = live(() => ({ label: tr("Prospects"), href: '#/nexus/prospects' }));
 
 export const SECTORS = ['Supermarkets / Food Retail', 'Health & Beauty / Drugstores', 'DIY & Garden', 'Hospitality', 'Wholesale'];
 
@@ -32,6 +33,7 @@ export function contactName(c: Pick<Contact, 'firstName' | 'lastName'>): string 
 
 export function ClientsView({ route }: { route: Route }) {
   const base = `/${route.segments[0] === 'symphony' ? 'symphony' : 'nexus'}/clients`;
+  const prospects = route.segments[1] === 'prospects';
   const { openNew } = useShell();
   const status = route.params.get('status') ?? 'active';
   const q = route.params.get('q') ?? '';
@@ -45,18 +47,30 @@ export function ClientsView({ route }: { route: Route }) {
   const [assigning, setAssigning] = useState(false);
   const me = useLoad(() => (canAssign ? Promise.resolve(null) : api.me()), []);
   const { data, error } = useLoad(() => api.clients(), [imported]);
-  const items = (data ?? []).filter((c) => isClientCategory(c.entityCategory));
+  const items = (data ?? []).filter((c) => isClientCategory(c.entityCategory) && (c.lifecycle === 'prospect') === prospects);
+  const otherCount = (data ?? []).filter((c) => isClientCategory(c.entityCategory) && c.status === 'active' && (c.lifecycle === 'prospect') !== prospects).length;
   const unassigned = (c: Client) => !c.accountManagerId && c.sharedAccountManagers.length === 0;
   const mine = (c: Client) => !!me.data && (c.accountManagerId === me.data.id || c.sharedAccountManagers.some((m) => m.id === me.data?.id));
   const ownerMatch = (c: Client) => owner === 'all' || (owner === 'unassigned' ? unassigned(c) : mine(c));
   const count = (s: string) => items.filter((c) => c.status === s && ownerMatch(c)).length;
   const filtered = items.filter((c) => (status === 'all' || c.status === status) && ownerMatch(c) && includesText([c.name, c.legalName, c.city, c.vatNumber, c.erpId, c.kvkNumber, c.accountManagerName, ...c.sharedAccountManagers.map((m) => m.name)], q));
   return (
-    <ViewFrame title={tr("Clients")} crumbs={[base.startsWith('/symphony') ? { label: tr("Symphony"), href: '#/symphony' } : SUITE, { label: tr("Clients") }]} actions={<>{canAssign && <button className="secondary" onClick={() => setAssigning(true)} disabled={filtered.length === 0}>{tr("Assign account managers")}</button>}{canImport && <button className="secondary" onClick={() => setImporting(true)}>{tr("Import")}</button>}<button className="primary" onClick={() => openNew('client')}>{tr("+ New client")}</button></>}>
+    <ViewFrame title={prospects ? tr("Prospects") : tr("Clients")} crumbs={[base.startsWith('/symphony') ? { label: tr("Symphony"), href: '#/symphony' } : SUITE, { label: prospects ? tr("Prospects") : tr("Clients") }]} actions={<>{canAssign && <button className="secondary" onClick={() => setAssigning(true)} disabled={filtered.length === 0}>{tr("Assign account managers")}</button>}{canImport && <button className="secondary" onClick={() => setImporting(true)}>{tr("Import")}</button>}{prospects ? <button className="primary" onClick={() => openNew('prospect')}>{tr("+ New prospect")}</button> : <button className="primary" onClick={() => openNew('client')}>{tr("+ New client")}</button>}</>}>
       {importing && <ClientImportDrawer onClose={() => setImporting(false)} onImported={(m) => { setImporting(false); setImported(m); }} />}
       {imported && <p className="callout good">{imported}</p>}
       {assigning && <AssignClientsDrawer clients={filtered} onClose={() => setAssigning(false)} onSaved={(m) => { setAssigning(false); setImported(m); }} />}
       {!canAssign && <p className="callout">{ctx.teamLead ? tr("You see the clients of your team, clients shared with your team and clients that have no account manager yet. Figures cover these clients only.") : tr("You see your own clients, clients shared with you and clients that have no account manager yet. Figures cover these clients only.")}</p>}
+      {!base.startsWith('/symphony') && (
+        <Tabs
+          active={prospects ? 'prospects' : 'clients'}
+          onChange={(v) => navigate(v === 'prospects' ? '/nexus/prospects' : '/nexus/clients')}
+          tabs={[
+            { id: 'prospects', label: `${tr("Prospects")} (${prospects ? count('active') : otherCount})` },
+            { id: 'clients', label: `${tr("Clients")} (${prospects ? otherCount : count('active')})` },
+          ]}
+        />
+      )}
+      {prospects && <p className="callout">{tr("Prospects are leads without a contract. They can have deals, proposals, notes and a pre-sale client room, but no invoices, financial plans, stores or store visits. A prospect becomes a client when one of its deals is marked Won.")}</p>}
       <div className="list-toolbar">
         <FilterChips
           value={owner}
@@ -81,8 +95,8 @@ export function ClientsView({ route }: { route: Route }) {
       {!data && <Loading error={error} />}
       {data && filtered.length === 0 && (
         <EmptyState
-          title={items.length === 0 ? tr("No clients yet") : tr("No clients match this filter")}
-          action={<button className="primary" onClick={() => openNew('client')}>{tr("+ New client")}</button>}
+          title={items.length === 0 ? (prospects ? tr("No prospects yet") : tr("No clients yet")) : prospects ? tr("No prospects match this filter") : tr("No clients match this filter")}
+          action={prospects ? <button className="primary" onClick={() => openNew('prospect')}>{tr("+ New prospect")}</button> : <button className="primary" onClick={() => openNew('client')}>{tr("+ New client")}</button>}
         />
       )}
       {filtered.length > 0 && (
@@ -446,13 +460,15 @@ export function ClientDossier({ id, route }: { id: string; route: Route }) {
     <ViewFrame
       title={client.name}
       subtitle={[client.legalName !== client.name ? client.legalName : null, client.city].filter(Boolean).join(' · ') || undefined}
-      crumbs={[SUITE, LIST, { label: client.name }]}
+      crumbs={[SUITE, client.lifecycle === 'prospect' ? PROSPECTS : LIST, { label: client.name }]}
       actions={
         <>
+          {isClientCategory(client.entityCategory) && <StatusBadge status={client.lifecycle === 'prospect' ? 'pending' : 'active'} label={CLIENT_LIFECYCLE[client.lifecycle]} />}
           <StatusBadge status={client.status} label={CLIENT_STATUS[client.status]} />
           <button className="secondary" onClick={() => setEditing(true)}>{tr("Edit")}</button>
+          {client.lifecycle === 'prospect' && client.status === 'active' && <button className="primary" onClick={() => openNew('deal', { clientId: id })}>{tr("+ New deal")}</button>}
           <button className="secondary" disabled={action.busy} onClick={toggleArchive}>{client.status === 'active' ? tr("Archive") : tr("Reactivate")}</button>
-          {client.status === 'active' && <button className="primary" onClick={() => openNew('agreement', { clientId: id })}>{tr("+ New agreement")}</button>}
+          {client.status === 'active' && client.lifecycle !== 'prospect' && <button className="primary" onClick={() => openNew('agreement', { clientId: id })}>{tr("+ New agreement")}</button>}
         </>
       }
     >
@@ -467,8 +483,20 @@ export function ClientDossier({ id, route }: { id: string; route: Route }) {
         </div>
         <span className="topbar-spacer" />
         {rooms.length > 0 && <button className="secondary" onClick={() => navigate(`/nexus/client-rooms/${(rooms.find((x) => x.status === 'active') ?? rooms[0]).id}`)}>{tr("Open linked client room")}</button>}
-        <button className="secondary" onClick={() => navigate('/nexus/clients')}>{tr("Back to list")}</button>
+        <button className="secondary" onClick={() => navigate(client.lifecycle === 'prospect' ? '/nexus/prospects' : '/nexus/clients')}>{tr("Back to list")}</button>
       </div>
+      {client.lifecycle === 'prospect' && (
+        <p className="callout">
+          {tr("Prospect: this organisation has no contract yet. Work it through a deal: Create proposal, Send, Negotiate, then mark the deal Won to make it a client. Invoices, financial plans, stores and store visits open up once it is a client.")}{' '}
+          <a href={`#/nexus/deals?q=${encodeURIComponent(client.name)}`}>{tr("Open its deals")}</a>
+          {(userContext().jobRole === null || userContext().jobRole === 'PLATFORM_ADMIN' || userContext().jobRole === 'HQ_ADMIN') && (
+            <>{' · '}<button className="link" disabled={action.busy} onClick={() => {
+              if (!window.confirm(tf("Mark {name} as a client without a won deal? Use this only for a signed customer.", { name: client.name }))) return;
+              void action.run(() => api.updateClient(id, { lifecycle: 'client' })).then((r) => r && saved('Marked as client'));
+            }}>{tr("Mark as client (HQ)")}</button></>
+          )}
+        </p>
+      )}
       <ErrorText error={action.error} />
       <Tabs
         tabs={[
@@ -500,7 +528,7 @@ export function ClientDossier({ id, route }: { id: string; route: Route }) {
               ['Email', client.email ? <a href={`mailto:${client.email}`}>{client.email}</a> : '—'],
               ['Sector', client.sector ?? '—'],
               ['Address', addressText(client)],
-              [isClientCategory(client.entityCategory) ? 'Client since' : 'Added on', formatDate(client.createdAt)],
+              [isClientCategory(client.entityCategory) ? (client.lifecycle === 'prospect' ? 'Prospect since' : 'Client since') : 'Added on', formatDate(client.lifecycle === 'client' && isClientCategory(client.entityCategory) ? client.becameClientAt ?? client.createdAt : client.createdAt)],
             ]}
           />
           {isClientCategory(client.entityCategory) && <InfoCard

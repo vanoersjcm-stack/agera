@@ -387,6 +387,8 @@ button.secondary, .button-link, select, input, textarea, .chip { border-color: v
 .wf-up { background: #10b981; }
 .wf-down { background: #ef4444; }
 .wf-actual { background: #0f172a; }
+.wf-pipeline { background: repeating-linear-gradient(135deg, #a5b4fc 0 6px, #e0e7ff 6px 12px); border: 1px dashed #6366f1; }
+.wf-row.separate { border-top: 1px dashed var(--border, #d0d5dd); margin-top: .5rem; padding-top: .5rem; }
 .wf-value { text-align: end; font-variant-numeric: tabular-nums; font-weight: 600; }
 .what-if-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1.25rem; margin-bottom: 1rem; }
 .what-if { display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.875rem; }

@@ -1,6 +1,7 @@
 import { createContext, useContext } from 'react';
 
 export type NewKind =
+  | 'prospect'
   | 'doc_text'
   | 'doc_sheet'
   | 'doc_slides'

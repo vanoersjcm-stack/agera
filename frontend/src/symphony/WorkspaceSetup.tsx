@@ -1,7 +1,8 @@
 /** Symphony › Workspace setup: sector preset, optional modules and the billable hours & travel rule (HQ). */
 import { type FormEvent, useState } from 'react';
-import { api, type OptionalModule, type SectorPreset, type WorkspaceSettings } from '../api';
+import { api, type OpenDealStage, type OptionalModule, type SectorPreset, type WorkspaceSettings } from '../api';
 import { formatDateTime } from '../labels';
+import { DEAL_STAGE } from '../vanguard/Pipeline';
 import { ViewFrame } from '../Layout';
 import { useShell } from '../shell';
 import { ErrorText, Field, Loading, useAction, useLoad } from '../ui';
@@ -45,6 +46,8 @@ export function WorkspaceSetupView() {
     </ViewFrame>
   );
 }
+
+const WIN_STAGES: OpenDealStage[] = ['lead_ingest', 'proposal', 'proposal_sent', 'contract_negotiation'];
 
 function SetupForm({ initial }: { initial: WorkspaceSettings }) {
   const [s, setS] = useState(initial);
@@ -109,6 +112,15 @@ function SetupForm({ initial }: { initial: WorkspaceSettings }) {
           <input type="number" min={1} max={10} required value={s.dedicatedCapacity} onChange={(e) => set('dedicatedCapacity', Number(e.target.value))} />
         </Field>
         <p className="muted">{t("The Field agenda warns when a rep's day has more than this.")}</p>
+      </section>
+      <section className="card-panel">
+        <h2>{t("Deal win chance per stage")}</h2>
+        {WIN_STAGES.map((st) => (
+          <Field key={st} label={`${DEAL_STAGE[st]} (%)`}>
+            <input type="number" min={0} max={100} required value={s.winChances[st]} onChange={(e) => set('winChances', { ...s.winChances, [st]: Number(e.target.value) })} />
+          </Field>
+        ))}
+        <p className="muted">{t("Used for the weighted pipeline in Symphony › Prognosis. Won deals count 100%; the weighted pipeline is never added to planned sales or actuals.")}</p>
       </section>
       {s.updatedAt && <p className="muted">{tf("Last changed {date}", { date: formatDateTime(s.updatedAt) })}</p>}
       <ErrorText error={error} />

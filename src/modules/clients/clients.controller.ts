@@ -10,7 +10,7 @@ import { CurrentUser } from '../auth/current-user.decorator.js';
 import { ApiErrors, BEARER_AUTH } from '../core/http/api-docs.js';
 import { asObject, isUuid, oneOf, optionalString, optionalUuid, requiredString } from '../core/http/validation.js';
 import { type ClientImportResult, type ClientInput, type ClientRecord, ClientsService, type ClientSummary, type ClientUpdate, type ContactInput } from './clients.service.js';
-import { CLIENT_STATUSES, type ClientStatus, COMPANY_SIZES, type CompanySize, CREDIT_STATUSES, type CreditStatus, ENTITY_CATEGORIES, type EntityCategory, ORGANIZATION_TYPES, type OrganizationType } from './entities/client.entity.js';
+import { CLIENT_LIFECYCLES, CLIENT_STATUSES, type ClientStatus, COMPANY_SIZES, type CompanySize, CREDIT_STATUSES, type CreditStatus, ENTITY_CATEGORIES, type EntityCategory, ORGANIZATION_TYPES, type OrganizationType } from './entities/client.entity.js';
 import type { Contact } from './entities/contact.entity.js';
 
 export class ClientInputDto {
@@ -32,6 +32,7 @@ export class ClientInputDto {
   @ApiProperty({ required: false, nullable: true, enum: ORGANIZATION_TYPES }) organizationType?: OrganizationType | null;
   @ApiProperty({ required: false, nullable: true, enum: COMPANY_SIZES, description: 'Only for commercial_enterprise' }) companySize?: CompanySize | null;
   @ApiProperty({ required: false, description: 'Key account: high-severity issues escalate above the account manager' }) isKeyAccount?: boolean;
+  @ApiProperty({ required: false, enum: CLIENT_LIFECYCLES, description: "Defaults to 'client' through the API (the app's form starts new leads as 'prospect'). Prospects cannot get invoices, financial plans or stores; winning a deal makes them a client. Changing it later is for HQ admins." }) lifecycle?: 'prospect' | 'client';
   @ApiProperty({ required: false, nullable: true, type: String }) phone?: string | null;
   @ApiProperty({ required: false, nullable: true, type: String }) email?: string | null;
 }
@@ -64,6 +65,8 @@ export class ClientDto {
   @ApiProperty({ type: String, nullable: true, enum: ORGANIZATION_TYPES }) organizationType!: OrganizationType | null;
   @ApiProperty({ type: String, nullable: true, enum: COMPANY_SIZES }) companySize!: CompanySize | null;
   @ApiProperty({ description: 'Key account: high-severity issues escalate above the account manager' }) isKeyAccount!: boolean;
+  @ApiProperty({ enum: CLIENT_LIFECYCLES }) lifecycle!: 'prospect' | 'client';
+  @ApiProperty({ type: String, nullable: true, format: 'date-time' }) becameClientAt!: Date | null;
   @ApiProperty({ type: String, nullable: true }) phone!: string | null;
   @ApiProperty({ type: String, nullable: true }) email!: string | null;
   @ApiProperty({ type: String, nullable: true, format: 'uuid' }) createdBy!: string | null;
@@ -169,6 +172,7 @@ function clientFields(raw: Record<string, unknown>, partial: boolean): ClientUpd
     if (typeof raw.isKeyAccount !== 'boolean') throw new BadRequestException('isKeyAccount must be true or false');
     out.isKeyAccount = raw.isKeyAccount;
   }
+  if (raw.lifecycle !== undefined) out.lifecycle = oneOf('lifecycle', raw.lifecycle, CLIENT_LIFECYCLES);
   if (!partial || raw.phone !== undefined) out.phone = optionalString('phone', raw.phone, 50)?.trim() || null;
   if (!partial || raw.email !== undefined) {
     const email = optionalString('email', raw.email, 255)?.trim().toLowerCase() || null;
