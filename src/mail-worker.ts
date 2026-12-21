@@ -17,6 +17,8 @@ async function bootstrap(): Promise<void> {
   process.env.MAIL_SYNC = 'on';
   const app = await NestFactory.createApplicationContext(MailWorkerModule);
   app.enableShutdownHooks();
+  // The sync timers are unref'd so the API can shut down cleanly; this keeps the worker process alive.
+  setInterval(() => undefined, 60_000);
 }
 
 void bootstrap();
