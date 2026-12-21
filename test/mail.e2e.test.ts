@@ -174,6 +174,22 @@ describe('sync', () => {
     assert.equal(inbox.body.items.length, 0);
   });
 
+  it('keeps your own mail visible when it is linked to a client outside your portfolio', async () => {
+    const before = await db.query('SELECT account_manager_id FROM clients WHERE id = $1', [clientId]);
+    const shared = await db.query('DELETE FROM client_account_managers WHERE client_id = $1 RETURNING user_id', [clientId]);
+    const other = await db.query(`SELECT id FROM users WHERE tenant_id = $1 AND email = 'hannah@acme.test'`, [ACME_TEST]);
+    await db.query('UPDATE clients SET account_manager_id = $2 WHERE id = $1', [clientId, other.rows[0].id]);
+    try {
+      const inbox = await api<{ items: { subject: string; clientId: string | null }[] }>(sam, 'GET', `/v1/mail/messages?folder=inbox&q=${encodeURIComponent(`Hello ${stamp}`)}`);
+      assert.ok(inbox.body.items.some((m) => m.clientId === clientId), JSON.stringify(inbox.body));
+      const outbox = await api<{ subject: string }[]>(sam, 'GET', '/v1/mail/outbox');
+      assert.ok(outbox.body.some((o) => o.subject === `Hello ${stamp}`));
+    } finally {
+      await db.query('UPDATE clients SET account_manager_id = $2 WHERE id = $1', [clientId, before.rows[0].account_manager_id]);
+      for (const r of shared.rows) await db.query('INSERT INTO client_account_managers (tenant_id, client_id, user_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING', [ACME_TEST, clientId, r.user_id]);
+    }
+  });
+
   it('disconnecting forgets the password but keeps the history', async () => {
     assert.equal((await api(tess, 'DELETE', '/v1/mail/mailbox')).status, 204);
     const row = await db.query('SELECT status, secret FROM mailboxes WHERE owner_id = $1', [tessId]);

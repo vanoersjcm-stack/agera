@@ -1,4 +1,4 @@
-import { resolveSrv } from 'node:dns/promises';
+import { resolveMx, resolveSrv } from 'node:dns/promises';
 import { connect as netConnect, type Socket } from 'node:net';
 import { connect as tlsConnect } from 'node:tls';
 import { ImapFlow } from 'imapflow';
@@ -125,7 +125,18 @@ export function probe(host: string, port: number, security: Security, allowSelfS
 }
 
 /** Suggests server settings for a domain from its SRV records (RFC 6186), falling back to mail.<domain>. */
-export async function discover(domain: string): Promise<Omit<ServerSettings, 'allowSelfSigned'> & { found: boolean }> {
+type Discovered = Omit<ServerSettings, 'allowSelfSigned'> & { found: boolean; provider?: string };
+
+/** Hosting providers recognised by their MX records, for domains that publish no SRV records. */
+const PROVIDERS: { name: string; mx: RegExp; settings: Omit<ServerSettings, 'allowSelfSigned'> }[] = [
+  { name: 'one.com', mx: /\.one\.com$/, settings: { imapHost: 'imap.one.com', imapPort: 993, imapSecurity: 'tls', smtpHost: 'send.one.com', smtpPort: 465, smtpSecurity: 'tls' } },
+  { name: 'Google Workspace', mx: /(^|\.)google(mail)?\.com$/, settings: { imapHost: 'imap.gmail.com', imapPort: 993, imapSecurity: 'tls', smtpHost: 'smtp.gmail.com', smtpPort: 465, smtpSecurity: 'tls' } },
+  { name: 'Microsoft 365', mx: /\.mail\.protection\.outlook\.com$/, settings: { imapHost: 'outlook.office365.com', imapPort: 993, imapSecurity: 'tls', smtpHost: 'smtp.office365.com', smtpPort: 587, smtpSecurity: 'starttls' } },
+  { name: 'TransIP', mx: /\.transip\.email$/, settings: { imapHost: 'imap.transip.email', imapPort: 993, imapSecurity: 'tls', smtpHost: 'smtp.transip.email', smtpPort: 465, smtpSecurity: 'tls' } },
+  { name: 'Strato', mx: /\.strato\.de$/, settings: { imapHost: 'imap.strato.de', imapPort: 993, imapSecurity: 'tls', smtpHost: 'smtp.strato.de', smtpPort: 465, smtpSecurity: 'tls' } },
+];
+
+export async function discover(domain: string): Promise<Discovered> {
   const srv = async (name: string) => {
     try {
       const records = await resolveSrv(`${name}.${domain}`);
@@ -138,6 +149,11 @@ export async function discover(domain: string): Promise<Omit<ServerSettings, 'al
   const [imaps, imap, submissions, submission] = await Promise.all([srv('_imaps._tcp'), srv('_imap._tcp'), srv('_submissions._tcp'), srv('_submission._tcp')]);
   const imapPick = imaps ? { ...imaps, security: 'tls' as const } : imap ? { ...imap, security: 'starttls' as const } : null;
   const smtpPick = submissions ? { ...submissions, security: 'tls' as const } : submission ? { ...submission, security: 'starttls' as const } : null;
+  if (!imapPick && !smtpPick) {
+    const mx = await resolveMx(domain).catch(() => []);
+    const preset = PROVIDERS.find((p) => mx.some((r) => p.mx.test(r.exchange.toLowerCase())));
+    if (preset) return { found: true, provider: preset.name, ...preset.settings };
+  }
   return {
     found: !!(imapPick || smtpPick),
     imapHost: imapPick?.host ?? `mail.${domain}`,

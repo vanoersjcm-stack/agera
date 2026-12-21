@@ -689,7 +689,7 @@ function DomainDrawer({ initial, onClose, onSaved }: { initial: MailDomain | Mai
   const set = <K extends keyof MailDomainInput>(k: K, value: MailDomainInput[K]) => setV({ ...v, [k]: value });
   const discover = async () => {
     const r = await run(() => api.discoverMailDomain(v.domain.trim()));
-    if (r) (setV({ ...v, ...r, domain: v.domain }), setFound(r.found ? t("Found in the domain's DNS records.") : t("Not published in DNS: filled in the usual mail.<domain> servers; check them with your provider.")));
+    if (r) (setV({ ...v, ...r, domain: v.domain }), setFound(r.provider ? t("Mail is hosted at {provider}: filled in their servers.").replace("{provider}", r.provider) : r.found ? t("Found in the domain's DNS records.") : t("Not published in DNS: filled in the usual mail.<domain> servers; check them with your provider.")));
   };
   const submit = async (e: FormEvent) => {
     e.preventDefault();
