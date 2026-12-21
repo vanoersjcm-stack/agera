@@ -1,5 +1,5 @@
 /** Symphony › Workspace setup: sector preset, optional modules, the billable hours & travel rule and e-mail (HQ). */
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useEffect, useState } from 'react';
 import { api, type OpenDealStage, type OptionalModule, type SectorPreset, type WorkspaceSettings } from '../api';
 import { formatDateTime } from '../labels';
 import { DEAL_STAGE } from '../vanguard/Pipeline';
@@ -39,6 +39,16 @@ function example(s: WorkspaceSettings): number {
 }
 
 export function WorkspaceSetupView() {
+  useEffect(() => {
+    const section = new URLSearchParams(location.hash.split('?')[1] ?? '').get('section');
+    if (!section) return;
+    let tries = 0;
+    const timer = setInterval(() => {
+      const el = document.getElementById(section);
+      if (el || ++tries > 20) { clearInterval(timer); el?.scrollIntoView({ block: 'start' }); }
+    }, 250);
+    return () => clearInterval(timer);
+  }, []);
   const settings = useLoad(() => api.workspaceSettings());
   return (
     <ViewFrame title={t("Workspace setup")} subtitle={t("One app for every sector: choose the preset, the modules and how billable hours are counted")}
