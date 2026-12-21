@@ -941,6 +941,8 @@ const NL: Record<string, string> = {
   "Outside systems Agera can connect to, and whether they are connected.": "Externe systemen waarmee Agera kan koppelen, en of ze gekoppeld zijn.",
   "E-mail sent from Agera": "E-mail verstuurd vanuit Agera",
   "Sent from Agera through your organisation's e-mail server": "Wordt verstuurd vanuit Agera via de e-mailserver van je organisatie",
+  "Sent from your mailbox {address} through the Agera outbox.": "Verstuurd vanuit je mailbox {address} via de Agera-outbox.",
+  "You have no connected mailbox yet (your administrator connects it in Governance & admin › E-mail accounts). This opens your own e-mail program with the message filled in.": "Je hebt nog geen gekoppelde mailbox (je beheerder koppelt die in Governance & beheer › E-mailaccounts). Dit opent je eigen e-mailprogramma met het bericht ingevuld.",
   "Sending from Agera isn't connected yet (no SMTP server configured). This opens your own e-mail program with the message filled in.": "Versturen vanuit Agera is nog niet gekoppeld (geen SMTP-server ingesteld). Dit opent je eigen e-mailprogramma met het bericht ingevuld.",
   "Send from Agera": "Versturen vanuit Agera",
   // RetailPower back office (Wave B)

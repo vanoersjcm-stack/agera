@@ -356,9 +356,11 @@ export function NewMailForm({ defaults, onDone, onCancel }: FormProps) {
 
   return (
     <form className="doc-form" onSubmit={submit}>
-      {mail?.connected
+      {mailbox.connected
+        ? <p className="callout good">{tf("Sent from your mailbox {address} through the Agera outbox.", { address: mailbox.address ?? '' })}</p>
+        : mail?.connected
         ? <p className="callout good">{tr("Sent from Agera through your organisation's e-mail server")} ({mail.from}).</p>
-        : <p className="not-connected-note">{tr("Sending from Agera isn't connected yet (no SMTP server configured). This opens your own e-mail program with the message filled in.")}</p>}
+        : <p className="not-connected-note">{tr("You have no connected mailbox yet (your administrator connects it in Governance & admin › E-mail accounts). This opens your own e-mail program with the message filled in.")}</p>}
       <ClientSelect value={clientId} onChange={setClientId} optional />
       {clientId && (
         <Field label={tr("Contact")} hint={record && contacts.length === 0 ? tr("This client has no contacts with an e-mail address.") : undefined}>
