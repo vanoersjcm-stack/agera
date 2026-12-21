@@ -91,6 +91,7 @@ function navItems(suite: SuiteId, user: UserContext): NavItem[] {
           : []),
         { path: '/symphony/credit-control', label: t("Credit control"), description: t("Emergency credit locks per client or organisation-wide") },
         { path: '/symphony/approvals', label: t("Approvals"), description: t("Approval chains waiting for you and all requests") },
+        { path: '/symphony/mail', label: t("Mail"), description: t("Your mailbox, the outbox with check status, and e-mails waiting for your approval") },
         { path: '/symphony/agenda', label: t("Agenda"), description: t("Agenda items, store visits, rounds and milestones in one agenda") },
         { path: '/symphony/health', label: t("Account health"), description: t("Health score and engagement per client") },
         { path: '/symphony/feedback', label: t("Client feedback"), description: t("Client NPS and survey results across all accounts") },
@@ -99,7 +100,7 @@ function navItems(suite: SuiteId, user: UserContext): NavItem[] {
         { path: '/symphony/clients', label: t("Client dossiers"), description: t("Open360: master data, contacts, contracts and stores per client") },
         { path: '/symphony/third-parties', label: t("Third parties"), description: t("Vendors, advisers, banks, landlords and other relations, with A–Z filter") },
         { path: '/symphony/activity', label: t("Activity log"), description: t("Who did what, and when") },
-        ...(canEditFinancePlans(user) ? [{ path: '/symphony/workspace', label: t("Workspace setup"), description: t("Sector preset, modules and the billable hours & travel rule") }] : []),
+        ...(canEditFinancePlans(user) ? [{ path: '/symphony/workspace', label: t("Workspace setup"), description: t("Sector preset, modules, billable hours & travel rule, and e-mail servers and checks") }] : []),
         { path: '/symphony/retention', label: t("Retention & erasure"), description: t("Document lifecycle, retention periods and GDPR erasure") },
         ...(user.role === 'admin' || user.isPlatformAdmin
           ? [{ path: '/symphony/people', label: t("People & access"), description: t("Invite colleagues and clients, roles, deactivate accounts") }]
@@ -121,6 +122,7 @@ function navItems(suite: SuiteId, user: UserContext): NavItem[] {
         { path: '/nexus/clients', label: t("Clients"), description: t("Contracted client companies, contacts and their deals") },
         { path: '/nexus/third-parties', label: t("Third parties"), description: t("Vendors, advisers, banks, landlords and other relations, with A–Z filter") },
         { path: '/nexus/pipeline', label: t("Deal pipeline"), description: t("Deals per stage; move them forward with one click") },
+        { path: '/nexus/mail', label: t("Mail"), description: t("Your mailbox: send and receive e-mail, kept with the client and deal") },
         { path: '/nexus/agenda', label: t("Agenda"), description: t("Agenda items, store visits, rounds and milestones in one agenda") },
         { path: '/nexus/deals', label: t("Deals"), description: t("Deal list with filters, owners and due dates") },
         { path: '/nexus/agreements', label: t("Agreements"), description: t("Client agreements and approvals") },
@@ -137,6 +139,7 @@ function navItems(suite: SuiteId, user: UserContext): NavItem[] {
       return [
         { path: '/retailpower', label: t("Overview"), description: t("Visits, open work orders and store compliance") },
         { path: '/retailpower/back-office', label: t("Back office"), description: t("Chain performance, KPIs across chains and the photo audit gallery") },
+        { path: '/retailpower/mail', label: t("Mail"), description: t("Your mailbox: e-mail with stores, clients and the office") },
         { path: '/retailpower/crew', label: t("Crew directory"), description: t("Merchandisers by availability, contract, language and brand certification") },
         { path: '/retailpower/hours', label: t("Validated hours"), description: t("Clock in/out, coordinator sign-off and HR export") },
         { path: '/retailpower/fleet', label: t("Fleet & apparel"), description: t("Vehicles with a four-photo check and crew apparel") },
@@ -251,7 +254,7 @@ const TOPICS: Record<SuiteId, [TopicId, string, string[]][]> = {
     ['sales', 'Sales', ['/symphony/pipeline']],
     ['products', 'Products & Prices', ['/symphony/products', '/symphony/price-lists']],
     ['clients', 'Clients', ['/symphony/clients', '/symphony/health', '/symphony/feedback']],
-    ['workflow', 'Workflow', ['/symphony/approvals', '/symphony/automations', '/symphony/agenda']],
+    ['workflow', 'Workflow', ['/symphony/mail', '/symphony/approvals', '/symphony/automations', '/symphony/agenda']],
     ['governance', 'Governance & admin', ['/symphony/activity', '/symphony/retention', '/symphony/people', '/symphony/workspace', '/symphony/organisations', '/symphony/integrations', '/symphony/connections']],
   ],
   nexus: [
@@ -259,10 +262,10 @@ const TOPICS: Record<SuiteId, [TopicId, string, string[]][]> = {
     ['clients', 'Clients', ['/nexus/prospects', '/nexus/clients', '/nexus/client-rooms', '/nexus/surveys']],
     ['sales', 'Sales', ['/nexus/pipeline', '/nexus/deals', '/nexus/agreements', '/nexus/financial-plans', '/nexus/agenda']],
     ['products', 'Products & Prices', ['/nexus/products', '/nexus/price-lists']],
-    ['documents', 'Documents & mail', ['/nexus/templates', '/nexus/mail-merge', '/nexus/print']],
+    ['documents', 'Documents & mail', ['/nexus/mail', '/nexus/templates', '/nexus/mail-merge', '/nexus/print']],
   ],
   retailpower: [
-    ['overview', 'Overview', ['/retailpower', '/retailpower/back-office']],
+    ['overview', 'Overview', ['/retailpower', '/retailpower/mail', '/retailpower/back-office']],
     ['field', 'Field work', ['/retailpower/work-orders', '/retailpower/store-visits', '/retailpower/calendar', '/retailpower/agenda', '/retailpower/audit-rounds', '/retailpower/orders', '/retailpower/scan']],
     ['stores', 'Stores', ['/retailpower/stores', '/retailpower/planograms']],
     ['products', 'Products & Prices', ['/retailpower/products', '/retailpower/price-lists']],

@@ -102,6 +102,7 @@ export interface MailMergePreview {
   mails: { clientId: string; clientName: string; contactId: string; contactName: string; email: string; subject: string; text: string; missing: string[] }[];
   clientsWithoutEmail: { id: string; name: string }[];
   mail: MailStatus;
+  ownMailbox: boolean;
 }
 export interface NpsResult { score: number | null; promoters: number; passives: number; detractors: number; count: number }
 export interface SurveyAnalytics {
@@ -299,6 +300,117 @@ export interface UserSummary {
   role: UserRole;
   title: string | null;
   jobRole?: string | null;
+}
+
+export type MailSecurity = 'tls' | 'starttls';
+export interface MailDomain {
+  id: string;
+  domain: string;
+  imapHost: string;
+  imapPort: number;
+  imapSecurity: MailSecurity;
+  smtpHost: string;
+  smtpPort: number;
+  smtpSecurity: MailSecurity;
+  allowSelfSigned: boolean;
+  mailboxCount: number;
+}
+export type MailDomainInput = Omit<MailDomain, 'id' | 'mailboxCount'>;
+export interface Mailbox {
+  id: string;
+  ownerId: string;
+  ownerName: string | null;
+  address: string;
+  displayName: string | null;
+  username: string;
+  domain: string;
+  status: 'connected' | 'error' | 'disconnected';
+  lastError: string | null;
+  lastSyncAt: string | null;
+  createdAt: string;
+}
+export type MailRuleKind = 'phrase' | 'amount' | 'attachment' | 'unknown_recipient';
+export type MailRuleAction = 'warn' | 'hold';
+export interface MailRule {
+  id: string;
+  name: string;
+  kind: MailRuleKind;
+  phrases: string[];
+  amountOver: number | null;
+  action: MailRuleAction;
+  jobRoles: string[];
+  active: boolean;
+}
+export type MailRuleInput = Omit<MailRule, 'id'>;
+export interface MailSettings { keyConfigured: boolean; syncDays: number; domains: MailDomain[]; mailboxes: Mailbox[]; rules: MailRule[] }
+export interface MyMailbox { keyConfigured: boolean; mailbox: Mailbox | null; suggested: MailDomain | null; domains: string[] }
+export interface MailSummary { connected: boolean; status: Mailbox['status'] | null; unread: number; review: number; failed: number; held: number; approvals: number }
+export interface MailAddress { address: string; name: string }
+export interface MailListItem {
+  id: string;
+  threadId: string;
+  folder: 'inbox' | 'sent';
+  direction: 'in' | 'out';
+  fromAddress: string | null;
+  fromName: string | null;
+  to: MailAddress[];
+  subject: string;
+  snippet: string;
+  sentAt: string;
+  seen: boolean;
+  hasAttachments: boolean;
+  clientId: string | null;
+  clientName: string | null;
+  dealId: string | null;
+  dealTitle: string | null;
+}
+export interface MailAttachment { id: string; fileName: string; mimeType?: string; sizeBytes: number }
+export interface MailThreadMessage extends MailListItem { cc: MailAddress[]; text: string | null; html: string | null; mine: boolean; attachments: MailAttachment[] }
+export interface MailThread { id: string; subject: string; clientId: string | null; clientName: string | null; dealId: string | null; dealTitle: string | null; messages: MailThreadMessage[] }
+export interface MailThreadSummary { id: string; subject: string; lastMessageAt: string; messageCount: number; lastFrom: string | null; snippet: string; dealId: string | null; dealTitle: string | null; clientId: string | null; clientName: string | null }
+export type OutboxStatus = 'checking' | 'review' | 'held' | 'approved' | 'sending' | 'sent' | 'failed' | 'rejected' | 'cancelled';
+export type OutboxSource = 'compose' | 'reply' | 'forward' | 'proposal' | 'store' | 'mail_merge' | 'document';
+export interface MailFinding { ruleId: string; rule: string; action: MailRuleAction; detail: string }
+export interface OutboxItem {
+  id: string;
+  source: OutboxSource;
+  to: string[];
+  cc: string[];
+  subject: string;
+  text: string;
+  status: OutboxStatus;
+  findings: MailFinding[];
+  senderId: string;
+  senderName: string | null;
+  fromAddress: string;
+  clientId: string | null;
+  clientName: string | null;
+  dealId: string | null;
+  dealTitle: string | null;
+  threadId: string | null;
+  attempts: number;
+  lastError: string | null;
+  nextAttemptAt: string | null;
+  approverNames: string[];
+  decidedByName: string | null;
+  decidedAt: string | null;
+  decisionComment: string | null;
+  sentAt: string | null;
+  createdAt: string;
+  attachments: MailAttachment[];
+  canApprove: boolean;
+}
+export interface OutgoingMail {
+  to: string[];
+  cc?: string[];
+  subject: string;
+  text: string;
+  source?: OutboxSource;
+  clientId?: string | null;
+  dealId?: string | null;
+  replyToMessageId?: string | null;
+  forwardMessageId?: string | null;
+  files?: File[];
 }
 
 export interface MailStatus {
@@ -1092,13 +1204,52 @@ export const api = {
   submitClaim: (body: { storeId: string; productId: string | null; clientId: string | null; claimType: string; quantity: number; amount: string | number; description: string | null; returnChannel: ReturnChannel; trackingReference: string | null }) => request<StockClaim>('POST', '/v1/operations/stock-claims', body),
   setClaimStatus: (id: string, status: ClaimStatus) => request<StockClaim>('PATCH', `/v1/operations/stock-claims/${id}/status`, { status }),
   mailStatus: () => request<MailStatus>('GET', '/v1/mail/status'),
+  mailSummary: () => request<MailSummary>('GET', '/v1/mail/summary'),
+  myMailbox: () => request<MyMailbox>('GET', '/v1/mail/mailbox'),
+  testMailbox: (body: { address: string; displayName: string | null; username: string | null; password: string | null }) => request<{ domain: string; imap: string | null; smtp: string | null }>('POST', '/v1/mail/mailbox/test', body),
+  connectMailbox: (body: { address: string; displayName: string | null; username: string | null; password: string | null }) => request<Mailbox>('PUT', '/v1/mail/mailbox', body),
+  disconnectMailbox: () => request<null>('DELETE', '/v1/mail/mailbox'),
+  mailMessages: (folder: 'inbox' | 'sent', q: string, page: number) => request<{ items: MailListItem[]; total: number; page: number }>('GET', `/v1/mail/messages${query({ folder, q: q || undefined, page })}`),
+  mailThread: (id: string) => request<MailThread>('GET', `/v1/mail/threads/${id}`),
+  linkMailThread: (id: string, body: { clientId: string | null; dealId: string | null }) => request<MailThread>('PATCH', `/v1/mail/threads/${id}`, body),
+  mailHistory: (filter: { clientId?: string; dealId?: string }) => request<MailThreadSummary[]>('GET', `/v1/mail/history${query(filter)}`),
+  downloadMailAttachment: (a: MailAttachment) => downloadFile(`/v1/mail/attachments/${a.id}`, a.fileName),
+  outbox: (status?: OutboxStatus) => request<OutboxItem[]>('GET', `/v1/mail/outbox${query({ status })}`),
+  outboxItem: (id: string) => request<OutboxItem>('GET', `/v1/mail/outbox/${id}`),
+  sendOutgoing: (mail: OutgoingMail) => {
+    const form = new FormData();
+    mail.to.forEach((a) => form.append('to', a));
+    (mail.cc ?? []).forEach((a) => form.append('cc', a));
+    form.append('subject', mail.subject);
+    form.append('text', mail.text);
+    form.append('source', mail.source ?? 'compose');
+    for (const key of ['clientId', 'dealId', 'replyToMessageId', 'forwardMessageId'] as const) if (mail[key]) form.append(key, mail[key]!);
+    (mail.files ?? []).forEach((f) => form.append('files', f));
+    return send<OutboxItem>('POST', '/v1/mail/outbox', form);
+  },
+  confirmOutgoing: (id: string) => request<OutboxItem>('POST', `/v1/mail/outbox/${id}/confirm`),
+  cancelOutgoing: (id: string) => request<OutboxItem>('POST', `/v1/mail/outbox/${id}/cancel`),
+  retryOutgoing: (id: string) => request<OutboxItem>('POST', `/v1/mail/outbox/${id}/retry`),
+  mailApprovals: () => request<OutboxItem[]>('GET', '/v1/mail/approvals'),
+  approveOutgoing: (id: string, comment: string | null) => request<OutboxItem>('POST', `/v1/mail/outbox/${id}/approve`, { comment }),
+  rejectOutgoing: (id: string, comment: string) => request<OutboxItem>('POST', `/v1/mail/outbox/${id}/reject`, { comment }),
+  mailSettings: () => request<MailSettings>('GET', '/v1/mail-settings'),
+  saveMailSyncDays: (syncDays: number) => request<null>('PUT', '/v1/mail-settings', { syncDays }),
+  discoverMailDomain: (domain: string) => request<Omit<MailDomainInput, 'domain' | 'allowSelfSigned'> & { found: boolean }>('GET', `/v1/mail-settings/discover${query({ domain })}`),
+  addMailDomain: (body: MailDomainInput) => request<MailDomain>('POST', '/v1/mail-settings/domains', body),
+  updateMailDomain: (id: string, body: MailDomainInput) => request<MailDomain>('PUT', `/v1/mail-settings/domains/${id}`, body),
+  removeMailDomain: (id: string) => request<null>('DELETE', `/v1/mail-settings/domains/${id}`),
+  testMailDomain: (id: string) => request<{ imap: string | null; smtp: string | null }>('POST', `/v1/mail-settings/domains/${id}/test`),
+  addMailRule: (body: MailRuleInput) => request<MailRule>('POST', '/v1/mail-settings/rules', body),
+  updateMailRule: (id: string, body: MailRuleInput) => request<MailRule>('PUT', `/v1/mail-settings/rules/${id}`, body),
+  removeMailRule: (id: string) => request<null>('DELETE', `/v1/mail-settings/rules/${id}`),
   importClients: (file: File, dryRun: boolean) => {
     const form = new FormData();
     form.append('file', file);
     return send<ClientImportResult>('POST', `/v1/clients/import?dryRun=${dryRun}`, form);
   },
   mailMergePreview: (body: MailMergeBody) => request<MailMergePreview>('POST', '/v1/mail-merge/preview', body),
-  mailMergeSend: (body: MailMergeBody) => request<{ sent: number; failed: { email: string; error: string }[] }>('POST', '/v1/mail-merge/send', body),
+  mailMergeSend: (body: MailMergeBody) => request<{ sent: number; waiting: number; failed: { email: string; error: string }[] }>('POST', '/v1/mail-merge/send', body),
   sendMail: (input: { to: string; subject: string; text: string; clientId?: string }) => request<{ messageId: string }>('POST', '/v1/mail/send', input),
   apiKeys: () => request<Page<ApiKey>>('GET', '/api-keys?limit=100'),
   createApiKey: (body: { name: string; partyName?: string | null; expiresAt?: string }) => request<CreatedApiKey>('POST', '/api-keys', body),
@@ -1335,7 +1486,7 @@ export const api = {
   addDealNote: (id: string, body: { kind: 'note' | 'counter_offer' | 'our_offer'; body: string; amount?: string | null; nextFollowUp?: string | null }) => request<DealRecord>('POST', `/v1/deals/${id}/notes`, body),
   createProposal: (id: string, body: { priceListId: string | null; templateId: string | null; clientRoomId: string | null }) => request<DealRecord>('POST', `/v1/deals/${id}/proposals`, body),
   sendProposal: (id: string, proposalId: string, email: boolean) =>
-    request<DealRecord & { sendResult: { followUpDate: string; emailedTo: string | null; emailError: string | null } }>('POST', `/v1/deals/${id}/proposals/${proposalId}/send`, { email }),
+    request<DealRecord & { sendResult: { followUpDate: string; emailedTo: string | null; emailError: string | null; outboxId: string | null; outboxStatus: OutboxStatus | null } }>('POST', `/v1/deals/${id}/proposals/${proposalId}/send`, { email }),
   dealWon: (id: string) => request<DealRecord>('POST', `/v1/deals/${id}/won`),
   dealLost: (id: string, reason: string | null) => request<DealRecord>('POST', `/v1/deals/${id}/lost`, { reason }),
   dealHandover: (id: string, body: { coordinatorId: string; items: string[] }) => request<DealRecord>('POST', `/v1/deals/${id}/handover`, body),

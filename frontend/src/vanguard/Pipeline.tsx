@@ -1,6 +1,7 @@
 import { matchesClient, useClientFilter } from '../clientFilter';
+import { EmailHistory, OutboxBadge, useMyMailbox } from '../mail/Mail';
 import { type DragEvent, type FormEvent, useState } from 'react';
-import { api, type Deal, type DealPriority, type DealProposal, type DealRecord, type DealStage } from '../api';
+import { api, type Deal, type DealPriority, type DealProposal, type DealRecord, type DealStage, type OutboxStatus } from '../api';
 import { userContext } from '../context';
 import { readOnlySuite, suiteCrumb } from '../suites';
 import { WorkflowStepper } from '../WorkflowStepper';
@@ -324,6 +325,10 @@ export function DealDossier({ id }: { id: string }) {
       <DealNegotiation deal={d} onSaved={reload} />
       <DealHandover deal={d} onSaved={reload} />
       <div className="card-panel">
+        <h2>{t("E-mail")}</h2>
+        <EmailHistory clientId={d.clientId} dealId={d.id} />
+      </div>
+      <div className="card-panel">
         <h2>{t("Stage history")}</h2>
         <ul className="timeline">
           {d.history.map((h) => (
@@ -347,10 +352,12 @@ function DealProposalPanel({ deal, onSaved }: { deal: DealRecord; onSaved: () =>
   const canEdit = !readOnlySuite('nexus', userContext());
   const open = OPEN_STAGES.includes(deal.stage);
   const [creating, setCreating] = useState(false);
-  const [sendResult, setSendResult] = useState<{ followUpDate: string; emailedTo: string | null; emailError: string | null } | null>(null);
+  const [sendResult, setSendResult] = useState<{ followUpDate: string; emailedTo: string | null; emailError: string | null; outboxId: string | null; outboxStatus: OutboxStatus | null } | null>(null);
   const mail = useLoad(() => api.mailStatus().catch(() => null), []);
+  const mailbox = useMyMailbox();
+  const canEmail = mailbox.connected || !!mail.data?.configured;
   const [email, setEmail] = useState(true);
-  const send = (p: DealProposal) => void action.run(() => api.sendProposal(deal.id, p.id, email && !!mail.data?.configured)).then((r) => {
+  const send = (p: DealProposal) => void action.run(() => api.sendProposal(deal.id, p.id, email && canEmail)).then((r) => {
     if (!r) return;
     setSendResult(r.sendResult);
     notify(tf("Proposal v{n} sent. Follow-up planned on {date}.", { n: p.version, date: formatDate(r.sendResult.followUpDate) }));
@@ -361,8 +368,12 @@ function DealProposalPanel({ deal, onSaved }: { deal: DealRecord; onSaved: () =>
       <h2>{t("Proposal")}</h2>
       <p className="muted">{t("1. Create proposal: choose a price list and an offer template; the products with their explanation go into a fixed document in the client room. 2. Send proposal: the version is shared, the deal moves to Sent & follow-up and a follow-up is planned 3 working days later. A new version keeps the earlier ones in the history.")}</p>
       {canEdit && open && <button type="button" className="primary" onClick={() => setCreating(true)}>{deal.proposals.length ? tf("Create proposal v{n}", { n: deal.proposals[0].version + 1 }) : t("Create proposal")}</button>}
-      {mail.data && !mail.data.configured && <p className="callout warn">{t("E-mail is not connected (SMTP), so Send proposal shares the version in the client room and plans the follow-up, but does not e-mail the client. Share the room link yourself, or ask the administrator to connect e-mail.")}</p>}
+      {mailbox.connected && <p className="muted small">{tf("Send proposal e-mails the client from your mailbox {address}; the client's reply moves the deal to Negotiation.", { address: mailbox.address ?? '' })}</p>}
+      {mail.data && !canEmail && <p className="callout warn">{t("E-mail is not connected (SMTP), so Send proposal shares the version in the client room and plans the follow-up, but does not e-mail the client. Share the room link yourself, or ask the administrator to connect e-mail.")}</p>}
       {sendResult && (sendResult.emailError ? <p className="callout warn">{tf("Not e-mailed: {error}", { error: sendResult.emailError })}</p> : sendResult.emailedTo ? <p className="callout good">{tf("E-mailed to {email}.", { email: sendResult.emailedTo })}</p> : null)}
+      {sendResult?.outboxId && sendResult.outboxStatus && sendResult.outboxStatus !== 'sent' && (
+        <p className="callout warn"><OutboxBadge status={sendResult.outboxStatus} /> {t("The proposal e-mail was not sent yet.")} <a href={`#/nexus/mail?box=outbox&outbox=${sendResult.outboxId}`}>{t("Open it in Mail › Outbox")}</a></p>
+      )}
       {deal.proposals.length === 0 ? <p className="muted">{t("No proposal yet.")}</p> : (
         <TableWrap><table className="grid">
           <thead><tr><th>{t("Version")}</th><th>{t("Status")}</th><th>{t("Document")}</th><th>{t("Price list")}</th><th>{t("Template")}</th><th className="num">{t("Products")}</th><th className="num">{t("Offer value")}</th><th>{t("Sent")}</th><th>{t("Follow-up")}</th><th /></tr></thead>
@@ -384,7 +395,7 @@ function DealProposalPanel({ deal, onSaved }: { deal: DealRecord; onSaved: () =>
           </tbody>
         </table></TableWrap>
       )}
-      {canEdit && open && deal.proposals.some((p) => p.status === 'draft') && mail.data?.configured && (
+      {canEdit && open && deal.proposals.some((p) => p.status === 'draft') && canEmail && (
         <label className="inline-label"><input type="checkbox" checked={email} onChange={(e) => setEmail(e.target.checked)} /> {t("Also e-mail the client contact a link to the client room")}</label>
       )}
       <ErrorText error={action.error} />

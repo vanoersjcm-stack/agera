@@ -53,7 +53,9 @@ export function MailMergeView() {
     void run(() => api.mailMergePreview(body())).then((r) => { if (r) { setPreview(r); setIndex(0); } });
   };
   const sendAll = () => {
-    void run(() => api.mailMergeSend(body())).then((r) => r && setDone(tf("{sent} e-mails sent, {failed} failed", { sent: String(r.sent), failed: String(r.failed.length) })));
+    void run(() => api.mailMergeSend(body())).then((r) => r && setDone(r.waiting
+      ? tf("{sent} e-mails sent, {waiting} waiting for a check or approval (see Mail › Outbox), {failed} failed", { sent: String(r.sent), waiting: String(r.waiting), failed: String(r.failed.length) })
+      : tf("{sent} e-mails sent, {failed} failed", { sent: String(r.sent), failed: String(r.failed.length) })));
   };
   const exportCsv = () => {
     if (!preview) return;
@@ -132,7 +134,9 @@ export function MailMergeView() {
               {preview.clientsWithoutEmail.map((c) => c.name).join(', ')}
             </details>
           )}
-          {preview.mail.connected
+          {preview.ownMailbox
+            ? <p className="callout good">{tr("Sent from your own mailbox through the Agera outbox; each e-mail is checked against the Workspace rules.")}</p>
+            : preview.mail.connected
             ? <p className="callout good">{tr("Sent from Agera through your organisation's e-mail server")} ({preview.mail.from}).</p>
             : <p className="not-connected-note">{tr("Not connected")}: {tr("sending from Agera needs the SMTP settings on the server. Export the batch as CSV or open each e-mail in your own e-mail program.")}</p>}
           {current && (
@@ -151,7 +155,7 @@ export function MailMergeView() {
           )}
           <div className="form-actions">
             <button type="button" className="secondary" disabled={preview.mails.length === 0} onClick={exportCsv}>{tr("Export batch (CSV)")}</button>
-            <button type="button" className="primary" disabled={busy || !preview.mail.configured || preview.mails.length === 0} onClick={sendAll}>{tf("Send {n} e-mails", { n: String(preview.mails.length) })}</button>
+            <button type="button" className="primary" disabled={busy || !(preview.mail.configured || preview.ownMailbox) || preview.mails.length === 0} onClick={sendAll}>{tf("Send {n} e-mails", { n: String(preview.mails.length) })}</button>
           </div>
         </section>
       )}

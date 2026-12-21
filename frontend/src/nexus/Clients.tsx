@@ -1,4 +1,5 @@
 import { AddressFields, addressBody, addressText, addressValue } from '../address';
+import { EmailHistory } from '../mail/Mail';
 import { partnerRelations, useClients as useRelations } from '../directory';
 import { ContactNameFields, contactNameBody, contactNameForm } from './ContactName';
 import { ClientOfficeDocuments } from '../office';
@@ -510,6 +511,7 @@ export function ClientDossier({ id, route }: { id: string; route: Route }) {
           { id: 'stores', label: `${tr("Stores")} (${stores.length})` },
           { id: 'invoices', label: tr("Financials & run-rate") },
           { id: 'activity', label: tr("Activity") },
+    { id: 'email', label: tr("E-mail") },
         ]}
         active={tab}
         onChange={(t) => navigate(withParams(route, { tab: t === 'overview' ? null : t }))}
@@ -679,6 +681,12 @@ export function ClientDossier({ id, route }: { id: string; route: Route }) {
               </tbody>
             </table></TableWrap>
           )}
+        </div>
+      )}
+      {tab === 'email' && (
+        <div className="card-panel">
+          <h2>{tr("E-mail")}</h2>
+          <EmailHistory clientId={id} defaultTo={primary?.email ?? client.email ?? null} />
         </div>
       )}
       {tab === 'activity' && (

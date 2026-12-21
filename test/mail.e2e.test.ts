@@ -1,0 +1,183 @@
+/** Own mailboxes over IMAP/SMTP (GreenMail on localhost:3993/3465): connect, outbox checks and approvals by hierarchy, sync and linking. */
+import assert from 'node:assert/strict';
+import { after, before, describe, it } from 'node:test';
+import { ImapFlow } from 'imapflow';
+import nodemailer from 'nodemailer';
+import pg from 'pg';
+import { ACME_TEST, api, getToken, waitFor } from './helpers.ts';
+
+const MAIL_HOST = process.env.TEST_MAIL_HOST ?? 'localhost';
+const stamp = Date.now();
+interface Outbox { id: string; status: string; findings: { rule: string; action: string }[]; approverNames: string[]; canApprove: boolean; lastError: string | null; decisionComment: string | null }
+
+let sam: string;
+let tess: string;
+let hannah: string;
+let db: pg.Client;
+let clientId: string;
+let dealId: string;
+let tessId: string;
+let samId: string;
+
+const smtp = (user: string, pass: string) => nodemailer.createTransport({ host: MAIL_HOST, port: 3465, secure: true, auth: { user, pass }, tls: { rejectUnauthorized: false } });
+
+async function inboxOf(user: string, pass: string): Promise<{ subject: string; messageId: string }[]> {
+  const c = new ImapFlow({ host: MAIL_HOST, port: 3993, secure: true, auth: { user, pass }, tls: { rejectUnauthorized: false }, logger: false });
+  await c.connect();
+  const out: { subject: string; messageId: string }[] = [];
+  const lock = await c.getMailboxLock('INBOX');
+  try {
+    if ((c.mailbox && c.mailbox.exists) || 0) for await (const m of c.fetch('1:*', { envelope: true })) out.push({ subject: m.envelope?.subject ?? '', messageId: m.envelope?.messageId ?? '' });
+  } finally {
+    lock.release();
+    await c.logout();
+  }
+  return out;
+}
+
+async function send(token: string, body: Record<string, unknown>): Promise<Outbox> {
+  const r = await api<Outbox>(token, 'POST', '/v1/mail/outbox', body);
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  return r.body;
+}
+
+before(async () => {
+  [sam, tess, hannah] = await Promise.all([getToken('sam', 'sam'), getToken('tess', 'tess'), getToken('hannah', 'hannah')]);
+  db = new pg.Client({ host: process.env.DB_HOST ?? 'localhost', port: Number(process.env.DB_PORT ?? 5432), user: process.env.POSTGRES_USER ?? 'agera', password: process.env.POSTGRES_PASSWORD, database: process.env.DB_NAME ?? 'agera_symphony' });
+  await db.connect();
+  for (const sql of ['DELETE FROM mail_outbox WHERE tenant_id = $1', 'DELETE FROM mail_threads WHERE tenant_id = $1', 'DELETE FROM mailboxes WHERE tenant_id = $1', 'DELETE FROM mail_domains WHERE tenant_id = $1', 'DELETE FROM mail_rules WHERE tenant_id = $1']) await db.query(sql, [ACME_TEST]);
+  const ids = await db.query(`SELECT id, email FROM users WHERE tenant_id = $1 AND email IN ('sam@acme.test', 'tess@acme.test')`, [ACME_TEST]);
+  samId = ids.rows.find((r) => r.email === 'sam@acme.test').id;
+  tessId = ids.rows.find((r) => r.email === 'tess@acme.test').id;
+  await db.query('UPDATE users SET team_lead_id = $2 WHERE id = $1', [samId, tessId]);
+  const client = await api<{ id: string }>(sam, 'POST', '/v1/clients', { name: `Mail client ${stamp}`, lifecycle: 'prospect', email: 'client@c2client.test' });
+  assert.equal(client.status, 201, JSON.stringify(client.body));
+  clientId = client.body.id;
+  const deal = await api<{ id: string }>(sam, 'POST', '/v1/deals', { clientId, title: `Mail offer ${stamp}`, value: 5000 });
+  assert.equal(deal.status, 201, JSON.stringify(deal.body));
+  dealId = deal.body.id;
+});
+
+after(async () => {
+  await db.query('UPDATE users SET team_lead_id = NULL WHERE id = $1', [samId]);
+  await db.end();
+});
+
+describe('workspace mail settings (HQ)', () => {
+  it('adds a domain, tests its servers and refuses account managers', async () => {
+    const body = { domain: 'acme.test', imapHost: MAIL_HOST, imapPort: 3993, imapSecurity: 'tls', smtpHost: MAIL_HOST, smtpPort: 3465, smtpSecurity: 'tls', allowSelfSigned: true };
+    assert.equal((await api(sam, 'POST', '/v1/mail-settings/domains', body)).status, 403);
+    const d = await api<{ id: string }>(hannah, 'POST', '/v1/mail-settings/domains', body);
+    assert.equal(d.status, 201, JSON.stringify(d.body));
+    const t = await api<{ imap: string | null; smtp: string | null }>(hannah, 'POST', `/v1/mail-settings/domains/${d.body.id}/test`);
+    assert.deepEqual(t.body, { imap: null, smtp: null });
+    assert.equal((await api(hannah, 'POST', '/v1/mail-settings/domains', body)).status, 409);
+  });
+});
+
+describe('my mailbox', () => {
+  it('refuses a wrong password and stores the right one encrypted', async () => {
+    const bad = await api<{ message: string }>(sam, 'PUT', '/v1/mail/mailbox', { address: 'sam@acme.test', password: 'wrong' });
+    assert.equal(bad.status, 400, JSON.stringify(bad.body));
+    const ok = await api<Record<string, unknown>>(sam, 'PUT', '/v1/mail/mailbox', { address: 'sam@acme.test', displayName: 'Sam', password: 'sampw' });
+    assert.equal(ok.status, 200, JSON.stringify(ok.body));
+    assert.equal(ok.body.status, 'connected');
+    assert.ok(!('secret' in ok.body) && !('password' in ok.body));
+    const row = await db.query('SELECT secret FROM mailboxes WHERE owner_id = $1', [samId]);
+    assert.match(row.rows[0].secret, /^v1\./);
+    assert.ok(!row.rows[0].secret.includes('sampw'));
+    const mine = await api<{ mailbox: { address: string } }>(sam, 'GET', '/v1/mail/mailbox');
+    assert.equal(mine.body.mailbox.address, 'sam@acme.test');
+    assert.ok(!JSON.stringify(mine.body).includes('v1.'));
+    assert.equal((await api(tess, 'PUT', '/v1/mail/mailbox', { address: 'tess@acme.test', password: 'tesspw' })).status, 200);
+  });
+});
+
+describe('outbox', () => {
+  it('sends straight away when no rule matches, linked to the client', async () => {
+    const o = await send(sam, { to: ['client@c2client.test'], subject: `Hello ${stamp}`, text: 'Plain hello', clientId, dealId });
+    assert.equal(o.status, 'sent', JSON.stringify(o));
+    await waitFor(async () => ((await inboxOf('client@c2client.test', 'clientpw')).some((m) => m.subject === `Hello ${stamp}`) ? true : undefined), 10000);
+    const history = await api<{ subject: string }[]>(sam, 'GET', `/v1/mail/history?clientId=${clientId}`);
+    assert.ok(history.body.some((t) => t.subject === `Hello ${stamp}`), JSON.stringify(history.body));
+  });
+
+  it('orange: a warning rule waits for the sender to confirm', async () => {
+    assert.equal((await api(hannah, 'POST', '/v1/mail-settings/rules', { name: 'Guarantees', kind: 'phrase', phrases: ['guarantee'], action: 'warn' })).status, 201);
+    const o = await send(sam, { to: ['client@c2client.test'], subject: `Promise ${stamp}`, text: 'We Guarantee results.' });
+    assert.equal(o.status, 'review');
+    assert.equal(o.findings[0].rule, 'Guarantees');
+    const c = await api<Outbox>(sam, 'POST', `/v1/mail/outbox/${o.id}/confirm`);
+    assert.equal(c.body.status, 'sent', JSON.stringify(c.body));
+  });
+
+  it('red: a hold rule waits for a manager above the sender', async () => {
+    assert.equal((await api(hannah, 'POST', '/v1/mail-settings/rules', { name: 'Large amounts', kind: 'amount', amountOver: 10000, action: 'hold' })).status, 201);
+    const o = await send(sam, { to: ['client@c2client.test'], subject: `Discount ${stamp}`, text: 'You get a discount of € 25.000,00 this year.' });
+    assert.equal(o.status, 'held');
+    assert.ok(o.approverNames.length >= 2, JSON.stringify(o.approverNames));
+    assert.equal((await api(sam, 'POST', `/v1/mail/outbox/${o.id}/approve`, {})).status, 403);
+    const pending = await api<Outbox[]>(tess, 'GET', '/v1/mail/approvals');
+    assert.ok(pending.body.some((p) => p.id === o.id && p.canApprove));
+    const notes = await db.query(`SELECT 1 FROM notifications WHERE user_id = $1 AND title LIKE $2`, [tessId, `%Discount ${stamp}%`]);
+    assert.equal(notes.rowCount, 1);
+    const a = await api<Outbox>(tess, 'POST', `/v1/mail/outbox/${o.id}/approve`, { comment: 'Fine' });
+    assert.equal(a.body.status, 'sent', JSON.stringify(a.body));
+    assert.equal((await db.query(`SELECT 1 FROM notifications WHERE user_id = $1 AND title LIKE $2`, [samId, `E-mail approved: Discount ${stamp}`])).rowCount, 1);
+  });
+
+  it('rejected: needs a reason, which the sender sees', async () => {
+    const o = await send(sam, { to: ['client@c2client.test'], subject: `Big ${stamp}`, text: 'Price: 50000 EUR' });
+    assert.equal(o.status, 'held');
+    assert.equal((await api(hannah, 'POST', `/v1/mail/outbox/${o.id}/reject`, {})).status, 400);
+    const r = await api<Outbox>(hannah, 'POST', `/v1/mail/outbox/${o.id}/reject`, { comment: 'Not authorised' });
+    assert.equal(r.body.status, 'rejected');
+    const mine = await api<Outbox[]>(sam, 'GET', '/v1/mail/outbox?status=rejected');
+    assert.equal(mine.body.find((x) => x.id === o.id)?.decisionComment, 'Not authorised');
+    assert.equal((await api(sam, 'POST', `/v1/mail/outbox/${o.id}/confirm`)).status, 409);
+  });
+
+  it('keeps outbox items private to the sender and approvers', async () => {
+    const [o] = (await api<Outbox[]>(sam, 'GET', '/v1/mail/outbox')).body;
+    assert.equal((await api(await getToken('adam', 'adam'), 'GET', `/v1/mail/outbox/${o.id}`)).status, 404);
+  });
+});
+
+describe('sync', () => {
+  it('brings in the client reply, threads it and moves a sent proposal to negotiation', async () => {
+    await db.query(`UPDATE deals SET stage = 'proposal_sent' WHERE id = $1`, [dealId]);
+    const sent = await db.query(`SELECT message_id FROM mail_outbox WHERE subject = $1 AND status = 'sent'`, [`Hello ${stamp}`]);
+    const original = sent.rows[0].message_id as string;
+    await smtp('client@c2client.test', 'clientpw').sendMail({
+      from: 'Client <client@c2client.test>', to: 'sam@acme.test', subject: `Re: Hello ${stamp}`, text: 'Thanks, we have a counter-offer.',
+      inReplyTo: original, references: [original], attachments: [{ filename: 'counter.txt', content: 'counter offer' }],
+    });
+    const item = await waitFor(async () => {
+      const list = await api<{ items: { subject: string; threadId: string; clientId: string | null; hasAttachments: boolean }[] }>(sam, 'GET', `/v1/mail/messages?folder=inbox&q=${encodeURIComponent(`Hello ${stamp}`)}`);
+      return list.body.items.find((m) => m.subject === `Re: Hello ${stamp}`);
+    }, 75000);
+    assert.equal(item.clientId, clientId);
+    assert.ok(item.hasAttachments);
+    const thread = await api<{ messages: { subject: string; attachments: { id: string }[] }[]; dealId: string | null }>(sam, 'GET', `/v1/mail/threads/${item.threadId}`);
+    assert.equal(thread.body.dealId, dealId);
+    assert.ok(thread.body.messages.length >= 2, JSON.stringify(thread.body.messages.map((m) => m.subject)));
+    const deal = await api<{ stage: string }>(sam, 'GET', `/v1/deals/${dealId}`);
+    assert.equal(deal.body.stage, 'contract_negotiation');
+    const unread = await api<{ unread: number }>(sam, 'GET', '/v1/mail/summary');
+    assert.equal(typeof unread.body.unread, 'number');
+  });
+
+  it('shows client-linked mail to colleagues who may see the client, not unlinked mail', async () => {
+    const hq = await api<{ subject: string }[]>(hannah, 'GET', `/v1/mail/history?clientId=${clientId}`);
+    assert.ok(hq.body.length >= 1);
+    const inbox = await api<{ items: unknown[] }>(hannah, 'GET', '/v1/mail/messages?folder=inbox');
+    assert.equal(inbox.body.items.length, 0);
+  });
+
+  it('disconnecting forgets the password but keeps the history', async () => {
+    assert.equal((await api(tess, 'DELETE', '/v1/mail/mailbox')).status, 204);
+    const row = await db.query('SELECT status, secret FROM mailboxes WHERE owner_id = $1', [tessId]);
+    assert.deepEqual(row.rows[0], { status: 'disconnected', secret: '' });
+    assert.equal((await api(tess, 'POST', '/v1/mail/outbox', { to: ['x@c2client.test'], subject: 's', text: 't' })).status, 409);
+  });
+});

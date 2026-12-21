@@ -3,6 +3,7 @@ import { forgetUser } from './offlineDb';
 import { keycloak } from './auth';
 import { availableLanguages, getLanguage, setLanguage, t, useLanguage } from './i18n';
 import { Drawer, Field } from './ui';
+import { MyMailboxSection } from './mail/Mail';
 
 /** Idle auto-lock: per user, in this browser. The PIN is stored only as a salted SHA-256 hash. */
 interface LockSettings { minutes: number; salt: string; hash: string }
@@ -114,6 +115,7 @@ export function PreferencesDrawer({ onClose }: { onClose: () => void }) {
           <button className="primary" disabled={!secure}>{t("Save")}</button>
         </div>
       </form>
+      <MyMailboxSection />
     </Drawer>
   );
 }

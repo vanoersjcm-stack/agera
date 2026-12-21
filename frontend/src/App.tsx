@@ -57,6 +57,7 @@ import { formatDateTime } from './labels';
 import { prefetchAssignedVisits } from './offlinePrefetch';
 import { ErrorBoundary } from './ErrorBoundary';
 import { ApprovalDossier, ApprovalsView, ExceptionDossier, ExceptionsView, HealthView, NotificationBell } from './symphony/Workflow';
+import { MailButton, MailView } from './mail/Mail';
 import { ActivityLogView, IntegrationsView, OrganisationsView, SymphonyOverview } from './symphony/SymphonyViews';
 
 function NotAvailable({ path }: { path: string }) {
@@ -80,6 +81,10 @@ function InternalView({ route, user }: { route: Route; user: UserContext }) {
           <SuiteMap topics={topicsFor('symphony', user)} />
         </>
       );
+    case 'symphony/mail':
+    case 'nexus/mail':
+    case 'retailpower/mail':
+      return <MailView route={route} />;
     case 'symphony/approvals':
       return id ? <ApprovalDossier id={id} /> : <ApprovalsView route={route} />;
     case 'symphony/health':
@@ -699,7 +704,8 @@ export function App() {
   if (redirect) return null;
 
   const financeRoute = FINANCE_PLAN_ROUTES.some((p) => route.path.startsWith(p));
-  const viewOnlySuite = readOnlySuite(suite.id, user) && !(financeRoute && canEditFinancePlans(user));
+  const mailRoute = route.segments[1] === 'mail';
+  const viewOnlySuite = readOnlySuite(suite.id, user) && !(financeRoute && canEditFinancePlans(user)) && !mailRoute;
   const financeViewOnly = financeRoute && !canEditFinancePlans(user);
   return (
     <ShellContext.Provider value={shell}>
@@ -720,6 +726,7 @@ export function App() {
           {!external && <SearchPalette user={user} tier={tier} />}
           {!external && <OfflinePill />}
           {!external && (user.jobRole === null || user.jobRole === 'PLATFORM_ADMIN' || user.jobRole === 'HQ_ADMIN') && <CreditPill user={user} />}
+          {!external && <MailButton />}
           {!external && <NotificationBell />}
           {!external && <GoldenThreadTour />}
           <UserMenu user={user} tenant={tenant} tier={tier} tipsOn={assistant.enabled} onToggleTips={assistant.toggle} />

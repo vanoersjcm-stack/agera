@@ -8,7 +8,8 @@ import { formatDate, formatDateTime, STORE_STATUS, VISIT_STATUS } from '../label
 import { EmptyState, ViewFrame } from '../Layout';
 import { navigate, type Route, withParams } from '../router';
 import { useShell } from '../shell';
-import { DetailList, Drawer, Field, FilterChips, FormActions, includesText, Loading, SearchInput, StatusBadge, useLoad, TableWrap } from '../ui';
+import { DetailList, Drawer, ErrorText, Field, FilterChips, FormActions, includesText, Loading, SearchInput, StatusBadge, useAction, useLoad, TableWrap } from '../ui';
+import { outboxOutcome, useMyMailbox } from '../mail/Mail';
 import { t, tf, live } from '../i18n';
 import { addressText, postcodeStarts } from '../address';
 
@@ -170,8 +171,16 @@ export function StoreMailDrawer({ store, clients, onClose }: { store: Store; cli
   const [subject, setSubject] = useState(first.subject);
   const [body, setBody] = useState(first.body);
   const pick = (k: MailTemplate) => { const m = storeMail(k, store, clients); setKind(k); setSubject(m.subject); setBody(m.body); };
-  const send = (e: FormEvent) => {
+  const mailbox = useMyMailbox();
+  const { notify } = useShell();
+  const { busy, error, run } = useAction();
+  const send = async (e: FormEvent) => {
     e.preventDefault();
+    if (mailbox.connected) {
+      const o = await run(() => api.sendOutgoing({ to: [to.trim()], subject, text: body, source: 'store', clientId: store.clientId ?? null }));
+      if (o) (notify(outboxOutcome(o)), onClose());
+      return;
+    }
     window.location.href = `mailto:${to.trim()}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
     onClose();
   };
@@ -186,11 +195,13 @@ export function StoreMailDrawer({ store, clients, onClose }: { store: Store; cli
           </select>
         </Field>
         <Field label={t("To")} hint={store.email ? undefined : t("This store has no e-mail address yet; add it under Edit store.")}>
-          <input type="email" value={to} onChange={(e) => setTo(e.target.value)} />
+          <input type="email" required={mailbox.connected} value={to} onChange={(e) => setTo(e.target.value)} />
         </Field>
         <Field label={t("Subject")}><input required value={subject} onChange={(e) => setSubject(e.target.value)} /></Field>
         <Field label={t("Message")}><textarea rows={12} value={body} onChange={(e) => setBody(e.target.value)} /></Field>
-        <FormActions busy={false} submitLabel={t("Open in e-mail program")} onCancel={onClose} />
+        {!mailbox.connected && <p className="muted small">{t("Connect your mailbox under Preferences › My mailbox to send from Agera; until then this opens your e-mail program.")}</p>}
+        <ErrorText error={error} />
+        <FormActions busy={busy} submitLabel={mailbox.connected ? t("Send") : t("Open in e-mail program")} onCancel={onClose} />
       </form>
     </Drawer>
   );

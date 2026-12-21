@@ -8,6 +8,7 @@ import {
 import { canEditFinancePlans } from '../suites';
 import { moduleOn } from '../workspace';
 import { WorkflowStepper } from '../WorkflowStepper';
+import { ComposeDrawer, MailAction, useMyMailbox } from '../mail/Mail';
 import { userContext } from '../context';
 import { formatAmount } from '../format';
 import { useClients, useUsers } from '../directory';
@@ -268,9 +269,12 @@ export function CrewView({ initialAvailability }: { initialAvailability?: string
     for (const id of ids) if (on) next.add(id); else next.delete(id);
     setSelected(next);
   };
+  const mailbox = useMyMailbox();
+  const [compose, setCompose] = useState<string[] | null>(null);
   const mailSelected = () => {
-    const emails = crew.filter((c) => selected.has(c.id)).map((c) => c.email);
-    window.location.href = `mailto:?bcc=${emails.join(',')}`;
+    const emails = crew.filter((c) => selected.has(c.id)).map((c) => c.email).filter(Boolean) as string[];
+    if (mailbox.connected) setCompose(emails);
+    else window.location.href = `mailto:?bcc=${emails.join(',')}`;
   };
   return (
     <ViewFrame title={t("Crew directory")} subtitle={t("Operational dispatch fields: who can go where, speaks which languages and may drive")} crumbs={[SUITE, { label: t("Crew directory") }]}
@@ -293,6 +297,7 @@ export function CrewView({ initialAvailability }: { initialAvailability?: string
             <div className="list-toolbar">
               <strong>{tf("{n} selected", { n: selected.size })}</strong>
               <button onClick={mailSelected}>{t("E-mail selected")}</button>
+              {compose && <ComposeDrawer initial={{ to: compose }} onClose={() => setCompose(null)} onDone={() => setCompose(null)} />}
               <button className="secondary" onClick={() => setSelected(new Set())}>{t("Clear selection")}</button>
             </div>
           )}
@@ -697,10 +702,10 @@ function StoreProductClient({ value, onChange, lockedStoreId, hideProduct }: { v
 }
 
 /** One-click e-mail to the store confirming that the rackjobber collected the returned goods. */
-function collectionMail(r: RmaCase): string {
+function collectionMail(r: RmaCase): { subject: string; body: string } {
   const subject = tf("Collection confirmation {n}", { n: r.caseNumber });
   const body = tf("Dear {store},\n\nToday our rackjobber collected the following returned goods from your store:\n\nReturn case: {n}\nProduct: {product}\nQuantity: {qty}\n\nThe goods are on their way back to the supplier. You do not need to do anything else.\n\nKind regards,\nAgera", { store: r.storeName, n: r.caseNumber, product: r.productName ?? '—', qty: r.quantity });
-  return `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  return { subject, body };
 }
 
 function RmaTab({ storeId }: { storeId: string | null }) {
@@ -740,7 +745,7 @@ function RmaTab({ storeId }: { storeId: string | null }) {
                 steps={RMA_FLOW.map((s) => ({ key: s, label: RMA_LABEL[s], owner: t("a coordinator"), nudgeRole: 'HQ_ADMIN' as const, advance: RMA_NEXT[r.status].includes(s) ? () => api.setRmaStatus(r.id, s) : undefined, done: s === 'open' ? { by: r.openedByName, at: r.createdAt } : undefined }))} />
                 {RMA_NEXT[r.status].filter((s) => s === 'rejected').map((s) => <button key={s} className="secondary danger small-btn" disabled={busy} onClick={async () => { if (await run(() => api.setRmaStatus(r.id, s))) list.reload(); }}>{RMA_LABEL[s]}</button>)}</td>
               <td>{formatDate(r.createdAt)} · {r.openedByName}</td>
-              <td>{r.returnChannel === 'merchandiser' && r.status !== 'rejected' && <a className="button-link" href={collectionMail(r)}>{t("E-mail collection confirmation to store")}</a>}</td>
+              <td>{r.returnChannel === 'merchandiser' && r.status !== 'rejected' && <MailAction className="button-link" initial={{ subject: collectionMail(r).subject, text: collectionMail(r).body, source: 'store' }} mailto={`mailto:?subject=${encodeURIComponent(collectionMail(r).subject)}&body=${encodeURIComponent(collectionMail(r).body)}`}>{t("E-mail collection confirmation to store")}</MailAction>}</td>
             </tr>
           ))}</tbody>
         </table></TableWrap>

@@ -13,6 +13,7 @@ import type { OfficeConfig } from '../../config/configuration.js';
 import { amsterdamDate } from '../core/http/validation.js';
 import { DocumentsService } from '../documents/documents.service.js';
 import { MailService } from '../mail/mail.service.js';
+import { OutboxService } from '../mail/outbox.service.js';
 import { DealStageChange } from './entities/deal-stage-change.entity.js';
 import { Deal, type DealPriority, type DealStage, OPEN_DEAL_STAGES } from './entities/deal.entity.js';
 import { type MilestoneOwnerSide, RoomMilestone } from './entities/room-milestone.entity.js';
@@ -57,7 +58,7 @@ export interface ProposalView {
   priceListName: string | null; templateName: string | null; lineCount: number; offerValue: string;
   sentAt: Date | null; sentByName: string | null; emailedTo: string | null; followUpDate: string | null; createdByName: string | null; createdAt: Date;
 }
-export interface SendResult { followUpDate: string; emailedTo: string | null; emailError: string | null }
+export interface SendResult { followUpDate: string; emailedTo: string | null; emailError: string | null; outboxId: string | null; outboxStatus: string | null }
 export interface StageChangeView {
   id: string;
   fromStage: DealStage | null;
@@ -152,6 +153,7 @@ export class DealsService {
     private readonly commercial: CommercialService,
     private readonly documents: DocumentsService,
     private readonly mail: MailService,
+    private readonly outbox: OutboxService,
     config: ConfigService,
   ) {
     this.deals = new TenantRepository(deals, context);
@@ -416,19 +418,33 @@ export class DealsService {
     });
     let emailedTo: string | null = null;
     let emailError: string | null = null;
+    let outboxId: string | null = null;
+    let outboxStatus: string | null = null;
     if (input.email) {
       if (!sent.contact) emailError = 'The client has no contact with an e-mail address, so nothing was e-mailed.';
       else {
         try {
           const link = sent.roomId ? `${this.publicOrigin}/#/portal/rooms/${sent.roomId}` : this.publicOrigin;
-          await this.mail.send({
-            to: sent.contact.email,
-            subject: `Proposal: ${sent.deal.title} (version ${sent.version})`,
-            text: `Dear ${sent.contact.firstName},\n\nOur proposal "${sent.deal.title}" (version ${sent.version}) is ready for you in your client room:\n${link}\n\nKind regards,\n${identity.email ?? ''}`,
-            replyTo: identity.email ?? null,
-          });
-          emailedTo = sent.contact.email;
-          await this.tx.run((m) => m.query('UPDATE deal_proposals SET emailed_to = $3 WHERE tenant_id = $1 AND id = $2', [this.context.tenantId, proposalId, emailedTo]));
+          const subject = `Proposal: ${sent.deal.title} (version ${sent.version})`;
+          const text = `Dear ${sent.contact.firstName},\n\nOur proposal "${sent.deal.title}" (version ${sent.version}) is ready for you in your client room:\n${link}\n\nKind regards,\n${[actor.firstName, actor.lastName].filter(Boolean).join(' ') || identity.email || ''}`;
+          const [mailbox] = await this.tx.run((m) =>
+            m.query(`SELECT id FROM mailboxes WHERE tenant_id = $1 AND owner_id = $2 AND status <> 'disconnected'`, [this.context.tenantId, actor.id]),
+          );
+          if (mailbox) {
+            // From the owner's own mailbox through the outbox: checked, linked to the deal; the client's reply moves it to Negotiation.
+            const o = await this.outbox.submit(identity, {
+              to: [sent.contact.email], cc: [], subject, text, source: 'proposal', clientId: sent.deal.clientId, dealId: id,
+              replyToMessageId: null, forwardMessageId: null, files: [],
+            });
+            outboxId = o.id;
+            outboxStatus = o.status;
+            if (o.status === 'failed') emailError = `${o.lastError ?? 'The mail server refused the e-mail'} Agera tries again automatically; see Mail › Outbox.`;
+            if (o.status === 'sent') emailedTo = sent.contact.email;
+          } else {
+            await this.mail.send({ to: sent.contact.email, subject, text, replyTo: identity.email ?? null });
+            emailedTo = sent.contact.email;
+          }
+          if (emailedTo) await this.tx.run((m) => m.query('UPDATE deal_proposals SET emailed_to = $3 WHERE tenant_id = $1 AND id = $2', [this.context.tenantId, proposalId, emailedTo]));
         } catch (error) {
           emailError = error instanceof Error ? error.message : String(error);
         }
@@ -436,7 +452,7 @@ export class DealsService {
     }
     this.audit.logAction(this.context.tenantId, actor.id, 'deal.proposal_sent', { dealId: id, proposalId, version: sent.version, followUp: sent.followUp, emailedTo });
     const record = await this.get(id);
-    return { ...record, sendResult: { followUpDate: sent.followUp, emailedTo, emailError } };
+    return { ...record, sendResult: { followUpDate: sent.followUp, emailedTo, emailError, outboxId, outboxStatus } };
   }
 
   /** Won: the prospect becomes a client (contacts, rooms and notes stay), an agreement is drafted for approval and handover can start. */

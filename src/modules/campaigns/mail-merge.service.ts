@@ -4,6 +4,7 @@ import { AuditService } from '../core/audit/audit.service.js';
 import { TenantContext } from '../core/tenancy/tenant-context.service.js';
 import { TenantTransaction } from '../core/tenancy/tenant-transaction.service.js';
 import { MailService, type MailStatus } from '../mail/mail.service.js';
+import { OutboxService } from '../mail/outbox.service.js';
 import { type Audience, SurveysService } from '../surveys/surveys.service.js';
 import { UserService } from '../user/user.service.js';
 
@@ -32,6 +33,8 @@ export interface MailMergePreview {
   mails: MergedMail[];
   clientsWithoutEmail: { id: string; name: string }[];
   mail: MailStatus;
+  /** The sender connected their own mailbox, so the batch goes through the outbox and its checks. */
+  ownMailbox: boolean;
 }
 
 const MAX_MAILS = 2000;
@@ -47,6 +50,7 @@ export class MailMergeService {
     private readonly mail: MailService,
     private readonly users: UserService,
     private readonly audit: AuditService,
+    private readonly outbox: OutboxService,
   ) {}
 
   async preview(input: MailMergeInput, identity: AuthenticatedUser): Promise<MailMergePreview> {
@@ -106,25 +110,43 @@ export class MailMergeService {
       if (mails.length > MAX_MAILS) throw new BadRequestException(`At most ${MAX_MAILS} e-mails per batch; narrow the selection`);
       return { template: { id: tpl?.id ?? null, name: tpl?.name ?? subjectSource }, mails, clientsWithoutEmail };
     });
-    return { ...merged, mail: await this.mail.status() };
+    return { ...merged, mail: await this.mail.status(), ownMailbox: await this.hasMailbox(actor.id) };
   }
 
-  async send(input: MailMergeInput, identity: AuthenticatedUser): Promise<{ sent: number; failed: { email: string; error: string }[] }> {
-    const status = await this.mail.status();
-    if (!status.configured) throw new ServiceUnavailableException('Sending e-mail from Agera is not connected. Set SMTP_HOST and SMTP_FROM in .env.production.');
+  private async hasMailbox(userId: string): Promise<boolean> {
+    const rows = await this.tx.run((m) => m.query(`SELECT 1 FROM mailboxes WHERE tenant_id = $1 AND owner_id = $2 AND status <> 'disconnected'`, [this.context.tenantId, userId]));
+    return rows.length > 0;
+  }
+
+  async send(input: MailMergeInput, identity: AuthenticatedUser): Promise<{ sent: number; waiting: number; failed: { email: string; error: string }[] }> {
     const actor = await this.users.resolveActor(identity);
+    const ownMailbox = await this.hasMailbox(actor.id);
+    if (!ownMailbox && !(await this.mail.status()).configured) {
+      throw new ServiceUnavailableException('Connect your mailbox (Preferences › My mailbox) to send from Agera.');
+    }
     const { template, mails } = await this.preview(input, identity);
     if (mails.length === 0) throw new BadRequestException('No contacts with an e-mail address match this selection');
     const failed: { email: string; error: string }[] = [];
+    let waiting = 0;
     for (const m of mails) {
       try {
-        await this.mail.send({ to: m.email, subject: m.subject, text: m.text, replyTo: actor.email });
+        if (ownMailbox) {
+          // Each mail goes through the outbox, so the Workspace checks and approvals apply to mail merge too.
+          const o = await this.outbox.submit(identity, {
+            to: [m.email], cc: [], subject: m.subject, text: m.text, source: 'mail_merge', clientId: m.clientId ?? null, dealId: null,
+            replyToMessageId: null, forwardMessageId: null, files: [],
+          });
+          if (o.status === 'failed') failed.push({ email: m.email, error: o.lastError ?? 'Not sent' });
+          else if (o.status !== 'sent') waiting++;
+        } else {
+          await this.mail.send({ to: m.email, subject: m.subject, text: m.text, replyTo: actor.email });
+        }
       } catch (error) {
         failed.push({ email: m.email, error: error instanceof Error ? error.message : String(error) });
       }
     }
-    const sent = mails.length - failed.length;
-    this.audit.logAction(this.context.tenantId, actor.id, 'mail_merge.sent', { templateId: template.id, templateName: template.name, sent, failed: failed.length });
-    return { sent, failed };
+    const sent = mails.length - failed.length - waiting;
+    this.audit.logAction(this.context.tenantId, actor.id, 'mail_merge.sent', { templateId: template.id, templateName: template.name, sent, waiting, failed: failed.length });
+    return { sent, waiting, failed };
   }
 }

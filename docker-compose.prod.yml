@@ -97,7 +97,7 @@ services:
       dockerfile: Dockerfile
     image: agera-symphony-backend:latest
     restart: unless-stopped
-    environment:
+    environment: &backend-env
       NODE_ENV: production
       PORT: "3000"
       API_PREFIX: api
@@ -125,6 +125,10 @@ services:
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASS: ${SMTP_PASS:-}
       SMTP_FROM: ${SMTP_FROM:-}
+      # Users' own mailboxes (IMAP/SMTP): passwords are stored encrypted with this key; empty = switched off.
+      MAIL_SECRET_KEY: ${MAIL_SECRET_KEY:-}
+      # Mailbox sync and outbox retries run in the mail-worker container, not in the API.
+      MAIL_SYNC: "off"
       # Pull printing through your own CUPS server (ipps:// = IPP over TLS); empty = print server not connected.
       CUPS_IPP_URL: ${CUPS_IPP_URL:-}
       PRINT_JOB_TTL_MINUTES: ${PRINT_JOB_TTL_MINUTES:-240}
@@ -141,6 +145,33 @@ services:
         condition: service_completed_successfully
       keycloak:
         condition: service_healthy
+    logging: *logging
+
+  # Mail worker: keeps users' connected mailboxes in sync over IMAP (IDLE) and retries the outbox.
+  mail-worker:
+    image: agera-symphony-backend:latest
+    pull_policy: never
+    restart: unless-stopped
+    command: ["node", "dist/mail-worker.js"]
+    environment:
+      <<: *backend-env
+      MAIL_SYNC: "on"
+    volumes:
+      - uploads:/uploads
+    depends_on:
+      backend:
+        condition: service_healthy
+    logging: *logging
+
+  # Demo mailboxes (open-source GreenMail) for trying the e-mail integration; profile demo-mail, internal network only.
+  # It never delivers outside: every address becomes a local test mailbox. Mail is kept in memory until a restart.
+  # Start: ./deploy.sh compose --profile demo-mail up -d demomail  (servers: demomail, IMAPS 3993, SMTPS 3465, self-signed)
+  demomail:
+    profiles: ["demo-mail"]
+    image: greenmail/standalone:2.1.15
+    restart: unless-stopped
+    environment:
+      GREENMAIL_OPTS: "-Dgreenmail.setup.test.smtps -Dgreenmail.setup.test.imaps -Dgreenmail.hostname=0.0.0.0 -Dgreenmail.users.login=email -Dgreenmail.users=${DEMO_MAIL_USERS:-}"
     logging: *logging
 
   proxy:

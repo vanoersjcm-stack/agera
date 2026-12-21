@@ -1,4 +1,4 @@
-/** Symphony › Workspace setup: sector preset, optional modules and the billable hours & travel rule (HQ). */
+/** Symphony › Workspace setup: sector preset, optional modules, the billable hours & travel rule and e-mail (HQ). */
 import { type FormEvent, useState } from 'react';
 import { api, type OpenDealStage, type OptionalModule, type SectorPreset, type WorkspaceSettings } from '../api';
 import { formatDateTime } from '../labels';
@@ -8,6 +8,7 @@ import { useShell } from '../shell';
 import { ErrorText, Field, Loading, useAction, useLoad } from '../ui';
 import { live, t, tf } from '../i18n';
 import { applyWorkspace } from '../workspace';
+import { WorkspaceEmailSettings } from '../mail/Mail';
 
 const RETAIL_MODULES: OptionalModule[] = ['rackjobbing', 'rma', 'apparel', 'fleet'];
 const PRESET_OFF: Record<SectorPreset, OptionalModule[]> = { retail: [], b2b: RETAIL_MODULES, cleaning: [...RETAIL_MODULES, 'planograms'] };
@@ -43,6 +44,7 @@ export function WorkspaceSetupView() {
     <ViewFrame title={t("Workspace setup")} subtitle={t("One app for every sector: choose the preset, the modules and how billable hours are counted")}
       crumbs={[{ label: t("Symphony"), href: '#/symphony' }, { label: t("Workspace setup") }]}>
       {settings.data ? <SetupForm initial={settings.data} /> : <Loading error={settings.error} />}
+      <WorkspaceEmailSettings />
     </ViewFrame>
   );
 }

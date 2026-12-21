@@ -4,6 +4,7 @@ import { getClientFilter } from './clientFilter';
 import { activeClients, useClients } from './directory';
 import type { NewDefaults } from './shell';
 import { ErrorText, Field, useAction } from './ui';
+import { outboxOutcome, useMyMailbox } from './mail/Mail';
 import { t as tr, tf } from './i18n';
 
 interface FormProps {
@@ -330,14 +331,22 @@ export function NewMailForm({ defaults, onDone, onCancel }: FormProps) {
   useEffect(() => {
     api.mailStatus().then(setMail, () => setMail(null));
   }, []);
+  const mailbox = useMyMailbox();
   const sendFromAgera = () => {
+    if (mailbox.connected) {
+      void run(() => api.sendOutgoing({ to: [to.trim()], subject, text: body, source: 'document', clientId: clientId || null })).then((o) => {
+        if (o) onDone(undefined, outboxOutcome(o));
+      });
+      return;
+    }
     void run(() => api.sendMail({ to: to.trim(), subject, text: body, clientId: clientId || undefined })).then((r) => {
       if (r) onDone(undefined, tr("E-mail sent from Agera"));
     });
   };
+  const fromAgera = mailbox.connected || mail?.connected === true;
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (mail?.connected) return sendFromAgera();
+    if (fromAgera) return sendFromAgera();
     window.location.href = `mailto:${encodeURIComponent(to.trim())}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
     onDone(undefined, tr("Opened in your e-mail program"));
   };
@@ -379,7 +388,7 @@ export function NewMailForm({ defaults, onDone, onCancel }: FormProps) {
       <div className="form-actions">
         <button type="button" className="secondary" onClick={onCancel}>{tr("Cancel")}</button>
         <button type="button" className="secondary" onClick={copy}>{copied ? tr("Copied") : tr("Copy text")}</button>
-        <button type="submit" className="primary" disabled={busy || !subject.trim() || (mail?.connected === true && !to.trim())}>{mail?.connected ? tr("Send from Agera") : tr("Open in e-mail program")}</button>
+        <button type="submit" className="primary" disabled={busy || !subject.trim() || (fromAgera && !to.trim())}>{fromAgera ? tr("Send from Agera") : tr("Open in e-mail program")}</button>
       </div>
     </form>
   );
