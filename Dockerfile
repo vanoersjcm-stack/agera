@@ -15,8 +15,8 @@ COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY seed ./seed
 COPY assets ./assets
-# A fresh named volume mounted here inherits this ownership, so the app can write uploads.
-RUN mkdir -p /uploads && chown node:node /uploads
+# Fresh named volumes mounted here inherit this ownership, so the app can write uploads and demo-mail snapshots.
+RUN mkdir -p /uploads /demomail-data && chown node:node /uploads /demomail-data
 USER node
 EXPOSE 3000
 CMD ["node", "dist/main.js"]

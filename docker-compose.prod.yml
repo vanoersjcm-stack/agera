@@ -186,9 +186,9 @@ services:
       DEMOMAIL_API: http://demomail:8080
       DEMOMAIL_HOST: demomail
       DEMOMAIL_IMAP_PORT: "3993"
-      DEMOMAIL_SNAPSHOT_DIR: /snapshot
+      DEMOMAIL_SNAPSHOT_DIR: /demomail-data
     volumes:
-      - demomail-data:/snapshot
+      - demomail-data:/demomail-data
     depends_on: [demomail]
     logging: *logging
 

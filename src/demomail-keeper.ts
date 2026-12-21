@@ -12,7 +12,7 @@ import { ImapFlow } from 'imapflow';
 const api = process.env.DEMOMAIL_API ?? 'http://demomail:8080';
 const host = process.env.DEMOMAIL_HOST ?? 'demomail';
 const port = Number(process.env.DEMOMAIL_IMAP_PORT ?? 3993);
-const dir = process.env.DEMOMAIL_SNAPSHOT_DIR ?? '/snapshot';
+const dir = process.env.DEMOMAIL_SNAPSHOT_DIR ?? '/demomail-data';
 const everyMs = Number(process.env.DEMOMAIL_SNAPSHOT_SECONDS ?? 60) * 1000;
 const MARKER = 'snapshot-marker@demomail.internal';
 
@@ -158,12 +158,6 @@ async function loop(): Promise<void> {
 
 void (async () => {
   await mkdir(dir, { recursive: true });
-  // GreenMail needs the preload directory to exist on its first start.
-  try { await readdir(join(dir, 'current')); } catch {
-    await mkdir(join(dir, 'snap-empty'), { recursive: true });
-    await rm(join(dir, 'current'), { force: true });
-    await symlink('snap-empty', join(dir, 'current'));
-  }
   log(`keeping ${host}:${port} in ${dir} every ${everyMs / 1000}s`);
   await loop();
 })();
