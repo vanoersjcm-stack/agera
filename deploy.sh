@@ -240,6 +240,10 @@ cmd_up() {
     die "the stack failed to start (migration output and container status above)"
   fi
   wait_until_ready
+  if [[ $(container_state demomail) == running* ]]; then
+    info "Updating the demo mail keeper (keeps test mail across restarts of the demo mail server)"
+    compose --profile demo-mail up -d demomail-keeper
+  fi
   info "Granting the backend user-management rights in Keycloak (People & access) and creating the job roles"
   compose exec -T keycloak bash -s <<'KCADM' || info "warning: could not grant user-management rights; People & access will report it as unavailable"
 set -euo pipefail
@@ -409,9 +413,9 @@ cmd_seed_demo_mail() {
   check_tools
   validate_env
   [[ $(container_state backend) == running* ]] || die "the stack is not running; run ./deploy.sh first"
-  info "Starting the internal demo mail server (demomail; no ports published, mail is kept in memory)"
+  info "Starting the internal demo mail server (demomail; no ports published; demomail-keeper keeps its mail across restarts)"
   ensure_testmail_password
-  compose --profile demo-mail up -d demomail testmail
+  compose --profile demo-mail up -d demomail demomail-keeper testmail
   sleep 8
   info "Connecting demo mailboxes in Agera Demo and sending a few client e-mails to them"
   compose exec -T -e SEED_DB_USER="${ENV[POSTGRES_USER]}" -e SEED_DB_PASSWORD="${ENV[POSTGRES_PASSWORD]}" backend node dist/seed/demo-mail.js

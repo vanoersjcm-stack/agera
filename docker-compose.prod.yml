@@ -163,9 +163,9 @@ services:
         condition: service_healthy
     logging: *logging
 
-  # Demo mailboxes (open-source GreenMail) for trying the e-mail integration; profile demo-mail, internal network only.
-  # It never delivers outside: every address becomes a local test mailbox. Mail is kept in memory until a restart.
-  # Demo/test mail server, internal only (no published ports), any password is accepted, mail is kept in memory.
+  # Demo/test mail server (open-source GreenMail) for trying the e-mail integration; profile demo-mail, internal network
+  # only (no published ports). It never delivers outside: every address becomes a local test mailbox, any password works.
+  # GreenMail holds mail in memory; demomail-keeper below keeps it across restarts.
   # Started and filled by ./deploy.sh seed-demo-mail (servers: demomail, IMAPS 3993, SMTPS 3465, self-signed).
   demomail:
     profiles: ["demo-mail"]
@@ -173,6 +173,23 @@ services:
     restart: unless-stopped
     environment:
       GREENMAIL_OPTS: "-Dgreenmail.setup.test.smtps -Dgreenmail.setup.test.imaps -Dgreenmail.hostname=0.0.0.0 -Dgreenmail.users.login=email -Dgreenmail.auth.disabled"
+    logging: *logging
+
+  # Copies every test mailbox to the demomail-data volume each minute and puts it back after a demomail restart.
+  demomail-keeper:
+    profiles: ["demo-mail"]
+    image: agera-symphony-backend:latest
+    pull_policy: never
+    restart: unless-stopped
+    command: ["node", "dist/demomail-keeper.js"]
+    environment:
+      DEMOMAIL_API: http://demomail:8080
+      DEMOMAIL_HOST: demomail
+      DEMOMAIL_IMAP_PORT: "3993"
+      DEMOMAIL_SNAPSHOT_DIR: /snapshot
+    volumes:
+      - demomail-data:/snapshot
+    depends_on: [demomail]
     logging: *logging
 
   # Test webmail (Roundcube) on the demo mail server, at /testmail/ behind the proxy's password (TESTMAIL_PASSWORD).
@@ -264,6 +281,7 @@ services:
     logging: *logging
 
 volumes:
+  demomail-data:
   testmail-db:
   postgres_data:
   uploads:
