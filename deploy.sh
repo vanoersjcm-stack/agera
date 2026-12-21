@@ -7,6 +7,8 @@
 #                                       create the first tenant and its platform-admin user
 #   ./deploy.sh seed-demo-extend            add extra EU/UK demo associates, clients, stores and third parties to
 #                                       Agera Demo (additive only: never deletes or changes existing data)
+#   ./deploy.sh seed-demo-mail              start the internal demo mail server and connect demo mailboxes in
+#                                       Agera Demo (Iris, Lotte, her team lead, Noah)
 #   ./deploy.sh seed-demo-financials [--tenant-domain <domain>] [--remove]
 #                                       demo financial plans ("[DEMO] ...") in an organisation; --remove deletes them
 #   ./deploy.sh seed-demo [--reset]         (re)create the demo organisations Agera Demo and Agera Demo Vanguard
@@ -187,8 +189,23 @@ cmd_init_env() {
   echo "    Review it, keep a copy in your password manager, then run: ./deploy.sh"
 }
 
+# Mailbox passwords are encrypted with MAIL_SECRET_KEY; older .env.production files don't have it yet.
+ensure_mail_key() {
+  load_env
+  local value=${ENV[MAIL_SECRET_KEY]:-}
+  [[ -n $value && $value != *__GENERATE__* ]] && return
+  info "Adding a generated MAIL_SECRET_KEY to $ENV_FILE (encrypts the users' mailbox passwords; keep it with your backups)"
+  if grep -q '^MAIL_SECRET_KEY=' "$ENV_FILE"; then
+    sed -i "s|^MAIL_SECRET_KEY=.*|MAIL_SECRET_KEY=$(random_secret)$(random_secret)|" "$ENV_FILE"
+  else
+    printf '\nMAIL_SECRET_KEY=%s\n' "$(random_secret)$(random_secret)" >>"$ENV_FILE"
+  fi
+  ENV=()
+}
+
 cmd_up() {
   check_tools
+  ensure_mail_key
   info "Validating $ENV_FILE"
   validate_env
   ensure_certs
@@ -372,6 +389,17 @@ cmd_seed_demo_extend() {
   compose exec -T -e SEED_DB_USER="${ENV[POSTGRES_USER]}" -e SEED_DB_PASSWORD="${ENV[POSTGRES_PASSWORD]}" backend node dist/seed/demo-extend.js
 }
 
+cmd_seed_demo_mail() {
+  check_tools
+  validate_env
+  [[ $(container_state backend) == running* ]] || die "the stack is not running; run ./deploy.sh first"
+  info "Starting the internal demo mail server (demomail; no ports published, mail is kept in memory)"
+  compose --profile demo-mail up -d demomail
+  sleep 8
+  info "Connecting demo mailboxes in Agera Demo and sending a few client e-mails to them"
+  compose exec -T -e SEED_DB_USER="${ENV[POSTGRES_USER]}" -e SEED_DB_PASSWORD="${ENV[POSTGRES_PASSWORD]}" backend node dist/seed/demo-mail.js
+}
+
 cmd_seed_demo_financials() {
   check_tools
   validate_env
@@ -484,10 +512,11 @@ case ${1:-up} in
   seed-demo) shift; cmd_seed_demo "$@" ;;
   seed-demo-extend) shift; cmd_seed_demo_extend ;;
   seed-demo-financials) shift; cmd_seed_demo_financials "$@" ;;
+  seed-demo-mail) cmd_seed_demo_mail ;;
   letsencrypt) cmd_letsencrypt ;;
   status) cmd_status ;;
   audit-compliance) shift; source scripts/audit-compliance.sh; cmd_audit_compliance "$@" ;;
   compose) shift; check_tools; load_env; compose "$@" ;;
-  -h | --help | help) sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//' ;;
+  -h | --help | help) sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//' ;;
   *) die "unknown command '$1' (try ./deploy.sh help)" ;;
 esac

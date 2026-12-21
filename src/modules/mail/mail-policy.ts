@@ -64,6 +64,7 @@ export function checkMail(rules: MailRule[], mail: CheckedMail, jobRole: string 
   const text = `${mail.subject}\n${mail.text}`;
   const folded = fold(text);
   const findings: Finding[] = [];
+  const euro = (n: number) => `€ ${n.toLocaleString('nl-NL', { maximumFractionDigits: 2 })}`;
   for (const rule of rules) {
     if (rule.jobRoles.length > 0 && (!jobRole || !rule.jobRoles.includes(jobRole))) continue;
     const hit = (detail: string) => findings.push({ ruleId: rule.id, rule: rule.name, action: rule.action, detail });
@@ -75,7 +76,7 @@ export function checkMail(rules: MailRule[], mail: CheckedMail, jobRole: string 
       }
       case 'amount': {
         const over = findAmounts(text).filter((n) => rule.amountOver !== null && n > rule.amountOver);
-        if (over.length) hit(`Amount above ${rule.amountOver}: ${over.join(', ')}`);
+        if (over.length) hit(`${over.map(euro).join(', ')} is above ${euro(rule.amountOver!)}`);
         break;
       }
       case 'attachment':

@@ -165,13 +165,14 @@ services:
 
   # Demo mailboxes (open-source GreenMail) for trying the e-mail integration; profile demo-mail, internal network only.
   # It never delivers outside: every address becomes a local test mailbox. Mail is kept in memory until a restart.
-  # Start: ./deploy.sh compose --profile demo-mail up -d demomail  (servers: demomail, IMAPS 3993, SMTPS 3465, self-signed)
+  # Demo/test mail server, internal only (no published ports), any password is accepted, mail is kept in memory.
+  # Started and filled by ./deploy.sh seed-demo-mail (servers: demomail, IMAPS 3993, SMTPS 3465, self-signed).
   demomail:
     profiles: ["demo-mail"]
     image: greenmail/standalone:2.1.15
     restart: unless-stopped
     environment:
-      GREENMAIL_OPTS: "-Dgreenmail.setup.test.smtps -Dgreenmail.setup.test.imaps -Dgreenmail.hostname=0.0.0.0 -Dgreenmail.users.login=email -Dgreenmail.users=${DEMO_MAIL_USERS:-}"
+      GREENMAIL_OPTS: "-Dgreenmail.setup.test.smtps -Dgreenmail.setup.test.imaps -Dgreenmail.hostname=0.0.0.0 -Dgreenmail.users.login=email -Dgreenmail.auth.disabled"
     logging: *logging
 
   proxy:
