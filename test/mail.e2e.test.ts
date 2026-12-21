@@ -145,6 +145,8 @@ describe('outbox', () => {
 
   it('red: a hold rule waits for a manager above the sender', async () => {
     assert.equal((await api(hannah, 'POST', '/v1/mail-settings/rules', { name: 'Large amounts', kind: 'amount', amountOver: 10000, action: 'hold' })).status, 201);
+    // Other test files change team leads in parallel; make sure Sam reports to Tess again.
+    await db.query('UPDATE users SET team_lead_id = $2 WHERE id = $1', [samId, tessId]);
     const o = await send(sam, { to: ['client@c2client.test'], subject: `Discount ${stamp}`, text: 'You get a discount of € 25.000,00 this year.' });
     assert.equal(o.status, 'held');
     assert.ok(o.approverNames.length >= 2, JSON.stringify(o.approverNames));
