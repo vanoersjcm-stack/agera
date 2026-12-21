@@ -150,12 +150,12 @@ export async function send<T>(token: string | null, method: string, path: string
 }
 
 /**
- * Test files run in parallel against one dev database; tests that switch a tenant's edition hold this
- * cross-process lock so they don't flip each other's tenant mid-test. Returns the release function.
+ * Test files run in parallel against one dev database; a named cross-process lock keeps tests that change shared
+ * state (a tenant's edition, the acme team leads) from flipping it under each other. Returns the release function.
  */
-export async function tierLock(tenantId: string): Promise<() => void> {
+export async function fileLock(name: string): Promise<() => void> {
   const { openSync, closeSync, statSync, unlinkSync } = await import('node:fs');
-  const path = `/tmp/agera-tier-${tenantId}.lock`;
+  const path = `/tmp/agera-${name}.lock`;
   for (let i = 0; i < 2400; i++) {
     try {
       closeSync(openSync(path, 'wx'));
@@ -167,3 +167,9 @@ export async function tierLock(tenantId: string): Promise<() => void> {
   }
   throw new Error(`Timed out waiting for ${path}`);
 }
+
+/** Held by tests that switch a tenant's edition. */
+export const tierLock = (tenantId: string): Promise<() => void> => fileLock(`tier-${tenantId}`);
+
+/** Held by tests that change who leads whom in acme (Sam's team lead). */
+export const teamLeadLock = (): Promise<() => void> => fileLock('acme-team-leads');

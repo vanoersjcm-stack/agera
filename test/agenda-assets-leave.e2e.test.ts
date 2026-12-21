@@ -8,7 +8,8 @@ interface Event { id: string; assets: { assetId: string; bufferMinutes: number }
 interface Leave { id: string; status: string; userId: string }
 
 const stamp = Date.now();
-const base = new Date(Date.UTC(2031, 0, 6 + (stamp % 200) * 7, 9, 0));
+// A different week per run (about 50 years of Mondays), so visits moved by earlier runs don't occupy this run's slots.
+const base = new Date(Date.UTC(2031, 0, 6 + (stamp % 2600) * 7, 9, 0));
 const at = (h: number, m = 0) => new Date(base.getTime() + (h * 60 + m) * 60_000).toISOString();
 let hannah: string;
 let adam: string;
@@ -157,8 +158,8 @@ describe('mandatory meeting', () => {
     const mine = (await api<Full>(adam, 'GET', `/v1/calendar/events/${own.body.id}`)).body;
     assert.deepEqual(mine.overriddenBy.map((o) => o.eventId), [r.body.id]);
     assert.equal(mine.assets.length, 0, 'room taken over');
-    const moved = r.body.overrides.find((o) => o.kind === 'visit')?.detail ?? '';
-    assert.match(moved, new RegExp(`${at(48)} -> ${at(49)}`), 'moved to right after the meeting');
+    const moved = r.body.overrides.filter((o) => o.kind === 'visit').map((o) => o.detail ?? '');
+    assert.ok(moved.some((d) => d.includes(`${at(48)} -> ${at(49)}`)), `moved to right after the meeting: ${moved.join('; ')}`);
 
     assert.equal((await api(adam, 'POST', `/v1/calendar/events/${r.body.id}/respond`, { response: 'declined' })).status, 400);
     assert.equal((await api(adam, 'POST', `/v1/calendar/events/${r.body.id}/respond`, { response: 'unable' })).status, 400);

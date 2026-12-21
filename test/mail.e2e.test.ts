@@ -4,7 +4,7 @@ import { after, before, describe, it } from 'node:test';
 import { ImapFlow } from 'imapflow';
 import nodemailer from 'nodemailer';
 import pg from 'pg';
-import { ACME_TEST, api, getToken, waitFor } from './helpers.ts';
+import { ACME_TEST, api, getToken, teamLeadLock, waitFor } from './helpers.ts';
 
 const MAIL_HOST = process.env.TEST_MAIL_HOST ?? 'localhost';
 const stamp = Date.now();
@@ -50,7 +50,6 @@ before(async () => {
   const ids = await db.query(`SELECT id, email FROM users WHERE tenant_id = $1 AND email IN ('sam@acme.test', 'tess@acme.test')`, [ACME_TEST]);
   samId = ids.rows.find((r) => r.email === 'sam@acme.test').id;
   tessId = ids.rows.find((r) => r.email === 'tess@acme.test').id;
-  await db.query('UPDATE users SET team_lead_id = $2 WHERE id = $1', [samId, tessId]);
   const client = await api<{ id: string }>(sam, 'POST', '/v1/clients', { name: `Mail client ${stamp}`, lifecycle: 'prospect', email: 'client@c2client.test' });
   assert.equal(client.status, 201, JSON.stringify(client.body));
   clientId = client.body.id;
@@ -60,7 +59,6 @@ before(async () => {
 });
 
 after(async () => {
-  await db.query('UPDATE users SET team_lead_id = NULL WHERE id = $1', [samId]);
   await db.end();
 });
 
@@ -145,7 +143,9 @@ describe('outbox', () => {
 
   it('red: a hold rule waits for a manager above the sender', async () => {
     assert.equal((await api(hannah, 'POST', '/v1/mail-settings/rules', { name: 'Large amounts', kind: 'amount', amountOver: 10000, action: 'hold' })).status, 201);
-    // Other test files change team leads in parallel; make sure Sam reports to Tess again.
+    // Sam reports to Tess only while this test holds the team-lead lock (the portfolio test changes Sam's team lead too).
+    const release = await teamLeadLock();
+    try {
     await db.query('UPDATE users SET team_lead_id = $2 WHERE id = $1', [samId, tessId]);
     const o = await send(sam, { to: ['client@c2client.test'], subject: `Discount ${stamp}`, text: 'You get a discount of € 25.000,00 this year.' });
     assert.equal(o.status, 'held');
@@ -158,6 +158,10 @@ describe('outbox', () => {
     const a = await api<Outbox>(tess, 'POST', `/v1/mail/outbox/${o.id}/approve`, { comment: 'Fine' });
     assert.equal(a.body.status, 'sent', JSON.stringify(a.body));
     assert.equal((await db.query(`SELECT 1 FROM notifications WHERE user_id = $1 AND title LIKE $2`, [samId, `E-mail approved: Discount ${stamp}`])).rowCount, 1);
+    } finally {
+      await db.query('UPDATE users SET team_lead_id = NULL WHERE id = $1', [samId]);
+      release();
+    }
   });
 
   it('rejected: needs a reason, which the sender sees', async () => {

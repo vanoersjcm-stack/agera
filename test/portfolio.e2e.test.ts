@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { before, describe, it } from 'node:test';
-import { api, getToken } from './helpers.ts';
+import { after, before, describe, it } from 'node:test';
+import { api, getToken, teamLeadLock } from './helpers.ts';
 
 interface ClientRow { id: string; name: string; accountManagerId: string | null; sharedAccountManagers: { id: string }[] }
 
@@ -12,7 +12,11 @@ describe('sales portfolios: account managers, team leads and field reps see only
 
   const visibleClients = async (who: string) => new Set((await api<ClientRow[]>(tokens[who], 'GET', '/v1/clients')).body.map((c) => c.id));
 
+  let release: (() => void) | undefined;
+  after(() => release?.());
+
   before(async () => {
+    release = await teamLeadLock();
     for (const u of ['adam', 'sam', 'tess', 'hannah', 'fiona', 'alice']) {
       tokens[u] = await getToken(u, u);
       ids[u] = (await api<{ id: string }>(tokens[u], 'GET', '/users/me')).body.id;
