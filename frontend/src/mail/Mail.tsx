@@ -278,7 +278,7 @@ function LinkEditor({ thread, onChange }: { thread: MailThread; onChange: (t: Ma
   return (
     <div className="mail-linkbar">
       {thread.clientId ? (
-        <span>{t("Linked to")} <a href={`#${suiteBase()}/clients/${thread.clientId}`}>{thread.clientName}</a>{thread.dealTitle && <> · <a href={`#/nexus/deals/${thread.dealId}`}>{thread.dealTitle}</a></>}</span>
+        <span>{t("Linked to")} {thread.clientName ? <a href={`#${suiteBase()}/clients/${thread.clientId}`}>{thread.clientName}</a> : t("a client outside your portfolio")}{thread.dealTitle && <> · <a href={`#/nexus/deals/${thread.dealId}`}>{thread.dealTitle}</a></>}</span>
       ) : <span className="muted">{t("Not linked to a client: only you can see this conversation.")}</span>}
       {' '}<button className="link-button" onClick={() => setOpen(!open)}>{thread.clientId ? t("Change link") : t("Link to a client")}</button>
       {open && (

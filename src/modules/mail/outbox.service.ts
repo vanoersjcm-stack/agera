@@ -171,12 +171,13 @@ export class OutboxService {
         clientId ??= orig.client_id;
         dealId ??= orig.deal_id;
       }
+      // Links taken over from a message in your own mailbox stay, even for a client outside your portfolio.
       if (dealId) {
         const [d] = await m.query('SELECT client_id FROM deals WHERE tenant_id = $1 AND id = $2', [this.t, dealId]);
-        if (!d) throw new BadRequestException('dealId must be a deal you can see');
-        clientId ??= d.client_id;
+        if (!d && dealId === input.dealId) throw new BadRequestException('dealId must be a deal you can see');
+        clientId ??= d?.client_id ?? null;
       }
-      if (clientId) {
+      if (clientId && clientId === input.clientId) {
         const [c] = await m.query('SELECT 1 FROM clients WHERE tenant_id = $1 AND id = $2', [this.t, clientId]);
         if (!c) throw new BadRequestException('clientId must be a client you can see');
       }

@@ -1969,6 +1969,7 @@ const NL: Record<string, string> = {
   "SSL/TLS": "SSL/TLS",
   "STARTTLS": "STARTTLS",
   "Found in the domain's DNS records.": "Gevonden in de DNS-records van het domein.",
+  "a client outside your portfolio": "een klant buiten je portefeuille",
   "Mail is hosted at {provider}: filled in their servers.": "De mail draait bij {provider}: hun servers zijn ingevuld.",
   "Not published in DNS: filled in the usual mail.<domain> servers; check them with your provider.": "Niet gepubliceerd in DNS: de gebruikelijke mail.<domein>-servers zijn ingevuld; controleer ze bij je provider.",
   "Mail servers saved": "Mailservers opgeslagen",

@@ -180,8 +180,11 @@ describe('sync', () => {
     const other = await db.query(`SELECT id FROM users WHERE tenant_id = $1 AND email = 'hannah@acme.test'`, [ACME_TEST]);
     await db.query('UPDATE clients SET account_manager_id = $2 WHERE id = $1', [clientId, other.rows[0].id]);
     try {
-      const inbox = await api<{ items: { subject: string; clientId: string | null }[] }>(sam, 'GET', `/v1/mail/messages?folder=inbox&q=${encodeURIComponent(`Hello ${stamp}`)}`);
-      assert.ok(inbox.body.items.some((m) => m.clientId === clientId), JSON.stringify(inbox.body));
+      const inbox = await api<{ items: { id: string; subject: string; clientId: string | null }[] }>(sam, 'GET', `/v1/mail/messages?folder=inbox&q=${encodeURIComponent(`Hello ${stamp}`)}`);
+      const own = inbox.body.items.find((m) => m.clientId === clientId);
+      assert.ok(own, JSON.stringify(inbox.body));
+      const reply = await api<Outbox>(sam, 'POST', '/v1/mail/outbox', { to: ['client@c2client.test'], subject: `Re: ${own.subject}`, text: 'Noted.', replyToMessageId: own.id });
+      assert.equal(reply.status, 201, JSON.stringify(reply.body));
       const outbox = await api<{ subject: string }[]>(sam, 'GET', '/v1/mail/outbox');
       assert.ok(outbox.body.some((o) => o.subject === `Hello ${stamp}`));
     } finally {
