@@ -183,7 +183,7 @@ describe('sync', () => {
       const inbox = await api<{ items: { id: string; subject: string; clientId: string | null }[] }>(sam, 'GET', `/v1/mail/messages?folder=inbox&q=${encodeURIComponent(`Hello ${stamp}`)}`);
       const own = inbox.body.items.find((m) => m.clientId === clientId);
       assert.ok(own, JSON.stringify(inbox.body));
-      const reply = await api<Outbox>(sam, 'POST', '/v1/mail/outbox', { to: ['client@c2client.test'], subject: `Re: ${own.subject}`, text: 'Noted.', replyToMessageId: own.id });
+      const reply = await api<Outbox>(sam, 'POST', '/v1/mail/outbox', { to: ['client@c2client.test'], subject: `Re: ${own.subject}`, text: 'Noted.', replyToMessageId: own.id, clientId });
       assert.equal(reply.status, 201, JSON.stringify(reply.body));
       const outbox = await api<{ subject: string }[]>(sam, 'GET', '/v1/mail/outbox');
       assert.ok(outbox.body.some((o) => o.subject === `Hello ${stamp}`));

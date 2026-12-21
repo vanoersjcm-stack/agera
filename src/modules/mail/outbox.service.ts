@@ -164,8 +164,9 @@ export class OutboxService {
       if (!mb) throw new ConflictException('Connect your mailbox first: Preferences › My mailbox.');
       let { clientId, dealId } = input;
       let threadId: string | null = null;
+      let orig: { thread_id: string; client_id: string | null; deal_id: string | null } | undefined;
       if (input.replyToMessageId) {
-        const [orig] = await m.query('SELECT thread_id, client_id, deal_id FROM mail_messages WHERE tenant_id = $1 AND id = $2', [this.t, input.replyToMessageId]);
+        [orig] = await m.query('SELECT thread_id, client_id, deal_id FROM mail_messages WHERE tenant_id = $1 AND id = $2', [this.t, input.replyToMessageId]);
         if (!orig) throw new NotFoundException('The message you reply to was not found');
         threadId = orig.thread_id;
         clientId ??= orig.client_id;
@@ -174,10 +175,10 @@ export class OutboxService {
       // Links taken over from a message in your own mailbox stay, even for a client outside your portfolio.
       if (dealId) {
         const [d] = await m.query('SELECT client_id FROM deals WHERE tenant_id = $1 AND id = $2', [this.t, dealId]);
-        if (!d && dealId === input.dealId) throw new BadRequestException('dealId must be a deal you can see');
+        if (!d && dealId !== orig?.deal_id) throw new BadRequestException('dealId must be a deal you can see');
         clientId ??= d?.client_id ?? null;
       }
-      if (clientId && clientId === input.clientId) {
+      if (clientId && clientId === input.clientId && clientId !== orig?.client_id) {
         const [c] = await m.query('SELECT 1 FROM clients WHERE tenant_id = $1 AND id = $2', [this.t, clientId]);
         if (!c) throw new BadRequestException('clientId must be a client you can see');
       }
