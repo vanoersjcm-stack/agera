@@ -2,6 +2,7 @@
 # substitutes ${PUBLIC_URL}; nginx variables ($host, ...) are left untouched.
 #   /api/       -> NestJS backend (REST API, Swagger UI at /api/docs)
 #   /auth/      -> Keycloak (login, tokens, admin console)
+#   /testmail/  -> test webmail on the demo mail server (password-protected; demo-mail profile only)
 #   /browser, /hosting, /cool -> Collabora Online editor (LibreOffice in the browser)
 #   /           -> Agera Nexus web app (static files built into the proxy image)
 
@@ -60,6 +61,16 @@ server {
         set $backend http://backend:3000;
         proxy_pass $backend;
         proxy_read_timeout 60s;
+    }
+
+    # Test webmail on the internal demo mail server (only runs with ./deploy.sh seed-demo-mail); own password.
+    location ^~ /testmail/ {
+        auth_basic "Agera test mail";
+        auth_basic_user_file /etc/nginx/testmail.htpasswd;
+        client_max_body_size 25m;
+        set $testmail http://testmail:80;
+        rewrite ^/testmail/(.*)$ /$1 break;
+        proxy_pass $testmail;
     }
 
     location /auth/ {

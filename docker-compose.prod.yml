@@ -175,6 +175,26 @@ services:
       GREENMAIL_OPTS: "-Dgreenmail.setup.test.smtps -Dgreenmail.setup.test.imaps -Dgreenmail.hostname=0.0.0.0 -Dgreenmail.users.login=email -Dgreenmail.auth.disabled"
     logging: *logging
 
+  # Test webmail (Roundcube) on the demo mail server, at /testmail/ behind the proxy's password (TESTMAIL_PASSWORD).
+  # Sign in as any test address with any password: colleagues and client contacts alike.
+  testmail:
+    profiles: ["demo-mail"]
+    image: roundcube/roundcubemail:1.6.11-apache
+    restart: unless-stopped
+    depends_on: [demomail]
+    environment:
+      ROUNDCUBEMAIL_DEFAULT_HOST: ssl://demomail
+      ROUNDCUBEMAIL_DEFAULT_PORT: "3993"
+      ROUNDCUBEMAIL_SMTP_SERVER: ssl://demomail
+      ROUNDCUBEMAIL_SMTP_PORT: "3465"
+      ROUNDCUBEMAIL_DB_TYPE: sqlite
+      ROUNDCUBEMAIL_REQUEST_PATH: /testmail/
+      ROUNDCUBEMAIL_PLUGINS: archive
+    volumes:
+      - ./docker/roundcube/testmail.inc.php:/var/roundcube/config/testmail.inc.php:ro
+      - testmail-db:/var/roundcube/db
+    logging: *logging
+
   proxy:
     build:
       context: .
@@ -188,6 +208,7 @@ services:
       - "${HTTPS_PORT:-443}:443"
     volumes:
       - ./docker/nginx/certs:/etc/nginx/certs:ro
+      - ./docker/nginx/testmail.htpasswd:/etc/nginx/testmail.htpasswd:ro
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/healthz"]
       interval: 10s
@@ -243,6 +264,7 @@ services:
     logging: *logging
 
 volumes:
+  testmail-db:
   postgres_data:
   uploads:
   whisper_models:

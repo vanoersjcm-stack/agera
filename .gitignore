@@ -8,3 +8,4 @@ docker/nginx/acme/
 letsencrypt.log
 demo-logins.txt
 compliance-audit-*.md
+docker/nginx/testmail.htpasswd

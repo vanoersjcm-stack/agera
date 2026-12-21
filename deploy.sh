@@ -7,8 +7,8 @@
 #                                       create the first tenant and its platform-admin user
 #   ./deploy.sh seed-demo-extend            add extra EU/UK demo associates, clients, stores and third parties to
 #                                       Agera Demo (additive only: never deletes or changes existing data)
-#   ./deploy.sh seed-demo-mail              start the internal demo mail server and connect demo mailboxes in
-#                                       Agera Demo (Iris, Lotte, her team lead, Noah)
+#   ./deploy.sh seed-demo-mail              start the internal demo mail server and its test webmail (/testmail/,
+#                                       user testmail, TESTMAIL_PASSWORD) and connect the demo mailboxes
 #   ./deploy.sh seed-demo-financials [--tenant-domain <domain>] [--remove]
 #                                       demo financial plans ("[DEMO] ...") in an organisation; --remove deletes them
 #   ./deploy.sh seed-demo [--reset]         (re)create the demo organisations Agera Demo and Agera Demo Vanguard
@@ -203,9 +203,25 @@ ensure_mail_key() {
   ENV=()
 }
 
+# Password of the test webmail (/testmail/); the proxy always needs the password file, even without demo mail.
+ensure_testmail_password() {
+  load_env
+  local value=${ENV[TESTMAIL_PASSWORD]:-}
+  if [[ -z $value || $value == *__GENERATE__* ]]; then
+    value=$(random_secret | head -c 20)
+    info "Adding a generated TESTMAIL_PASSWORD to $ENV_FILE (user 'testmail' for ${ENV[PUBLIC_URL]:-}/testmail/)"
+    if grep -q '^TESTMAIL_PASSWORD=' "$ENV_FILE"; then sed -i "s|^TESTMAIL_PASSWORD=.*|TESTMAIL_PASSWORD=$value|" "$ENV_FILE"; else printf '\nTESTMAIL_PASSWORD=%s\n' "$value" >>"$ENV_FILE"; fi
+    ENV=()
+  fi
+  rm -rf docker/nginx/testmail.htpasswd
+  printf 'testmail:%s\n' "$(openssl passwd -apr1 "$value")" >docker/nginx/testmail.htpasswd
+  chmod 644 docker/nginx/testmail.htpasswd
+}
+
 cmd_up() {
   check_tools
   ensure_mail_key
+  ensure_testmail_password
   info "Validating $ENV_FILE"
   validate_env
   ensure_certs
@@ -394,7 +410,8 @@ cmd_seed_demo_mail() {
   validate_env
   [[ $(container_state backend) == running* ]] || die "the stack is not running; run ./deploy.sh first"
   info "Starting the internal demo mail server (demomail; no ports published, mail is kept in memory)"
-  compose --profile demo-mail up -d demomail
+  ensure_testmail_password
+  compose --profile demo-mail up -d demomail testmail
   sleep 8
   info "Connecting demo mailboxes in Agera Demo and sending a few client e-mails to them"
   compose exec -T -e SEED_DB_USER="${ENV[POSTGRES_USER]}" -e SEED_DB_PASSWORD="${ENV[POSTGRES_PASSWORD]}" backend node dist/seed/demo-mail.js
