@@ -57,7 +57,7 @@ import { formatDateTime } from './labels';
 import { prefetchAssignedVisits } from './offlinePrefetch';
 import { ErrorBoundary } from './ErrorBoundary';
 import { ApprovalDossier, ApprovalsView, ExceptionDossier, ExceptionsView, HealthView, NotificationBell } from './symphony/Workflow';
-import { MailButton, MailView } from './mail/Mail';
+import { EmailAccountsView, MailButton, MailView } from './mail/Mail';
 import { ActivityLogView, IntegrationsView, OrganisationsView, SymphonyOverview } from './symphony/SymphonyViews';
 
 function NotAvailable({ path }: { path: string }) {
@@ -128,6 +128,8 @@ function InternalView({ route, user }: { route: Route; user: UserContext }) {
       return <ActivityLogView route={route} />;
     case 'symphony/people':
       return user.role === 'admin' || user.isPlatformAdmin ? <PeopleView route={route} user={user} /> : <NotAvailable path={route.path} />;
+    case 'symphony/email-accounts':
+      return canEditFinancePlans(user) ? <EmailAccountsView /> : <NotAvailable path={route.path} />;
     case 'symphony/workspace':
       return canEditFinancePlans(user) ? <WorkspaceSetupView /> : <NotAvailable path={route.path} />;
     case 'symphony/organisations':

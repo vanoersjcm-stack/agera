@@ -27,7 +27,7 @@ function BusinessMailCard() {
         <h2>{t("Business e-mail (IMAP/SMTP)")}</h2>
         {active ? <span className="connected">{t("Active")}</span> : <span className="not-connected">{t("Not set up")}</span>}
       </div>
-      <p>{t("Each person sends and receives from their own company address inside Agera. Mail servers are set per Workspace; passwords are stored encrypted in this Workspace's data and are never shown again.")}</p>
+      <p>{t("Everyone sends and receives from their company address, or a shared one such as finance@, inside Agera. HQ manages all mailboxes centrally; passwords are stored encrypted in this Workspace's data and are never shown again.")}</p>
       {error && <p className="muted">{t("Only HQ admins can see the e-mail setup.")}</p>}
       {data && !data.keyConfigured && <p className="callout warn">{t("Connecting mailboxes is switched off on this server: set MAIL_SECRET_KEY in .env.production.")}</p>}
       {data && (
@@ -36,8 +36,8 @@ function BusinessMailCard() {
           <p className="muted"><strong>{t("Mailboxes:")}</strong> {tf("{n} connected", { n: connected })}{failing > 0 && <span className="error"> · {tf("{n} with an error", { n: failing })}</span>}</p>
         </>
       )}
-      <p className="muted"><strong>{t("Add or change:")}</strong> {t("HQ adds each mail domain and its servers in Workspace setup › E-mail, with Test. Each person then connects their own mailbox under Preferences › My mailbox.")}</p>
-      <a className="button-link secondary" href="#/symphony/workspace?section=email">{t("Open e-mail setup")}</a>
+      <p className="muted"><strong>{t("Add or change:")}</strong> {t("HQ adds each mail domain and its servers, connects each person's mailbox and the shared mailboxes in Governance & admin › E-mail accounts, with Test. People cannot connect or change a mailbox themselves.")}</p>
+      <a className="button-link secondary" href="#/symphony/email-accounts">{t("Open e-mail setup")}</a>
     </div>
   );
 }

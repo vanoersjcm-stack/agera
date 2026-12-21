@@ -1,8 +1,8 @@
 /** E-mail in Agera: own mailbox (Inbox, Sent), the outbox with its check status, approvals of held mail, compose, and mail history per client or deal. */
 import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
 import {
-  api, type MailDomain, type MailDomainInput, type MailRule, type MailRuleInput, type MailSecurity, type MailSummary, type MailThread,
-  type MailThreadMessage, type MyMailbox, type OutboxItem, type OutboxStatus, type OutgoingMail,
+  api, type Mailbox, type MailDomain, type MailDomainInput, type MailRule, type MailRuleInput, type MailSecurity, type MailSummary, type MailThread,
+  type MailThreadMessage, type MyMailbox, type OutboxItem, type OutboxStatus, type OutgoingMail, type UserAccount,
 } from '../api';
 import { formatDateTime } from '../labels';
 import { ViewFrame } from '../Layout';
@@ -32,6 +32,10 @@ export function OutboxBadge({ status }: { status: OutboxStatus }) {
 }
 
 const mailPath = (params = '') => `${suiteBase()}/mail${params}`;
+
+/** Mailboxes the signed-in person can work with: their own first, then shared ones. */
+const usableMailboxes = (d: MyMailbox | null | undefined): Mailbox[] =>
+  d ? [d.mailbox, ...d.shared].filter((b): b is Mailbox => !!b && b.status !== 'disconnected') : [];
 
 /** Whether the signed-in person has connected their own mailbox (then Agera sends from it, through the outbox). */
 export function useMyMailbox(): { connected: boolean; address: string | null } {
@@ -98,23 +102,35 @@ export function MailView({ route }: { route: Route }) {
     { id: 'outbox', label: s && s.review + s.failed + s.held ? tf("Outbox ({n})", { n: s.review + s.failed + s.held }) : t("Outbox") },
     { id: 'approvals', label: s?.approvals ? tf("To approve ({n})", { n: s.approvals }) : t("To approve") },
   ];
-  const connected = !!mine.data?.mailbox && mine.data.mailbox.status !== 'disconnected';
+  const usable = usableMailboxes(mine.data);
+  const connected = usable.length > 0;
+  const current = usable.find((b) => b.id === route.params.get('mb')) ?? usable[0] ?? null;
+  const sharedId = current && current.kind === 'shared' ? current.id : null;
   return (
     <ViewFrame
       title={t("Mail")}
       subtitle={t("Your own mailbox inside Agera: mail to and from clients is kept with the client and deal")}
       crumbs={[suiteCrumb(), { label: t("Mail") }]}
-      actions={connected ? <button className="primary" onClick={() => setCompose({})}>{t("+ New e-mail")}</button> : undefined}
+      actions={connected ? <button className="primary" onClick={() => setCompose({ mailboxId: sharedId })}>{t("+ New e-mail")}</button> : undefined}
     >
       {!mine.data && <Loading error={mine.error} />}
-      {mine.data && !connected && <MailboxPanel data={mine.data} onChange={mine.reload} intro />}
-      {mine.data && connected && (
+      {mine.data && !connected && <MailboxStatus data={mine.data} intro />}
+      {mine.data && connected && current && (
         <>
-          {mine.data.mailbox?.status === 'error' && <p className="callout warn">{tf("Your mailbox cannot be reached: {error}", { error: mine.data.mailbox.lastError ?? '' })} {t("Check My mailbox below.")}</p>}
+          {current.status === 'error' && <p className="callout warn">{tf("Mailbox {address} cannot be reached: {error}", { address: current.address, error: current.lastError ?? '' })} {t("Your administrator can check it in Governance & admin › E-mail accounts.")}</p>}
+          {usable.length > 1 && (
+            <div className="list-toolbar">
+              <label>{t("Mailbox")}{' '}
+                <select aria-label={t("Mailbox")} value={current.id} onChange={(e) => (setPage(1), go({ mb: e.target.value, thread: null, outbox: null }))}>
+                  {usable.map((b) => <option key={b.id} value={b.id}>{b.kind === 'shared' ? tf("{address} (shared)", { address: b.address }) : b.address}</option>)}
+                </select>
+              </label>
+            </div>
+          )}
           <Tabs tabs={tabs} active={box} onChange={(id) => (setPage(1), go({ box: id, thread: null, outbox: null }))} />
           <div className="mail-layout">
             <div className="mail-list">
-              {(box === 'inbox' || box === 'sent') && <MessageList folder={box} q={q} setQ={(v) => (setQ(v), setPage(1))} page={page} setPage={setPage} active={threadId} onOpen={(id) => go({ thread: id })} />}
+              {(box === 'inbox' || box === 'sent') && <MessageList key={current.id} mailboxId={sharedId} folder={box} q={q} setQ={(v) => (setQ(v), setPage(1))} page={page} setPage={setPage} active={threadId} onOpen={(id) => go({ thread: id })} />}
               {box === 'outbox' && <OutboxList active={outboxId} onOpen={(id) => go({ outbox: id })} />}
               {box === 'approvals' && <ApprovalList active={outboxId} onOpen={(id) => go({ outbox: id })} />}
             </div>
@@ -128,8 +144,8 @@ export function MailView({ route }: { route: Route }) {
             </div>
           </div>
           <details className="card-panel mail-settings-details">
-            <summary>{tf("My mailbox: {address}", { address: mine.data.mailbox!.address })}</summary>
-            <MailboxPanel data={mine.data} onChange={mine.reload} />
+            <summary>{tf("My mailbox: {address}", { address: mine.data.mailbox?.address ?? current.address })}</summary>
+            <MailboxStatus data={mine.data} />
           </details>
         </>
       )}
@@ -138,8 +154,8 @@ export function MailView({ route }: { route: Route }) {
   );
 }
 
-function MessageList({ folder, q, setQ, page, setPage, active, onOpen }: { folder: 'inbox' | 'sent'; q: string; setQ: (v: string) => void; page: number; setPage: (p: number) => void; active: string | null; onOpen: (threadId: string) => void }) {
-  const list = useLoad(() => api.mailMessages(folder, q, page), [folder, q, page, active]);
+function MessageList({ mailboxId, folder, q, setQ, page, setPage, active, onOpen }: { mailboxId: string | null; folder: 'inbox' | 'sent'; q: string; setQ: (v: string) => void; page: number; setPage: (p: number) => void; active: string | null; onOpen: (threadId: string) => void }) {
+  const list = useLoad(() => api.mailMessages(folder, q, page, mailboxId), [mailboxId, folder, q, page, active]);
   const pages = list.data ? Math.max(1, Math.ceil(list.data.total / 50)) : 1;
   return (
     <>
@@ -385,10 +401,13 @@ export function ComposeDrawer({ initial, onClose, onDone }: { initial: Partial<O
   const mine = useLoad(() => api.myMailbox(), []);
   const { notify } = useShell();
   const { busy, error, run } = useAction();
-  const connected = !!mine.data?.mailbox && mine.data.mailbox.status !== 'disconnected';
+  const usable = usableMailboxes(mine.data);
+  const connected = usable.length > 0;
+  const [fromId, setFromId] = useState<string | null>(initial.mailboxId ?? null);
+  const from = usable.find((b) => b.id === fromId) ?? usable[0] ?? null;
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    const o = await run(() => api.sendOutgoing({ ...initial, to: splitAddresses(to), cc: splitAddresses(cc), subject, text, files }));
+    const o = await run(() => api.sendOutgoing({ ...initial, mailboxId: from?.kind === 'shared' ? from.id : null, to: splitAddresses(to), cc: splitAddresses(cc), subject, text, files }));
     if (!o) return;
     refreshBadge();
     if (o.status === 'sent') {
@@ -415,10 +434,17 @@ export function ComposeDrawer({ initial, onClose, onDone }: { initial: Partial<O
   return (
     <Drawer title={initial.replyToMessageId ? t("Reply") : initial.forwardMessageId ? t("Forward") : t("New e-mail")} onClose={onClose}>
       {!mine.data && <Loading error={mine.error} />}
-      {mine.data && !connected && <MailboxPanel data={mine.data} onChange={mine.reload} intro />}
-      {mine.data && connected && (
+      {mine.data && !connected && <MailboxStatus data={mine.data} intro />}
+      {mine.data && connected && from && (
         <form onSubmit={submit}>
-          <p className="muted small">{tf("From {address}. Outgoing mail is checked against the Workspace rules before it is sent.", { address: mine.data.mailbox!.address })}</p>
+          {usable.length > 1 && (
+            <Field label={t("From")}>
+              <select value={from.id} onChange={(e) => setFromId(e.target.value)}>
+                {usable.map((b) => <option key={b.id} value={b.id}>{b.kind === 'shared' ? tf("{address} (shared)", { address: b.address }) : b.address}</option>)}
+              </select>
+            </Field>
+          )}
+          <p className="muted small">{tf("From {address}. Outgoing mail is checked against the Workspace rules before it is sent.", { address: from.address })}</p>
           <Field label={t("To")} hint={t("Separate addresses with a comma")}><input required value={to} onChange={(e) => setTo(e.target.value)} /></Field>
           <Field label={t("Cc")}><input value={cc} onChange={(e) => setCc(e.target.value)} /></Field>
           <Field label={t("Subject")}><input required maxLength={500} value={subject} onChange={(e) => setSubject(e.target.value)} /></Field>
@@ -440,72 +466,31 @@ export function ComposeDrawer({ initial, onClose, onDone }: { initial: Partial<O
 
 /* ---------- My mailbox ---------- */
 
-export function MailboxPanel({ data, onChange, intro }: { data: MyMailbox; onChange: () => void; intro?: boolean }) {
+const STATUS_BADGE = (m: Mailbox) => (
+  <span className={`badge tone-${m.status === 'connected' ? 'good' : m.status === 'error' ? 'bad' : 'muted'}`}>{m.status === 'connected' ? t("Connected") : m.status === 'error' ? t("Error") : t("Disconnected")}</span>
+);
+
+/** Read only: mailboxes are connected by the administrator, never by the person themselves. */
+export function MailboxStatus({ data, intro }: { data: MyMailbox; intro?: boolean }) {
   const mb = data.mailbox && data.mailbox.status !== 'disconnected' ? data.mailbox : null;
-  const [address, setAddress] = useState(data.mailbox?.address ?? '');
-  const [displayName, setDisplayName] = useState(data.mailbox?.displayName ?? '');
-  const [username, setUsername] = useState(data.mailbox && data.mailbox.username !== data.mailbox.address ? data.mailbox.username : '');
-  const [password, setPassword] = useState('');
-  const [editing, setEditing] = useState(!mb);
-  const [test, setTest] = useState<{ imap: string | null; smtp: string | null } | null>(null);
-  const { notify } = useShell();
-  const { busy, error, run } = useAction();
-  const body = () => ({ address: address.trim(), displayName: displayName.trim() || null, username: username.trim() || null, password: password || null });
-  const connect = async (e: FormEvent) => {
-    e.preventDefault();
-    const r = await run(() => api.connectMailbox(body()));
-    if (r) (notify(t("Mailbox connected")), setPassword(''), setEditing(false), onChange(), refreshBadge());
-  };
-  const disconnect = async () => {
-    if (!window.confirm(t("Disconnect your mailbox? Agera forgets your password and stops syncing. Mail already linked to clients stays."))) return;
-    if ((await run(() => api.disconnectMailbox())) !== undefined) (notify(t("Mailbox disconnected")), onChange(), refreshBadge());
-  };
-  const notice = <p className="muted small">{t("Outgoing mail sent from Agera is checked against the Workspace rules and may need a manager's approval. Mail linked to a client becomes part of that client's history.")}</p>;
-  if (!data.keyConfigured) return <p className="callout warn">{t("Connecting mailboxes is switched off on this server: the administrator has to set MAIL_SECRET_KEY.")}</p>;
   return (
     <section className={intro ? 'card-panel' : undefined}>
-      {intro && <h2>{t("Connect your mailbox")}</h2>}
-      {intro && <p>{t("Send and receive your business e-mail inside Agera. Your mail server stays the master copy, so Outlook, Thunderbird or your phone keep working.")}</p>}
-      {mb && (
+      {intro && <h2>{t("No mailbox connected yet")}</h2>}
+      {mb ? (
         <p>
-          <span className={`badge tone-${mb.status === 'connected' ? 'good' : 'bad'}`}>{mb.status === 'connected' ? t("Connected") : t("Error")}</span>{' '}
-          <strong>{mb.address}</strong>{' '}
+          {STATUS_BADGE(mb)} <strong>{mb.address}</strong>{' '}
           <span className="muted">{mb.lastSyncAt ? tf("last sync {date}", { date: formatDateTime(mb.lastSyncAt) }) : t("first sync starts within a minute")}</span>
           {mb.lastError && <span className="error"> · {mb.lastError}</span>}
         </p>
+      ) : <p>{t("You have no own mailbox in Agera yet.")}</p>}
+      {data.shared.length > 0 && (
+        <>
+          <p className="muted small">{t("Shared mailboxes you may read and send from:")}</p>
+          <ul className="plain-list">{data.shared.map((b) => <li key={b.id}>{STATUS_BADGE(b)} {b.address}{b.displayName && <span className="muted"> · {b.displayName}</span>}</li>)}</ul>
+        </>
       )}
-      {!editing && mb && (
-        <div className="form-actions start">
-          <button className="secondary" onClick={() => setEditing(true)}>{t("Change password or settings")}</button>
-          <button className="danger" disabled={busy} onClick={() => void disconnect()}>{t("Disconnect")}</button>
-        </div>
-      )}
-      {editing && (
-        <form onSubmit={connect}>
-          {data.domains.length === 0 && <p className="callout warn">{t("No mail server is set up for this Workspace yet. Ask HQ to add your domain under Symphony › Workspace setup › E-mail.")}</p>}
-          {data.domains.length > 0 && <p className="muted small">{tf("Domains set up for this Workspace: {domains}", { domains: data.domains.join(', ') })}</p>}
-          <Field label={t("E-mail address")}><input type="email" required autoComplete="email" value={address} onChange={(e) => setAddress(e.target.value)} /></Field>
-          <Field label={t("Name shown to recipients")}><input value={displayName} onChange={(e) => setDisplayName(e.target.value)} /></Field>
-          <Field label={t("User name")} hint={t("Leave empty when it is your e-mail address")}><input autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} /></Field>
-          <Field label={t("Password")} hint={mb ? t("Leave empty to keep the stored password") : t("Stored encrypted; never shown again")}>
-            <input type="password" autoComplete="current-password" required={!mb} value={password} onChange={(e) => setPassword(e.target.value)} />
-          </Field>
-          {test && (
-            <ul className="plain-list">
-              <li>{test.imap ? `✗ ${t("Receiving (IMAP)")}: ${test.imap}` : `✓ ${t("Receiving (IMAP) works")}`}</li>
-              <li>{test.smtp ? `✗ ${t("Sending (SMTP)")}: ${test.smtp}` : `✓ ${t("Sending (SMTP) works")}`}</li>
-            </ul>
-          )}
-          {notice}
-          <ErrorText error={error} />
-          <div className="form-actions start">
-            {mb && <button type="button" className="secondary" onClick={() => setEditing(false)}>{t("Cancel")}</button>}
-            <button type="button" className="secondary" disabled={busy || !address || (!password && !mb)} onClick={() => void run(() => api.testMailbox(body())).then((r) => r && setTest(r))}>{t("Test connection")}</button>
-            <button className="primary" disabled={busy || data.domains.length === 0}>{t("Connect")}</button>
-          </div>
-        </form>
-      )}
-      {!editing && notice}
+      <p className="muted small">{t("Mailboxes are connected and changed by your administrator in Governance & admin › E-mail accounts. Ask them if your address is missing or shows an error.")}</p>
+      <p className="muted small">{t("Outgoing mail sent from Agera is checked against the Workspace rules and may need a manager's approval. Mail linked to a client becomes part of that client's history.")}</p>
     </section>
   );
 }
@@ -516,7 +501,7 @@ export function MyMailboxSection() {
   return (
     <fieldset className="prefs-mailbox">
       <legend>{t("My mailbox")}</legend>
-      {mine.data ? <MailboxPanel data={mine.data} onChange={mine.reload} /> : <Loading error={mine.error} />}
+      {mine.data ? <MailboxStatus data={mine.data} /> : <Loading error={mine.error} />}
     </fieldset>
   );
 }
@@ -558,7 +543,7 @@ export function EmailHistory({ clientId, dealId, defaultTo }: { clientId?: strin
   );
 }
 
-/* ---------- Symphony › Workspace setup › E-mail ---------- */
+/* ---------- Governance & admin › E-mail accounts (HQ) ---------- */
 
 const RULE_KIND: Record<MailRule['kind'], () => string> = {
   phrase: () => t("Words or phrases"),
@@ -575,16 +560,61 @@ const ROLES = live(() => [
 
 const EMPTY_DOMAIN: MailDomainInput = { domain: '', imapHost: '', imapPort: 993, imapSecurity: 'tls', smtpHost: '', smtpPort: 587, smtpSecurity: 'starttls', allowSelfSigned: false };
 
-export function WorkspaceEmailSettings() {
+/** Symphony › E-mail accounts: mail servers, every person's mailbox, shared mailboxes, outgoing checks and history. */
+export function EmailAccountsView() {
+  return (
+    <ViewFrame
+      title={t("E-mail accounts")}
+      subtitle={t("Set up by HQ only: people cannot connect or change a mailbox themselves")}
+      crumbs={[{ label: t("Symphony"), href: '#/symphony' }, { label: t("E-mail accounts") }]}
+    >
+      <MailAdminSettings />
+    </ViewFrame>
+  );
+}
+
+export type MailboxEdit = { mailbox: Mailbox | null; kind: Mailbox['kind']; ownerId: string | null; ownerName: string | null; address: string; displayName: string };
+
+function MailAdminSettings() {
   const s = useLoad(() => api.mailSettings(), []);
+  const people = useLoad(() => api.userAccounts({ status: 'active', limit: 100 }), []);
+  const [edit, setEdit] = useState<MailboxEdit | null>(null);
+  const [boxTests, setBoxTests] = useState<Record<string, { imap: string | null; smtp: string | null } | 'busy'>>({});
   const [domain, setDomain] = useState<MailDomain | MailDomainInput | null>(null);
   const [rule, setRule] = useState<MailRule | MailRuleInput | null>(null);
   const [days, setDays] = useState<number | null>(null);
   const [tests, setTests] = useState<Record<string, { imap: string | null; smtp: string | null } | 'busy'>>({});
   const { notify } = useShell();
   const { busy, error, run } = useAction();
-  if (!s.data) return <section className="card-panel" id="email"><h2>{t("E-mail")}</h2><Loading error={s.error} /></section>;
+  if (!s.data) return <section className="card-panel" id="email"><Loading error={s.error} /></section>;
   const d = s.data;
+  const staff = (people.data?.items ?? []).filter((a) => a.role !== 'CLIENT_VIEWER');
+  const shared = d.mailboxes.filter((m) => m.kind === 'shared');
+  const testBox = async (m: Mailbox) => {
+    setBoxTests((x) => ({ ...x, [m.id]: 'busy' }));
+    const r = await api.testMailbox(m.id, { address: m.address, username: m.username, password: null }).catch((e: Error) => ({ imap: e.message, smtp: e.message }));
+    setBoxTests((x) => ({ ...x, [m.id]: r }));
+  };
+  const disconnect = (m: Mailbox) => {
+    if (!window.confirm(tf("Disconnect {address}? Agera forgets the password and stops syncing and sending. Mail already linked to clients stays.", { address: m.address }))) return;
+    void run(() => api.disconnectMailbox(m.id)).then((r) => r !== undefined && (notify(t("Mailbox disconnected")), s.reload(), refreshBadge()));
+  };
+  const boxActions = (m: Mailbox | null, start: () => void) => {
+    const r = m ? boxTests[m.id] : undefined;
+    return (
+      <>
+        <button className="link-button" onClick={start}>{m && m.status !== 'disconnected' ? t("Change") : t("Connect")}</button>
+        {m && m.status !== 'disconnected' && (
+          <>
+            {' '}<button className="link-button" disabled={r === 'busy'} onClick={() => void testBox(m)}>{r === 'busy' ? t("Testing…") : t("Test")}</button>
+            {' '}<button className="link-button danger" disabled={busy} onClick={() => disconnect(m)}>{t("Disconnect")}</button>
+          </>
+        )}
+        {r && r !== 'busy' && (r.imap || r.smtp ? <div className="error small">{[r.imap && `IMAP: ${r.imap}`, r.smtp && `SMTP: ${r.smtp}`].filter(Boolean).join(' · ')}</div> : <div><span className="badge tone-good">{t("Both servers answer")}</span></div>)}
+      </>
+    );
+  };
+  const lastSync = (m: Mailbox | undefined) => (m?.lastSyncAt ? formatDateTime(m.lastSyncAt) : '—');
   const testDomain = async (id: string) => {
     setTests({ ...tests, [id]: 'busy' });
     const r = await api.testMailDomain(id).catch((e: Error) => ({ imap: e.message, smtp: e.message }));
@@ -592,8 +622,7 @@ export function WorkspaceEmailSettings() {
   };
   return (
     <section className="card-panel" id="email">
-      <h2>{t("E-mail")}</h2>
-      <p className="muted">{t("Users connect their own mailbox (IMAP/SMTP) under Preferences › My mailbox. Add the mail servers of every domain your people use; one Workspace can have several domains.")}</p>
+      <p className="muted">{t("Mailboxes are managed centrally here. Add the mail servers of every domain your people use (one Workspace can have several domains), then connect each person's mailbox and the shared mailboxes. Passwords are stored encrypted in this Workspace and are never shown again.")}</p>
       {!d.keyConfigured && <p className="callout warn">{t("Connecting mailboxes is switched off on this server: set MAIL_SECRET_KEY in .env.production.")}</p>}
       <h3>{t("Mail servers per domain")}</h3>
       {d.domains.length === 0 && <p className="muted">{t("No domain yet.")}</p>}
@@ -622,21 +651,47 @@ export function WorkspaceEmailSettings() {
       )}
       <div className="form-actions start"><button type="button" className="secondary" onClick={() => setDomain({ ...EMPTY_DOMAIN })}>{t("+ Add domain")}</button></div>
 
-      <h3>{t("Connected mailboxes")}</h3>
-      {d.mailboxes.length === 0 ? <p className="muted">{t("Nobody has connected a mailbox yet.")}</p> : (
+      <h3>{t("Mailbox per person")}</h3>
+      {!people.data && <Loading error={people.error} />}
+      {people.data && (
         <TableWrap><table className="grid">
-          <thead><tr><th>{t("Person")}</th><th>{t("Address")}</th><th>{t("Status")}</th><th>{t("Last sync")}</th></tr></thead>
+          <thead><tr><th>{t("Person")}</th><th>{t("Mailbox")}</th><th>{t("Status")}</th><th>{t("Last sync")}</th><th /></tr></thead>
           <tbody>
-            {d.mailboxes.map((m) => (
+            {staff.map((a) => {
+              const m = d.mailboxes.find((x) => x.kind === 'personal' && x.ownerId === a.id);
+              return (
+                <tr key={a.id}>
+                  <td>{a.name}<div className="muted small">{a.email}</div></td>
+                  <td>{m ? m.address : <span className="muted">{t("None")}</span>}</td>
+                  <td>{m ? STATUS_BADGE(m) : '—'}{m?.lastError && <div className="error small">{m.lastError}</div>}</td>
+                  <td>{lastSync(m)}</td>
+                  <td>{boxActions(m ?? null, () => setEdit({ mailbox: m ?? null, kind: 'personal', ownerId: a.id, ownerName: a.name, address: m?.address ?? a.email, displayName: m?.displayName ?? a.name }))}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table></TableWrap>
+      )}
+
+      <h3>{t("Shared mailboxes")}</h3>
+      <p className="muted">{t("Addresses such as finance@ or info@ that several people read and send from. Choose who may use each one.")}</p>
+      {shared.length === 0 ? <p className="muted">{t("No shared mailbox yet.")}</p> : (
+        <TableWrap><table className="grid">
+          <thead><tr><th>{t("Mailbox")}</th><th>{t("Who may use it")}</th><th>{t("Status")}</th><th>{t("Last sync")}</th><th /></tr></thead>
+          <tbody>
+            {shared.map((m) => (
               <tr key={m.id}>
-                <td>{m.ownerName ?? '—'}</td><td>{m.address}</td>
-                <td><span className={`badge tone-${m.status === 'connected' ? 'good' : m.status === 'error' ? 'bad' : 'muted'}`}>{m.status === 'connected' ? t("Connected") : m.status === 'error' ? t("Error") : t("Disconnected")}</span>{m.lastError && <div className="error small">{m.lastError}</div>}</td>
-                <td>{m.lastSyncAt ? formatDateTime(m.lastSyncAt) : '—'}</td>
+                <td><strong>{m.address}</strong>{m.displayName && <div className="muted small">{m.displayName}</div>}</td>
+                <td>{m.memberNames.length ? m.memberNames.join(', ') : <span className="muted">{t("Nobody yet")}</span>}</td>
+                <td>{STATUS_BADGE(m)}{m.lastError && <div className="error small">{m.lastError}</div>}</td>
+                <td>{lastSync(m)}</td>
+                <td>{boxActions(m, () => setEdit({ mailbox: m, kind: 'shared', ownerId: null, ownerName: null, address: m.address, displayName: m.displayName ?? '' }))}</td>
               </tr>
             ))}
           </tbody>
         </table></TableWrap>
       )}
+      <div className="form-actions start"><button type="button" className="secondary" disabled={d.domains.length === 0} onClick={() => setEdit({ mailbox: null, kind: 'shared', ownerId: null, ownerName: null, address: '', displayName: '' })}>{t("+ Add shared mailbox")}</button></div>
 
       <h3>{t("Checks on outgoing mail")}</h3>
       <p className="muted">{t("Every e-mail sent from Agera is checked against these rules first. Warn: the sender sees an orange notice and decides. Hold: red, the e-mail waits until the sender's team lead, a manager above them or HQ approves it. Mail sent directly from Outlook or a phone is not checked.")}</p>
@@ -665,6 +720,7 @@ export function WorkspaceEmailSettings() {
       </Field>
       {days !== null && days !== d.syncDays && <button type="button" className="secondary" disabled={busy} onClick={() => void run(() => api.saveMailSyncDays(days)).then((r) => r !== undefined && (notify(t("Saved")), s.reload(), setDays(null)))}>{t("Save")}</button>}
       <ErrorText error={error} />
+      {edit && <MailboxDrawer edit={edit} domains={d.domains.map((x) => x.domain)} people={staff} onClose={() => setEdit(null)} onSaved={() => (setEdit(null), s.reload(), refreshBadge())} />}
       {domain && <DomainDrawer initial={domain} onClose={() => setDomain(null)} onSaved={() => (setDomain(null), s.reload())} />}
       {rule && <RuleDrawer initial={rule} onClose={() => setRule(null)} onSaved={() => (setRule(null), s.reload())} />}
     </section>
@@ -677,6 +733,64 @@ function Security({ value, onChange }: { value: MailSecurity; onChange: (v: Mail
       <option value="tls">{t("SSL/TLS")}</option>
       <option value="starttls">{t("STARTTLS")}</option>
     </select>
+  );
+}
+
+/** Connect or change one mailbox. Only HQ uses this; the login is tested before it is saved. */
+export function MailboxDrawer({ edit, domains, people, onClose, onSaved }: { edit: MailboxEdit; domains: string[]; people: UserAccount[]; onClose: () => void; onSaved: () => void }) {
+  const mb = edit.mailbox && edit.mailbox.status !== 'disconnected' ? edit.mailbox : null;
+  const [address, setAddress] = useState(edit.address);
+  const [displayName, setDisplayName] = useState(edit.displayName);
+  const [username, setUsername] = useState(edit.mailbox && edit.mailbox.username !== edit.mailbox.address ? edit.mailbox.username : '');
+  const [password, setPassword] = useState('');
+  const [members, setMembers] = useState<string[]>(edit.mailbox?.memberIds ?? []);
+  const [test, setTest] = useState<{ imap: string | null; smtp: string | null } | null>(null);
+  const { notify } = useShell();
+  const { busy, error, run } = useAction();
+  const login = () => ({ address: address.trim(), username: username.trim() || null, password: password || null });
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    const r = await run(() => api.saveMailbox(edit.mailbox?.id ?? null, { ...login(), kind: edit.kind, ownerId: edit.ownerId, displayName: displayName.trim() || null, memberIds: members }));
+    if (r) (notify(tf("Mailbox {address} connected", { address: r.address })), onSaved());
+  };
+  const title = edit.kind === 'shared'
+    ? (edit.mailbox ? tf("Shared mailbox {address}", { address: edit.mailbox.address }) : t("Add shared mailbox"))
+    : tf("Mailbox of {name}", { name: edit.ownerName ?? '' });
+  return (
+    <Drawer title={title} onClose={onClose}>
+      <form onSubmit={submit}>
+        {domains.length === 0 && <p className="callout warn">{t("Add the mail servers of this domain first, under Mail servers per domain.")}</p>}
+        {domains.length > 0 && <p className="muted small">{tf("Domains set up for this Workspace: {domains}", { domains: domains.join(', ') })}</p>}
+        <Field label={t("E-mail address")}><input type="email" required value={address} onChange={(e) => setAddress(e.target.value)} /></Field>
+        <Field label={t("Name shown to recipients")}><input value={displayName} onChange={(e) => setDisplayName(e.target.value)} /></Field>
+        <Field label={t("User name")} hint={t("Leave empty when it is the e-mail address")}><input autoComplete="off" value={username} onChange={(e) => setUsername(e.target.value)} /></Field>
+        <Field label={t("Password")} hint={mb ? t("Leave empty to keep the stored password") : t("Stored encrypted; never shown again")}>
+          <input type="password" autoComplete="new-password" required={!mb} value={password} onChange={(e) => setPassword(e.target.value)} />
+        </Field>
+        {edit.kind === 'shared' && (
+          <fieldset>
+            <legend>{t("Who may read and send from it")}</legend>
+            {people.map((p) => (
+              <label key={p.id} className="check-row">
+                <input type="checkbox" checked={members.includes(p.id)} onChange={(e) => setMembers(e.target.checked ? [...members, p.id] : members.filter((x) => x !== p.id))} /> {p.name} <span className="muted small">{p.email}</span>
+              </label>
+            ))}
+          </fieldset>
+        )}
+        {test && (
+          <ul className="plain-list">
+            <li>{test.imap ? `✗ ${t("Receiving (IMAP)")}: ${test.imap}` : `✓ ${t("Receiving (IMAP) works")}`}</li>
+            <li>{test.smtp ? `✗ ${t("Sending (SMTP)")}: ${test.smtp}` : `✓ ${t("Sending (SMTP) works")}`}</li>
+          </ul>
+        )}
+        <ErrorText error={error} />
+        <div className="form-actions">
+          <button type="button" className="secondary" onClick={onClose}>{t("Cancel")}</button>
+          <button type="button" className="secondary" disabled={busy || !address || (!password && !mb)} onClick={() => void run(() => api.testMailbox(edit.mailbox?.id ?? null, login())).then((r) => r && setTest(r))}>{t("Test connection")}</button>
+          <button className="primary" disabled={busy || domains.length === 0}>{busy ? t("Testing…") : t("Connect")}</button>
+        </div>
+      </form>
+    </Drawer>
   );
 }
 
@@ -777,7 +891,7 @@ function RuleDrawer({ initial, onClose, onSaved }: { initial: MailRule | MailRul
 export function MailAction({ initial, mailto, className, children }: { initial: Partial<OutgoingMail>; mailto: string; className?: string; children: ReactNode }) {
   const box = useMyMailbox();
   const [open, setOpen] = useState(false);
-  if (!box.connected) return <a className={className ?? 'button-link'} href={mailto} title={t("Opens your e-mail program. Connect your mailbox under Preferences › My mailbox to send from Agera.")}>{children}</a>;
+  if (!box.connected) return <a className={className ?? 'button-link'} href={mailto} title={t("Opens your e-mail program. To send from Agera, your administrator connects your mailbox in Governance & admin › E-mail accounts.")}>{children}</a>;
   return (
     <>
       <button type="button" className={className ?? 'link-button'} onClick={() => setOpen(true)}>{children}</button>

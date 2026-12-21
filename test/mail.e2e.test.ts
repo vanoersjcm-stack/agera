@@ -18,6 +18,7 @@ let clientId: string;
 let dealId: string;
 let tessId: string;
 let samId: string;
+let tessBox: string;
 
 const smtp = (user: string, pass: string) => nodemailer.createTransport({ host: MAIL_HOST, port: 3465, secure: true, auth: { user, pass }, tls: { rejectUnauthorized: false } });
 
@@ -75,12 +76,17 @@ describe('workspace mail settings (HQ)', () => {
   });
 });
 
-describe('my mailbox', () => {
-  it('refuses a wrong password and stores the right one encrypted', async () => {
-    const bad = await api<{ message: string }>(sam, 'PUT', '/v1/mail/mailbox', { address: 'sam@acme.test', password: 'wrong' });
+describe('mailboxes (set up by HQ)', () => {
+  it('only HQ sets up mailboxes; a wrong password is refused and the right one stored encrypted', async () => {
+    assert.equal((await api(sam, 'PUT', '/v1/mail/mailbox', { address: 'sam@acme.test', password: 'sampw' })).status, 404);
+    assert.equal((await api(sam, 'POST', '/v1/mail-settings/mailboxes', { kind: 'personal', ownerId: samId, address: 'sam@acme.test', password: 'sampw' })).status, 403);
+    const test = await api<{ imap: string | null }>(hannah, 'POST', '/v1/mail-settings/mailboxes/test', { address: 'sam@acme.test', password: 'wrong' });
+    assert.equal(test.status, 200, JSON.stringify(test.body));
+    assert.ok(test.body.imap);
+    const bad = await api(hannah, 'POST', '/v1/mail-settings/mailboxes', { kind: 'personal', ownerId: samId, address: 'sam@acme.test', password: 'wrong' });
     assert.equal(bad.status, 400, JSON.stringify(bad.body));
-    const ok = await api<Record<string, unknown>>(sam, 'PUT', '/v1/mail/mailbox', { address: 'sam@acme.test', displayName: 'Sam', password: 'sampw' });
-    assert.equal(ok.status, 200, JSON.stringify(ok.body));
+    const ok = await api<Record<string, unknown>>(hannah, 'POST', '/v1/mail-settings/mailboxes', { kind: 'personal', ownerId: samId, address: 'sam@acme.test', displayName: 'Sam', password: 'sampw' });
+    assert.equal(ok.status, 201, JSON.stringify(ok.body));
     assert.equal(ok.body.status, 'connected');
     assert.ok(!('secret' in ok.body) && !('password' in ok.body));
     const row = await db.query('SELECT secret FROM mailboxes WHERE owner_id = $1', [samId]);
@@ -89,7 +95,33 @@ describe('my mailbox', () => {
     const mine = await api<{ mailbox: { address: string } }>(sam, 'GET', '/v1/mail/mailbox');
     assert.equal(mine.body.mailbox.address, 'sam@acme.test');
     assert.ok(!JSON.stringify(mine.body).includes('v1.'));
-    assert.equal((await api(tess, 'PUT', '/v1/mail/mailbox', { address: 'tess@acme.test', password: 'tesspw' })).status, 200);
+    const dup = await api(hannah, 'POST', '/v1/mail-settings/mailboxes', { kind: 'personal', ownerId: samId, address: 'adam@acme.test', password: 'adampw' });
+    assert.equal(dup.status, 409, JSON.stringify(dup.body));
+    const t = await api<{ id: string }>(hannah, 'POST', '/v1/mail-settings/mailboxes', { kind: 'personal', ownerId: tessId, address: 'tess@acme.test', password: 'tesspw' });
+    assert.equal(t.status, 201, JSON.stringify(t.body));
+    tessBox = t.body.id;
+    const changed = await api<{ displayName: string }>(hannah, 'PUT', `/v1/mail-settings/mailboxes/${tessBox}`, { kind: 'personal', ownerId: tessId, address: 'tess@acme.test', displayName: 'Tess T.' });
+    assert.equal(changed.status, 200, JSON.stringify(changed.body));
+    assert.equal(changed.body.displayName, 'Tess T.');
+  });
+
+  it('a shared mailbox is used only by its members', async () => {
+    const shared = await api<{ id: string; kind: string; memberIds: string[] }>(hannah, 'POST', '/v1/mail-settings/mailboxes', { kind: 'shared', address: 'adam@acme.test', displayName: 'Finance', password: 'adampw', memberIds: [samId] });
+    assert.equal(shared.status, 201, JSON.stringify(shared.body));
+    assert.equal(shared.body.kind, 'shared');
+    assert.deepEqual(shared.body.memberIds, [samId]);
+    const samMine = await api<{ shared: { address: string }[] }>(sam, 'GET', '/v1/mail/mailbox');
+    assert.deepEqual(samMine.body.shared.map((b) => b.address), ['adam@acme.test']);
+    const tessMine = await api<{ shared: unknown[] }>(tess, 'GET', '/v1/mail/mailbox');
+    assert.deepEqual(tessMine.body.shared, []);
+    const o = await send(sam, { to: ['client@c2client.test'], subject: `Shared ${stamp}`, text: 'From finance', mailboxId: shared.body.id });
+    assert.equal(o.status, 'sent', JSON.stringify(o));
+    await waitFor(async () => ((await inboxOf('client@c2client.test', 'clientpw')).some((m) => m.subject === `Shared ${stamp}`) ? true : undefined), 10000);
+    const row = await db.query('SELECT b.address FROM mail_outbox o JOIN mailboxes b ON b.id = o.mailbox_id WHERE o.id = $1', [o.id]);
+    assert.equal(row.rows[0].address, 'adam@acme.test');
+    assert.equal((await api(tess, 'POST', '/v1/mail/outbox', { to: ['client@c2client.test'], subject: 's', text: 't', mailboxId: shared.body.id })).status, 403);
+    assert.equal((await api(sam, 'GET', `/v1/mail/messages?folder=sent&mailboxId=${shared.body.id}`)).status, 200);
+    assert.equal((await api(tess, 'GET', `/v1/mail/messages?folder=sent&mailboxId=${shared.body.id}`)).status, 404);
   });
 });
 
@@ -194,7 +226,8 @@ describe('sync', () => {
   });
 
   it('disconnecting forgets the password but keeps the history', async () => {
-    assert.equal((await api(tess, 'DELETE', '/v1/mail/mailbox')).status, 204);
+    assert.equal((await api(tess, 'DELETE', `/v1/mail-settings/mailboxes/${tessBox}`)).status, 403);
+    assert.equal((await api(hannah, 'DELETE', `/v1/mail-settings/mailboxes/${tessBox}`)).status, 204);
     const row = await db.query('SELECT status, secret FROM mailboxes WHERE owner_id = $1', [tessId]);
     assert.deepEqual(row.rows[0], { status: 'disconnected', secret: '' });
     assert.equal((await api(tess, 'POST', '/v1/mail/outbox', { to: ['x@c2client.test'], subject: 's', text: 't' })).status, 409);

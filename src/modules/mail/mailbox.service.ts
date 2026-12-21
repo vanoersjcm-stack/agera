@@ -26,9 +26,14 @@ export interface DomainView extends DomainInput {
   mailboxCount: number;
 }
 
+export type MailboxKind = 'personal' | 'shared';
+
 export interface MailboxView {
   id: string;
-  ownerId: string;
+  kind: MailboxKind;
+  ownerId: string | null;
+  memberIds: string[];
+  memberNames: string[];
   ownerName: string | null;
   address: string;
   displayName: string | null;
@@ -55,17 +60,23 @@ export interface RuleView extends MailRule {
   createdAt: string;
 }
 
-export interface ConnectInput {
+export interface LoginInput {
   address: string;
-  displayName: string | null;
   username: string | null;
   password: string | null;
+}
+
+export interface MailboxInput extends LoginInput {
+  kind: MailboxKind;
+  ownerId: string | null;
+  displayName: string | null;
+  memberIds: string[];
 }
 
 export interface MailboxAccess {
   mailboxId: string;
   tenantId: string;
-  ownerId: string;
+  ownerId: string | null;
   address: string;
   displayName: string | null;
   settings: ServerSettings;
@@ -77,11 +88,17 @@ const DOMAIN_SQL = `SELECT d.id, d.domain, d.imap_host AS "imapHost", d.imap_por
        (SELECT count(*)::int FROM mailboxes b WHERE b.domain_id = d.id AND b.status <> 'disconnected') AS "mailboxCount"
   FROM mail_domains d`;
 
-const MAILBOX_SQL = `SELECT b.id, b.owner_id AS "ownerId", NULLIF(btrim(concat_ws(' ', u.first_name, u.last_name)), '') AS "ownerName", b.address,
+const MAILBOX_SQL = `SELECT b.id, b.kind, b.owner_id AS "ownerId",
+       COALESCE((SELECT array_agg(mm.user_id::text ORDER BY mm.created_at) FROM mailbox_members mm WHERE mm.mailbox_id = b.id), '{}') AS "memberIds",
+       COALESCE((SELECT array_agg(btrim(concat_ws(' ', x.first_name, x.last_name)) ORDER BY mm.created_at) FROM mailbox_members mm JOIN users x ON x.id = mm.user_id WHERE mm.mailbox_id = b.id), '{}') AS "memberNames", NULLIF(btrim(concat_ws(' ', u.first_name, u.last_name)), '') AS "ownerName", b.address,
        b.display_name AS "displayName", b.username, d.domain, b.status, b.last_error AS "lastError", b.last_sync_at AS "lastSyncAt", b.created_at AS "createdAt"
   FROM mailboxes b JOIN mail_domains d ON d.id = b.domain_id LEFT JOIN users u ON u.id = b.owner_id`;
 
 const RULE_SQL = `SELECT id, name, kind, phrases, amount_over::float AS "amountOver", action, job_roles AS "jobRoles", active, created_at AS "createdAt" FROM mail_rules`;
+
+/** SQL condition: mailbox `alias` may be used by the user in `user` (their own, or a shared one they are a member of). */
+export const usableBy = (alias: string, user: string) =>
+  `(${alias}.owner_id = ${user} OR EXISTS (SELECT 1 FROM mailbox_members mm WHERE mm.mailbox_id = ${alias}.id AND mm.user_id = ${user}))`;
 
 export const domainOfAddress = (address: string) => address.slice(address.lastIndexOf('@') + 1).toLowerCase();
 
@@ -92,7 +109,7 @@ export async function loadMailboxAccess(m: EntityManager, tenantId: string, mail
        FROM mailboxes b JOIN mail_domains d ON d.id = b.domain_id WHERE b.tenant_id = $1 AND b.id = $2 AND b.status <> 'disconnected'`,
     [tenantId, mailboxId],
   );
-  if (!r) throw new ConflictException('This mailbox is not connected. Connect it again in Preferences › My mailbox.');
+  if (!r) throw new ConflictException('This mailbox is not connected. Your administrator connects it again in Governance & admin › E-mail accounts.');
   return {
     mailboxId: r.id,
     tenantId,
@@ -229,28 +246,19 @@ export class MailboxService {
     this.audit.logAction(this.t, actor.id, 'mail.rule_removed', { ruleId: id, name: r.name });
   }
 
-  // Preferences › My mailbox -----------------------------------------------------------------------------------------
+  // Mailboxes (HQ, Governance & admin › E-mail accounts) ---------------------------------------------------------------
 
-  async mine(identity: AuthenticatedUser): Promise<{ keyConfigured: boolean; mailbox: MailboxView | null; suggested: DomainView | null; domains: string[] }> {
-    const actor = await this.users.resolveActor(identity);
-    return this.tx.run(async (m) => {
-      const [mailbox] = await m.query(`${MAILBOX_SQL} WHERE b.tenant_id = $1 AND b.owner_id = $2`, [this.t, actor.id]);
-      const domains: DomainView[] = await m.query(`${DOMAIN_SQL} WHERE d.tenant_id = $1 ORDER BY d.domain`, [this.t]);
-      const mine = domainOfAddress(mailbox?.address ?? actor.email);
-      return { keyConfigured: mailKeyConfigured(), mailbox: mailbox ?? null, suggested: domains.find((d) => d.domain === mine) ?? null, domains: domains.map((d) => d.domain) };
-    });
-  }
-
-  private async prepare(m: EntityManager, ownerId: string, input: ConnectInput): Promise<{ domainId: string; settings: ServerSettings; login: Login; existing: { id: string; secret: string } | null }> {
+  private async prepare(m: EntityManager, id: string | null, input: LoginInput): Promise<{ domainId: string; settings: ServerSettings; login: Login; existing: { id: string; kind: MailboxKind } | null }> {
     const domain = domainOfAddress(input.address);
     const [d] = await m.query(
       `SELECT id, imap_host, imap_port, imap_security, smtp_host, smtp_port, smtp_security, allow_self_signed FROM mail_domains WHERE tenant_id = $1 AND domain = $2`,
       [this.t, domain],
     );
-    if (!d) throw new BadRequestException(`No mail server is set up for ${domain}. An HQ admin adds it in Symphony › Workspace setup › E-mail.`);
-    const [taken] = await m.query('SELECT owner_id FROM mailboxes WHERE tenant_id = $1 AND lower(address) = $2 AND owner_id <> $3', [this.t, input.address.toLowerCase(), ownerId]);
-    if (taken) throw new ConflictException(`${input.address} is already connected by someone else`);
-    const [existing] = await m.query('SELECT id, secret, address FROM mailboxes WHERE tenant_id = $1 AND owner_id = $2', [this.t, ownerId]);
+    if (!d) throw new BadRequestException(`No mail server is set up for ${domain}. Add the domain first under Mail servers per domain.`);
+    const [taken] = await m.query('SELECT 1 FROM mailboxes WHERE tenant_id = $1 AND lower(address) = $2 AND id IS DISTINCT FROM $3', [this.t, input.address.toLowerCase(), id]);
+    if (taken) throw new ConflictException(`${input.address} is already set up as a mailbox`);
+    const [existing] = id ? await m.query('SELECT id, kind, secret, address FROM mailboxes WHERE tenant_id = $1 AND id = $2', [this.t, id]) : [];
+    if (id && !existing) throw new NotFoundException('Mailbox not found');
     const sameAddress = existing && existing.address.toLowerCase() === input.address.toLowerCase() && existing.secret;
     const password = input.password ?? (sameAddress ? decryptSecret(existing.secret) : null);
     if (!password) throw new BadRequestException('password is required');
@@ -261,55 +269,93 @@ export class MailboxService {
         smtpHost: d.smtp_host, smtpPort: d.smtp_port, smtpSecurity: d.smtp_security, allowSelfSigned: d.allow_self_signed,
       },
       login: { username: input.username || input.address, password },
-      existing: existing ? { id: existing.id, secret: existing.secret } : null,
+      existing: existing ? { id: existing.id, kind: existing.kind } : null,
     };
   }
 
-  async test(identity: AuthenticatedUser, input: ConnectInput): Promise<{ domain: string; imap: string | null; smtp: string | null }> {
-    const actor = await this.users.resolveActor(identity);
-    const p = await this.tx.run((m) => this.prepare(m, actor.id, input));
+  /** Logs in to both servers with these details without saving them; an existing mailbox may keep its stored password. */
+  async testMailbox(id: string | null, input: LoginInput): Promise<{ domain: string; imap: string | null; smtp: string | null }> {
+    const p = await this.tx.run((m) => this.prepare(m, id, input));
     return { domain: domainOfAddress(input.address), ...(await testLogin(p.settings, p.login)) };
   }
 
-  async connect(identity: AuthenticatedUser, input: ConnectInput): Promise<MailboxView> {
+  /** Connects (or changes) a personal or shared mailbox; the login is tested first and the password stored encrypted. */
+  async saveMailbox(id: string | null, input: MailboxInput, identity: AuthenticatedUser): Promise<MailboxView> {
     const actor = await this.users.resolveActor(identity);
-    const p = await this.tx.run((m) => this.prepare(m, actor.id, input));
+    const p = await this.tx.run(async (m) => {
+      const prepared = await this.prepare(m, id, input);
+      const kind = prepared.existing?.kind ?? input.kind;
+      if (kind === 'personal') {
+        if (!input.ownerId) throw new BadRequestException('Choose the person this mailbox belongs to');
+        const [u] = await m.query('SELECT 1 FROM users WHERE tenant_id = $1 AND id = $2 AND is_active', [this.t, input.ownerId]);
+        if (!u) throw new BadRequestException('ownerId must be an active person in this Workspace');
+        const [other] = await m.query('SELECT address FROM mailboxes WHERE tenant_id = $1 AND owner_id = $2 AND id IS DISTINCT FROM $3', [this.t, input.ownerId, id]);
+        if (other) throw new ConflictException(`This person already has a mailbox (${other.address})`);
+      }
+      const members = kind === 'shared' ? [...new Set(input.memberIds)] : [];
+      if (members.length) {
+        const found = await m.query('SELECT id FROM users WHERE tenant_id = $1 AND id = ANY ($2) AND is_active', [this.t, members]);
+        if (found.length !== members.length) throw new BadRequestException('memberIds must be active people in this Workspace');
+      }
+      return { ...prepared, kind, members };
+    });
     const result = await testLogin(p.settings, p.login);
     if (result.imap || result.smtp) {
       throw new BadRequestException([result.imap && `Receiving (IMAP): ${result.imap}`, result.smtp && `Sending (SMTP): ${result.smtp}`].filter(Boolean).join(' '));
     }
     const secret = encryptSecret(p.login.password);
+    const owner = p.kind === 'personal' ? input.ownerId : null;
     const view = await this.tx.run(async (m) => {
-      if (p.existing) {
-        const [old] = await m.query('SELECT lower(address) AS address FROM mailboxes WHERE id = $1', [p.existing.id]);
-        if (old.address !== input.address.toLowerCase()) await m.query('DELETE FROM mail_folders WHERE mailbox_id = $1', [p.existing.id]);
+      let mailboxId = p.existing?.id ?? null;
+      if (mailboxId) {
+        const [old] = await m.query('SELECT lower(address) AS address FROM mailboxes WHERE id = $1', [mailboxId]);
+        if (old.address !== input.address.toLowerCase()) await m.query('DELETE FROM mail_folders WHERE mailbox_id = $1', [mailboxId]);
         await m.query(
-          `UPDATE mailboxes SET address = $2, display_name = $3, username = $4, secret = $5, domain_id = $6, status = 'connected', last_error = NULL WHERE id = $1`,
-          [p.existing.id, input.address, input.displayName, p.login.username, secret, p.domainId],
+          `UPDATE mailboxes SET owner_id = $2, address = $3, display_name = $4, username = $5, secret = $6, domain_id = $7, status = 'connected', last_error = NULL WHERE id = $1`,
+          [mailboxId, owner, input.address, input.displayName, p.login.username, secret, p.domainId],
         );
       } else {
         const [s] = await m.query('SELECT mail_sync_days FROM tenant_settings WHERE tenant_id = $1', [this.t]);
-        await m.query(
-          `INSERT INTO mailboxes (tenant_id, owner_id, domain_id, address, display_name, username, secret, sync_days) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
-          [this.t, actor.id, p.domainId, input.address, input.displayName, p.login.username, secret, s?.mail_sync_days ?? 90],
+        const [row] = await m.query(
+          `INSERT INTO mailboxes (tenant_id, kind, owner_id, domain_id, address, display_name, username, secret, sync_days) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
+          [this.t, p.kind, owner, p.domainId, input.address, input.displayName, p.login.username, secret, s?.mail_sync_days ?? 90],
         );
+        mailboxId = row.id as string;
       }
-      const [v] = await m.query(`${MAILBOX_SQL} WHERE b.tenant_id = $1 AND b.owner_id = $2`, [this.t, actor.id]);
+      await m.query('DELETE FROM mailbox_members WHERE mailbox_id = $1', [mailboxId]);
+      if (p.members.length) {
+        await m.query('INSERT INTO mailbox_members (tenant_id, mailbox_id, user_id) SELECT $1, $2, unnest($3::uuid[])', [this.t, mailboxId, p.members]);
+      }
+      const [v] = await m.query(`${MAILBOX_SQL} WHERE b.tenant_id = $1 AND b.id = $2`, [this.t, mailboxId]);
       return v as MailboxView;
     });
-    this.audit.logAction(this.t, actor.id, 'mail.mailbox_connected', { address: view.address });
+    this.audit.logAction(this.t, actor.id, 'mail.mailbox_connected', { mailboxId: view.id, address: view.address, kind: view.kind, ownerId: view.ownerId, memberIds: view.memberIds });
     return view;
   }
 
   /** Stops syncing and sending and forgets the password; mail already in Agera stays in the client history. */
-  async disconnect(identity: AuthenticatedUser): Promise<void> {
+  async disconnectMailbox(id: string, identity: AuthenticatedUser): Promise<void> {
     const actor = await this.users.resolveActor(identity);
     const [r] = returned(
       await this.tx.run((m) =>
-        m.query(`UPDATE mailboxes SET status = 'disconnected', secret = '', last_error = NULL WHERE tenant_id = $1 AND owner_id = $2 RETURNING address`, [this.t, actor.id]),
+        m.query(`UPDATE mailboxes SET status = 'disconnected', secret = '', last_error = NULL WHERE tenant_id = $1 AND id = $2 RETURNING address`, [this.t, id]),
       ),
     );
-    if (!r) throw new NotFoundException('No mailbox is connected');
-    this.audit.logAction(this.t, actor.id, 'mail.mailbox_disconnected', { address: r.address });
+    if (!r) throw new NotFoundException('Mailbox not found');
+    this.audit.logAction(this.t, actor.id, 'mail.mailbox_disconnected', { mailboxId: id, address: r.address });
+  }
+
+  // Preferences › My mailbox (read only) -----------------------------------------------------------------------------
+
+  async mine(identity: AuthenticatedUser): Promise<{ keyConfigured: boolean; mailbox: MailboxView | null; shared: MailboxView[] }> {
+    const actor = await this.users.resolveActor(identity);
+    return this.tx.run(async (m) => {
+      const [mailbox] = await m.query(`${MAILBOX_SQL} WHERE b.tenant_id = $1 AND b.owner_id = $2`, [this.t, actor.id]);
+      const shared: MailboxView[] = await m.query(
+        `${MAILBOX_SQL} WHERE b.tenant_id = $1 AND b.kind = 'shared' AND b.status <> 'disconnected' AND EXISTS (SELECT 1 FROM mailbox_members mm WHERE mm.mailbox_id = b.id AND mm.user_id = $2) ORDER BY b.address`,
+        [this.t, actor.id],
+      );
+      return { keyConfigured: mailKeyConfigured(), mailbox: mailbox ?? null, shared };
+    });
   }
 }

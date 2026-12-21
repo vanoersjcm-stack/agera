@@ -100,7 +100,7 @@ function navItems(suite: SuiteId, user: UserContext): NavItem[] {
         { path: '/symphony/clients', label: t("Client dossiers"), description: t("Open360: master data, contacts, contracts and stores per client") },
         { path: '/symphony/third-parties', label: t("Third parties"), description: t("Vendors, advisers, banks, landlords and other relations, with A–Z filter") },
         { path: '/symphony/activity', label: t("Activity log"), description: t("Who did what, and when") },
-        ...(canEditFinancePlans(user) ? [{ path: '/symphony/workspace', label: t("Workspace setup"), description: t("Sector preset, modules, billable hours & travel rule, and e-mail servers and checks") }] : []),
+        ...(canEditFinancePlans(user) ? [{ path: '/symphony/workspace', label: t("Workspace setup"), description: t("Sector preset, modules, billable hours & travel rule") }, { path: '/symphony/email-accounts', label: t("E-mail accounts"), description: t("Mail servers, each person's mailbox, shared mailboxes and checks on outgoing mail") }] : []),
         { path: '/symphony/retention', label: t("Retention & erasure"), description: t("Document lifecycle, retention periods and GDPR erasure") },
         ...(user.role === 'admin' || user.isPlatformAdmin
           ? [{ path: '/symphony/people', label: t("People & access"), description: t("Invite colleagues and clients, roles, deactivate accounts") }]

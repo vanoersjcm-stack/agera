@@ -12,7 +12,7 @@ import { UserService } from '../user/user.service.js';
 import { MailHistoryService } from './mail-history.service.js';
 import { RULE_ACTIONS, RULE_KINDS } from './mail-policy.js';
 import { MailService, type MailStatus } from './mail.service.js';
-import { MailboxService, type ConnectInput, type DomainInput, type RuleInput } from './mailbox.service.js';
+import { MailboxService, type DomainInput, type LoginInput, type MailboxInput, type RuleInput } from './mailbox.service.js';
 import { OUTBOX_SOURCES, OutboxService, type OutgoingFile } from './outbox.service.js';
 
 const EMAIL = /^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/;
@@ -94,15 +94,26 @@ function ruleInput(body: unknown): RuleInput {
   };
 }
 
-function connectInput(body: unknown): ConnectInput {
+function loginInput(body: unknown): LoginInput {
   const raw = asObject(body);
   const address = requiredString('address', raw.address, 254).trim().toLowerCase();
   if (!EMAIL.test(address)) throw new BadRequestException('address must be an e-mail address');
   return {
     address,
-    displayName: optionalString('displayName', raw.displayName, 150),
     username: optionalString('username', raw.username, 254)?.trim() || null,
     password: typeof raw.password === 'string' && raw.password.length > 0 ? requiredString('password', raw.password, 500) : null,
+  };
+}
+function mailboxInput(body: unknown): MailboxInput {
+  const raw = asObject(body);
+  const memberIds = Array.isArray(raw.memberIds) ? raw.memberIds.map((v, i) => optionalUuid(`memberIds[${i}]`, v) as string).filter(Boolean) : [];
+  if (memberIds.length > 200) throw new BadRequestException('memberIds can hold at most 200 people');
+  return {
+    ...loginInput(body),
+    kind: oneOf('kind', raw.kind ?? 'personal', ['personal', 'shared'] as const),
+    ownerId: optionalUuid('ownerId', raw.ownerId || null),
+    displayName: optionalString('displayName', raw.displayName, 150),
+    memberIds,
   };
 }
 
@@ -151,45 +162,23 @@ export class MailController {
   }
 
   @Get('mailbox')
-  @ApiOperation({ summary: 'Own connected mailbox (never includes the password) and the domains set up for this Workspace' })
+  @ApiOperation({ summary: 'Own mailbox and the shared mailboxes you may use, as set up by HQ (never includes the password)' })
   mailbox(@CurrentUser() identity: AuthenticatedUser): ReturnType<MailboxService['mine']> {
     return this.mailboxes.mine(identity);
   }
 
-  @Post('mailbox/test')
-  @HttpCode(200)
-  @ApiOperation({ summary: 'Log in to the IMAP and SMTP server with these details without saving them' })
-  @ApiErrors(400, 409)
-  testMailbox(@Body() body: unknown, @CurrentUser() identity: AuthenticatedUser): ReturnType<MailboxService['test']> {
-    return this.mailboxes.test(identity, connectInput(body));
-  }
-
-  @Put('mailbox')
-  @ApiOperation({ summary: 'Connect (or update) own mailbox; the password is tested, then stored encrypted (audit: mail.mailbox_connected)' })
-  @ApiErrors(400, 409, 503)
-  connect(@Body() body: unknown, @CurrentUser() identity: AuthenticatedUser): ReturnType<MailboxService['connect']> {
-    return this.mailboxes.connect(identity, connectInput(body));
-  }
-
-  @Delete('mailbox')
-  @HttpCode(204)
-  @ApiOperation({ summary: 'Disconnect own mailbox and forget the password; mail already linked to clients stays (audit: mail.mailbox_disconnected)' })
-  @ApiErrors(404)
-  disconnect(@CurrentUser() identity: AuthenticatedUser): Promise<void> {
-    return this.mailboxes.disconnect(identity);
-  }
-
   @Get('messages')
-  @ApiOperation({ summary: 'Own Inbox or Sent folder, newest first, 50 per page, with search' })
+  @ApiOperation({ summary: 'Inbox or Sent folder of your own mailbox (or a shared one you may use), newest first, 50 per page, with search' })
   messages(
     @Query('folder') folder: string | undefined,
+    @Query('mailboxId') mailboxId: string | undefined,
     @Query('q') q: string | undefined,
     @Query('page') page: string | undefined,
     @CurrentUser() identity: AuthenticatedUser,
   ): ReturnType<MailHistoryService['messages']> {
     const p = page === undefined ? 1 : Number(page);
     if (!Number.isInteger(p) || p < 1) throw new BadRequestException('page must be a positive integer');
-    return this.history.messages(identity, oneOf('folder', folder ?? 'inbox', ['inbox', 'sent'] as const), optionalString('q', q, 200)?.trim() || null, p);
+    return this.history.messages(identity, oneOf('folder', folder ?? 'inbox', ['inbox', 'sent'] as const), optionalString('q', q, 200)?.trim() || null, p, optionalUuid('mailboxId', mailboxId || null));
   }
 
   @Get('threads/:id')
@@ -252,6 +241,7 @@ export class MailController {
       dealId: optionalUuid('dealId', raw.dealId || null),
       replyToMessageId: optionalUuid('replyToMessageId', raw.replyToMessageId || null),
       forwardMessageId: optionalUuid('forwardMessageId', raw.forwardMessageId || null),
+      mailboxId: optionalUuid('mailboxId', raw.mailboxId || null),
       files: list,
     });
   }
@@ -333,6 +323,36 @@ export class MailSettingsController {
     const days = Number(asObject(body).syncDays);
     if (!Number.isInteger(days) || days < 1 || days > 3650) throw new BadRequestException('syncDays must be between 1 and 3650');
     await this.mailboxes.saveSyncDays(days, identity);
+  }
+
+  @Post('mailboxes/test')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Log in to the IMAP and SMTP server with these details without saving them (an existing mailbox may keep its password)' })
+  @ApiErrors(400, 404, 409)
+  testMailbox(@Body() body: unknown): ReturnType<MailboxService['testMailbox']> {
+    return this.mailboxes.testMailbox(optionalUuid('mailboxId', asObject(body).mailboxId || null), loginInput(body));
+  }
+
+  @Post('mailboxes')
+  @ApiOperation({ summary: "Connect a person's mailbox or a shared mailbox; the login is tested, then the password is stored encrypted (audit: mail.mailbox_connected)" })
+  @ApiErrors(400, 409, 503)
+  addMailbox(@Body() body: unknown, @CurrentUser() identity: AuthenticatedUser): ReturnType<MailboxService['saveMailbox']> {
+    return this.mailboxes.saveMailbox(null, mailboxInput(body), identity);
+  }
+
+  @Put('mailboxes/:id')
+  @ApiOperation({ summary: 'Change a mailbox: address, password, owner or the people who share it (audit: mail.mailbox_connected)' })
+  @ApiErrors(400, 404, 409, 503)
+  updateMailbox(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @CurrentUser() identity: AuthenticatedUser): ReturnType<MailboxService['saveMailbox']> {
+    return this.mailboxes.saveMailbox(id, mailboxInput(body), identity);
+  }
+
+  @Delete('mailboxes/:id')
+  @HttpCode(204)
+  @ApiOperation({ summary: 'Disconnect a mailbox and forget its password; mail already linked to clients stays (audit: mail.mailbox_disconnected)' })
+  @ApiErrors(404)
+  disconnectMailbox(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() identity: AuthenticatedUser): Promise<void> {
+    return this.mailboxes.disconnectMailbox(id, identity);
   }
 
   @Get('discover')

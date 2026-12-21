@@ -199,7 +199,7 @@ export function StoreMailDrawer({ store, clients, onClose }: { store: Store; cli
         </Field>
         <Field label={t("Subject")}><input required value={subject} onChange={(e) => setSubject(e.target.value)} /></Field>
         <Field label={t("Message")}><textarea rows={12} value={body} onChange={(e) => setBody(e.target.value)} /></Field>
-        {!mailbox.connected && <p className="muted small">{t("Connect your mailbox under Preferences › My mailbox to send from Agera; until then this opens your e-mail program.")}</p>}
+        {!mailbox.connected && <p className="muted small">{t("To send from Agera, your administrator connects your mailbox in Governance & admin › E-mail accounts; until then this opens your e-mail program.")}</p>}
         <ErrorText error={error} />
         <FormActions busy={busy} submitLabel={mailbox.connected ? t("Send") : t("Open in e-mail program")} onCancel={onClose} />
       </form>

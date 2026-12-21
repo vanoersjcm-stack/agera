@@ -14,7 +14,7 @@ import { UserService } from '../user/user.service.js';
 import { checkMail, type Finding, type MailRule } from './mail-policy.js';
 import { returned, storeMessage } from './mail-store.js';
 import { friendlyError, imapClient, smtpTransport } from './mail-transport.js';
-import { loadMailboxAccess, type MailboxAccess } from './mailbox.service.js';
+import { loadMailboxAccess, usableBy, type MailboxAccess } from './mailbox.service.js';
 
 export const OUTBOX_SOURCES = ['compose', 'reply', 'forward', 'proposal', 'store', 'mail_merge', 'document'] as const;
 export type OutboxSource = (typeof OUTBOX_SOURCES)[number];
@@ -36,6 +36,8 @@ export interface OutgoingInput {
   dealId: string | null;
   replyToMessageId: string | null;
   forwardMessageId: string | null;
+  /** A shared mailbox the sender may use; the sender's own mailbox when empty. */
+  mailboxId?: string | null;
   files: OutgoingFile[];
 }
 
@@ -160,8 +162,11 @@ export class OutboxService {
     const actor = await this.users.resolveActor(identity);
     if (!input.to.length) throw new BadRequestException('Add at least one recipient');
     const prepared = await this.tx.run(async (m) => {
-      const [mb] = await m.query(`SELECT id FROM mailboxes WHERE tenant_id = $1 AND owner_id = $2 AND status <> 'disconnected'`, [this.t, actor.id]);
-      if (!mb) throw new ConflictException('Connect your mailbox first: Preferences › My mailbox.');
+      const [mb] = input.mailboxId
+        ? await m.query(`SELECT b.id FROM mailboxes b WHERE b.tenant_id = $1 AND b.id = $3 AND b.status <> 'disconnected' AND ${usableBy('b', '$2')}`, [this.t, actor.id, input.mailboxId])
+        : await m.query(`SELECT id FROM mailboxes WHERE tenant_id = $1 AND owner_id = $2 AND status <> 'disconnected'`, [this.t, actor.id]);
+      if (!mb && input.mailboxId) throw new ForbiddenException('You may not send from this mailbox');
+      if (!mb) throw new ConflictException('You have no connected mailbox yet. Your administrator connects it in Governance & admin › E-mail accounts.');
       let { clientId, dealId } = input;
       let threadId: string | null = null;
       let orig: { thread_id: string; client_id: string | null; deal_id: string | null } | undefined;

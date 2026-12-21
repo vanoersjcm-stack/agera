@@ -1,3 +1,4 @@
+import { usableBy } from './mailbox.service.js';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import type { Readable } from 'node:stream';
 import type { AuthenticatedUser } from '../auth/authenticated-user.js';
@@ -81,9 +82,13 @@ export class MailHistoryService {
   async summary(identity: AuthenticatedUser): Promise<{ connected: boolean; status: string | null; unread: number; review: number; failed: number; held: number; approvals: number }> {
     const actor = await this.users.resolveActor(identity);
     return this.tx.run(async (m) => {
-      const [mb] = await m.query('SELECT id, status FROM mailboxes WHERE tenant_id = $1 AND owner_id = $2', [this.t, actor.id]);
+      const [mb] = await m.query(
+        `SELECT b.id, b.status FROM mailboxes b WHERE b.tenant_id = $1 AND b.status <> 'disconnected' AND ${usableBy('b', '$2')} ORDER BY (b.owner_id = $2) DESC NULLS LAST LIMIT 1`,
+        [this.t, actor.id],
+      );
       const [counts] = await m.query(
-        `SELECT (SELECT count(*)::int FROM mail_messages WHERE mailbox_id = $2 AND folder = 'inbox' AND NOT seen) AS unread,
+        `SELECT (SELECT count(*)::int FROM mail_messages x JOIN mailboxes b ON b.id = x.mailbox_id
+                  WHERE x.tenant_id = $1 AND x.folder = 'inbox' AND NOT x.seen AND b.status <> 'disconnected' AND ${usableBy('b', '$3')} AND $2::uuid IS NOT NULL) AS unread,
                 (SELECT count(*)::int FROM mail_outbox WHERE tenant_id = $1 AND created_by = $3 AND status = 'review') AS review,
                 (SELECT count(*)::int FROM mail_outbox WHERE tenant_id = $1 AND created_by = $3 AND status = 'failed') AS failed,
                 (SELECT count(*)::int FROM mail_outbox WHERE tenant_id = $1 AND created_by = $3 AND status = 'held') AS held,
@@ -94,10 +99,13 @@ export class MailHistoryService {
     });
   }
 
-  async messages(identity: AuthenticatedUser, folder: 'inbox' | 'sent', q: string | null, page: number): Promise<{ items: MessageListItem[]; total: number; page: number }> {
+  async messages(identity: AuthenticatedUser, folder: 'inbox' | 'sent', q: string | null, page: number, mailboxId: string | null = null): Promise<{ items: MessageListItem[]; total: number; page: number }> {
     const actor = await this.users.resolveActor(identity);
     return this.tx.run(async (m) => {
-      const [mb] = await m.query('SELECT id FROM mailboxes WHERE tenant_id = $1 AND owner_id = $2', [this.t, actor.id]);
+      const [mb] = mailboxId
+        ? await m.query(`SELECT b.id FROM mailboxes b WHERE b.tenant_id = $1 AND b.id = $3 AND ${usableBy('b', '$2')}`, [this.t, actor.id, mailboxId])
+        : await m.query('SELECT id FROM mailboxes WHERE tenant_id = $1 AND owner_id = $2', [this.t, actor.id]);
+      if (mailboxId && !mb) throw new NotFoundException('Mailbox not found');
       if (!mb) return { items: [], total: 0, page };
       const like = q ? `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%` : null;
       const where = `m.tenant_id = $1 AND m.mailbox_id = $2 AND m.folder = $3
@@ -122,12 +130,12 @@ export class MailHistoryService {
       );
       const rows: (ThreadMessage & { messageId: string | null })[] = t
         ? await m.query(
-            `SELECT ${LIST_COLUMNS}, m.cc_list AS cc, m.text_body AS text, m.html_body AS html, m.message_id AS "messageId", (b.owner_id = $3) AS mine,
+            `SELECT ${LIST_COLUMNS}, m.cc_list AS cc, m.text_body AS text, m.html_body AS html, m.message_id AS "messageId", ${usableBy('b', '$3')} AS mine,
                     COALESCE((SELECT json_agg(json_build_object('id', a.id, 'fileName', a.file_name, 'mimeType', a.mime_type, 'sizeBytes', a.size_bytes) ORDER BY a.created_at)
                                 FROM mail_attachments a WHERE a.message_id = m.id), '[]') AS attachments
                ${LIST_FROM} JOIN mailboxes b ON b.id = m.mailbox_id
-              WHERE m.tenant_id = $1 AND m.thread_id = $2 AND (t.client_id IS NOT NULL OR b.owner_id = $3)
-              ORDER BY m.sent_at, (b.owner_id = $3) DESC`,
+              WHERE m.tenant_id = $1 AND m.thread_id = $2 AND (t.client_id IS NOT NULL OR ${usableBy('b', '$3')})
+              ORDER BY m.sent_at, (b.owner_id = $3) DESC NULLS LAST`,
             [this.t, id, actor.id],
           )
         : [];
@@ -140,7 +148,7 @@ export class MailHistoryService {
         return true;
       }).map(({ messageId: _, ...r }) => r);
       await m.query(
-        `UPDATE mail_messages SET seen = true WHERE thread_id = $1 AND NOT seen AND mailbox_id IN (SELECT id FROM mailboxes WHERE tenant_id = $2 AND owner_id = $3)`,
+        `UPDATE mail_messages SET seen = true WHERE thread_id = $1 AND NOT seen AND mailbox_id IN (SELECT b.id FROM mailboxes b WHERE b.tenant_id = $2 AND ${usableBy('b', '$3')})`,
         [id, this.t, actor.id],
       );
       return { ...t, messages };
@@ -200,7 +208,7 @@ export class MailHistoryService {
            LEFT JOIN mailboxes b ON b.id = msg.mailbox_id
            LEFT JOIN mail_outbox o ON o.id = a.outbox_id
           WHERE a.tenant_id = $1 AND a.id = $2
-            AND ((msg.id IS NOT NULL AND (t.client_id IS NOT NULL OR b.owner_id = $3)) OR (o.id IS NOT NULL AND (o.created_by = $3 OR $3 = ANY (o.approver_ids))))`,
+            AND ((msg.id IS NOT NULL AND (t.client_id IS NOT NULL OR ${usableBy('b', '$3')})) OR (o.id IS NOT NULL AND (o.created_by = $3 OR $3 = ANY (o.approver_ids))))`,
         [this.t, id, actor.id],
       ),
     );

@@ -122,7 +122,7 @@ export class MailMergeService {
     const actor = await this.users.resolveActor(identity);
     const ownMailbox = await this.hasMailbox(actor.id);
     if (!ownMailbox && !(await this.mail.status()).configured) {
-      throw new ServiceUnavailableException('Connect your mailbox (Preferences › My mailbox) to send from Agera.');
+      throw new ServiceUnavailableException('You have no connected mailbox yet. Your administrator connects it in Governance & admin › E-mail accounts.');
     }
     const { template, mails } = await this.preview(input, identity);
     if (mails.length === 0) throw new BadRequestException('No contacts with an e-mail address match this selection');

@@ -316,9 +316,13 @@ export interface MailDomain {
   mailboxCount: number;
 }
 export type MailDomainInput = Omit<MailDomain, 'id' | 'mailboxCount'>;
+export type MailboxKind = 'personal' | 'shared';
 export interface Mailbox {
   id: string;
-  ownerId: string;
+  kind: MailboxKind;
+  ownerId: string | null;
+  memberIds: string[];
+  memberNames: string[];
   ownerName: string | null;
   address: string;
   displayName: string | null;
@@ -343,7 +347,8 @@ export interface MailRule {
 }
 export type MailRuleInput = Omit<MailRule, 'id'>;
 export interface MailSettings { keyConfigured: boolean; syncDays: number; domains: MailDomain[]; mailboxes: Mailbox[]; rules: MailRule[] }
-export interface MyMailbox { keyConfigured: boolean; mailbox: Mailbox | null; suggested: MailDomain | null; domains: string[] }
+export interface MyMailbox { keyConfigured: boolean; mailbox: Mailbox | null; shared: Mailbox[] }
+export interface MailboxInput { kind: MailboxKind; ownerId: string | null; address: string; displayName: string | null; username: string | null; password: string | null; memberIds: string[] }
 export interface MailSummary { connected: boolean; status: Mailbox['status'] | null; unread: number; review: number; failed: number; held: number; approvals: number }
 export interface MailAddress { address: string; name: string }
 export interface MailListItem {
@@ -410,6 +415,7 @@ export interface OutgoingMail {
   dealId?: string | null;
   replyToMessageId?: string | null;
   forwardMessageId?: string | null;
+  mailboxId?: string | null;
   files?: File[];
 }
 
@@ -1206,10 +1212,7 @@ export const api = {
   mailStatus: () => request<MailStatus>('GET', '/v1/mail/status'),
   mailSummary: () => request<MailSummary>('GET', '/v1/mail/summary'),
   myMailbox: () => request<MyMailbox>('GET', '/v1/mail/mailbox'),
-  testMailbox: (body: { address: string; displayName: string | null; username: string | null; password: string | null }) => request<{ domain: string; imap: string | null; smtp: string | null }>('POST', '/v1/mail/mailbox/test', body),
-  connectMailbox: (body: { address: string; displayName: string | null; username: string | null; password: string | null }) => request<Mailbox>('PUT', '/v1/mail/mailbox', body),
-  disconnectMailbox: () => request<null>('DELETE', '/v1/mail/mailbox'),
-  mailMessages: (folder: 'inbox' | 'sent', q: string, page: number) => request<{ items: MailListItem[]; total: number; page: number }>('GET', `/v1/mail/messages${query({ folder, q: q || undefined, page })}`),
+  mailMessages: (folder: 'inbox' | 'sent', q: string, page: number, mailboxId?: string | null) => request<{ items: MailListItem[]; total: number; page: number }>('GET', `/v1/mail/messages${query({ folder, q: q || undefined, page, mailboxId: mailboxId || undefined })}`),
   mailThread: (id: string) => request<MailThread>('GET', `/v1/mail/threads/${id}`),
   linkMailThread: (id: string, body: { clientId: string | null; dealId: string | null }) => request<MailThread>('PATCH', `/v1/mail/threads/${id}`, body),
   mailHistory: (filter: { clientId?: string; dealId?: string }) => request<MailThreadSummary[]>('GET', `/v1/mail/history${query(filter)}`),
@@ -1223,7 +1226,7 @@ export const api = {
     form.append('subject', mail.subject);
     form.append('text', mail.text);
     form.append('source', mail.source ?? 'compose');
-    for (const key of ['clientId', 'dealId', 'replyToMessageId', 'forwardMessageId'] as const) if (mail[key]) form.append(key, mail[key]!);
+    for (const key of ['clientId', 'dealId', 'replyToMessageId', 'forwardMessageId', 'mailboxId'] as const) if (mail[key]) form.append(key, mail[key]!);
     (mail.files ?? []).forEach((f) => form.append('files', f));
     return send<OutboxItem>('POST', '/v1/mail/outbox', form);
   },
@@ -1234,6 +1237,9 @@ export const api = {
   approveOutgoing: (id: string, comment: string | null) => request<OutboxItem>('POST', `/v1/mail/outbox/${id}/approve`, { comment }),
   rejectOutgoing: (id: string, comment: string) => request<OutboxItem>('POST', `/v1/mail/outbox/${id}/reject`, { comment }),
   mailSettings: () => request<MailSettings>('GET', '/v1/mail-settings'),
+  testMailbox: (mailboxId: string | null, body: { address: string; username: string | null; password: string | null }) => request<{ domain: string; imap: string | null; smtp: string | null }>('POST', '/v1/mail-settings/mailboxes/test', { ...body, mailboxId }),
+  saveMailbox: (id: string | null, body: MailboxInput) => request<Mailbox>(id ? 'PUT' : 'POST', id ? `/v1/mail-settings/mailboxes/${id}` : '/v1/mail-settings/mailboxes', body),
+  disconnectMailbox: (id: string) => request<null>('DELETE', `/v1/mail-settings/mailboxes/${id}`),
   saveMailSyncDays: (syncDays: number) => request<null>('PUT', '/v1/mail-settings', { syncDays }),
   discoverMailDomain: (domain: string) => request<Omit<MailDomainInput, 'domain' | 'allowSelfSigned'> & { found: boolean; provider?: string }>('GET', `/v1/mail-settings/discover${query({ domain })}`),
   addMailDomain: (body: MailDomainInput) => request<MailDomain>('POST', '/v1/mail-settings/domains', body),

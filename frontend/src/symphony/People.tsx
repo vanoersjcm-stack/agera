@@ -1,5 +1,6 @@
 import { type FormEvent, useEffect, useState } from 'react';
-import { api, type AccountRole, type UserAccount } from '../api';
+import { api, type AccountRole, type MailSettings, type UserAccount } from '../api';
+import { MailboxDrawer, type MailboxEdit } from '../mail/Mail';
 import type { UserContext } from '../context';
 import { activeClients, useClients } from '../directory';
 import { formatDate, JOB_ROLE_LABEL } from '../labels';
@@ -126,7 +127,7 @@ function ProfileDrawer({ account, leads, onClose, onSaved }: { account: UserAcco
   );
 }
 
-function AccountRow({ account, self, canGrantPlatformAdmin, leads, onChanged }: { account: UserAccount; self: boolean; canGrantPlatformAdmin: boolean; leads: UserAccount[]; onChanged: (message: string) => void }) {
+function AccountRow({ account, self, canGrantPlatformAdmin, leads, mail, onMailbox, onChanged }: { account: UserAccount; self: boolean; canGrantPlatformAdmin: boolean; leads: UserAccount[]; mail: MailSettings | null; onMailbox: (edit: MailboxEdit) => void; onChanged: (message: string) => void }) {
   const lead = leads.find((l) => l.id === account.teamLeadId);
   const { busy, error, run } = useAction();
   const [editing, setEditing] = useState(false);
@@ -152,10 +153,23 @@ function AccountRow({ account, self, canGrantPlatformAdmin, leads, onChanged }: 
         {lead && <div className="muted small">{tf("Team of {name}", { name: lead.name })}</div>}
         {editing && <ProfileDrawer account={account} leads={leads} onClose={() => setEditing(false)} onSaved={() => (setEditing(false), onChanged(`${account.name} updated`))} />}
       </td>
+      {mail && <td>{external ? <span className="muted">—</span> : <MailboxCell account={account} mail={mail} onMailbox={onMailbox} />}</td>}
       <td><StatusBadge status={account.isActive ? 'active' : 'archived'} label={account.isActive ? t("Active") : t("Deactivated")} /></td>
       <td>{formatDate(account.createdAt)}</td>
       <td>{!locked && <button className={account.isActive ? 'link-button danger' : 'link-button'} disabled={busy} onClick={toggle}>{account.isActive ? t("Deactivate") : t("Reactivate")}</button>}</td>
     </tr>
+  );
+}
+
+function MailboxCell({ account, mail, onMailbox }: { account: UserAccount; mail: MailSettings; onMailbox: (edit: MailboxEdit) => void }) {
+  const m = mail.mailboxes.find((x) => x.kind === 'personal' && x.ownerId === account.id);
+  const on = m && m.status !== 'disconnected';
+  const start = () => onMailbox({ mailbox: m ?? null, kind: 'personal', ownerId: account.id, ownerName: account.name, address: m?.address ?? account.email, displayName: m?.displayName ?? account.name });
+  return (
+    <>
+      {on ? <>{m.address} <span className={`badge tone-${m.status === 'connected' ? 'good' : 'bad'}`}>{m.status === 'connected' ? t("Connected") : t("Error")}</span></> : <span className="muted">{t("None")}</span>}{' '}
+      {account.isActive && <button className="link-button" onClick={start} aria-label={tf("Mailbox of {name}", { name: account.name })}>{on ? t("Change") : t("Connect")}</button>}
+    </>
   );
 }
 
@@ -168,6 +182,8 @@ export function PeopleView({ route, user }: { route: Route; user: UserContext })
   const me = useLoad(() => api.me(), []);
   const leads = useLoad(() => api.userAccounts({ role: 'SALES_TEAM_LEAD', status: 'active', limit: 100 }), [data]);
   const org = useLoad(() => api.tenant(), []);
+  const mail = useLoad(() => api.mailSettings().catch(() => null), []);
+  const [mailbox, setMailbox] = useState<MailboxEdit | null>(null);
   const seatsFull = org.data?.maxSeats != null && (org.data.activeSeats ?? 0) >= org.data.maxSeats;
   const startInvite = route.params.get('invite') === '1';
   const [inviting, setInviting] = useState(startInvite);
@@ -219,10 +235,10 @@ export function PeopleView({ route, user }: { route: Route; user: UserContext })
       {data && data.items.length === 0 && <EmptyState title={t("Nobody matches this filter")} />}
       {data && data.items.length > 0 && (
         <TableWrap><table className="grid">
-          <thead><tr><th>{t("Person")}</th><th>{t("Security role")}</th><th>{t("Job title / function · region · team")}</th><th>{t("Status")}</th><th>{t("Added")}</th><th /></tr></thead>
+          <thead><tr><th>{t("Person")}</th><th>{t("Security role")}</th><th>{t("Job title / function · region · team")}</th>{mail.data && <th>{t("Mailbox")}</th>}<th>{t("Status")}</th><th>{t("Added")}</th><th /></tr></thead>
           <tbody>
             {data.items.map((a) => (
-              <AccountRow key={`${a.id}-${a.role}-${a.isActive}-${a.title}-${a.zone}-${a.teamLeadId}`} account={a} self={a.id === me.data?.id} canGrantPlatformAdmin={canGrant} leads={leads.data?.items ?? []} onChanged={(m) => (setMessage(m), reload())} />
+              <AccountRow key={`${a.id}-${a.role}-${a.isActive}-${a.title}-${a.zone}-${a.teamLeadId}`} account={a} self={a.id === me.data?.id} canGrantPlatformAdmin={canGrant} leads={leads.data?.items ?? []} mail={mail.data ?? null} onMailbox={setMailbox} onChanged={(m) => (setMessage(m), reload())} />
             ))}
           </tbody>
         </table></TableWrap>
@@ -234,6 +250,10 @@ export function PeopleView({ route, user }: { route: Route; user: UserContext })
           <button className="secondary" disabled={page >= pages} onClick={() => navigate(withParams(route, { page: String(page + 1) }))}>{t("Next")}</button>
         </div>
       )}
+      {mail.data && (
+        <p className="muted small">{t("Mailboxes are connected here or in E-mail accounts, never by the person themselves.")} <a href="#/symphony/email-accounts">{t("Mail servers and shared mailboxes")}</a></p>
+      )}
+      {mailbox && mail.data && <MailboxDrawer edit={mailbox} domains={mail.data.domains.map((d) => d.domain)} people={[]} onClose={() => setMailbox(null)} onSaved={() => (setMailbox(null), mail.reload(), setMessage(t("Mailbox saved")))} />}
       {inviting && <InviteDrawer canGrantPlatformAdmin={canGrant} leads={leads.data?.items ?? []} onClose={() => setInviting(false)} onInvited={(email, password, profileSaved) => (setInviting(false), setInvited({ email, password, profileSaved }), reload())} />}
     </ViewFrame>
   );
